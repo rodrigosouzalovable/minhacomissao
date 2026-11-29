@@ -121,3 +121,7 @@
 
 - [x] Revalidar pagamento antes dos avisos Meta, separar resultados inconclusivos e validar/publicar sem envios reais; 19 testes passaram.
 - [x] SFTP UME: campo para enviar o arquivo da chave na aba
+
+## Alerta de Promo
+- [ ] Receber Client ID/Secret do aplicativo Mercado Livre (aguardando usuário)
+- [ ] Rotina automática de busca/postagem (aguardando aprovação de custo)
