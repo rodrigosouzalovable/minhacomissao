@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { ConexaoMercadoLivre } from "@/components/alerta-promo/ConexaoMercadoLivre";
 import { Megaphone, Search, Send, Check, X, Loader2, Users, PlugZap } from "lucide-react";
 
 const brl = (v: number | null) => (v == null ? "" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
@@ -133,7 +134,7 @@ export default function AlertaPromo() {
           </div>
         </div>
 
-        <Tabs defaultValue="fila">
+        <Tabs defaultValue={new URLSearchParams(window.location.search).has("code") ? "config" : "fila"}>
           <TabsList>
             <TabsTrigger value="fila">Aguardando ({por("pendente").length})</TabsTrigger>
             <TabsTrigger value="aprovados">Aprovados ({por("aprovado").length})</TabsTrigger>
@@ -144,6 +145,7 @@ export default function AlertaPromo() {
           <TabsContent value="aprovados"><Lista itens={por("aprovado")} /></TabsContent>
           <TabsContent value="postados"><Lista itens={por("postado")} /></TabsContent>
           <TabsContent value="config">
+            <ConexaoMercadoLivre />
             {form && (
               <Card>
                 <CardHeader><CardTitle>Grupo e regras</CardTitle><CardDescription>Escolha o WhatsApp admin, o grupo e o que buscar.</CardDescription></CardHeader>

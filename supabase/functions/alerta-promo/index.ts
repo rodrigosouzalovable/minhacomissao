@@ -17,12 +17,20 @@ const Body = z.discriminatedUnion('acao', [
   z.object({ acao: z.literal('postar'), id: z.string().uuid() }),
   z.object({ acao: z.literal('postar_proximo') }),
   z.object({ acao: z.literal('status_ml') }),
+  z.object({ acao: z.literal('credenciais_status') }),
+  z.object({ acao: z.literal('salvar_credenciais'), client_id: z.string().trim().min(3).max(100), client_secret: z.string().trim().min(8).max(200).optional(), redirect_uri: z.string().url().max(300) }),
+  z.object({ acao: z.literal('oauth_callback'), code: z.string().min(5).max(500) }),
+  z.object({ acao: z.literal('desconectar') }),
 ]);
 
-async function tokenML(sb: any): Promise<string | null> {
-  const cid = Deno.env.get('ML_CLIENT_ID'), sec = Deno.env.get('ML_CLIENT_SECRET');
-  if (!cid || !sec) return null;
+async function credML(sb: any) {
   const { data: t } = await sb.from('alerta_promo_ml_token').select('*').eq('id', 1).maybeSingle();
+  return { t, cid: t?.client_id || Deno.env.get('ML_CLIENT_ID'), sec: t?.client_secret || Deno.env.get('ML_CLIENT_SECRET') };
+}
+
+async function tokenML(sb: any): Promise<string | null> {
+  const { t, cid, sec } = await credML(sb);
+  if (!cid || !sec) return null;
   if (t?.access_token && t.expira_em && new Date(t.expira_em).getTime() > Date.now() + 60_000) return t.access_token;
   const refresh = t?.refresh_token || Deno.env.get('ML_REFRESH_TOKEN');
   const form = new URLSearchParams(refresh
@@ -78,9 +86,36 @@ Deno.serve(async (req) => {
   const { data: cfg } = await sb.from('alerta_promo_config').select('*').eq('id', 1).single();
   try {
     const a = parsed.data;
+    if (a.acao === 'credenciais_status') {
+      const { t, cid, sec } = await credML(sb);
+      return json({ ok: true, client_id: cid || null, tem_secret: !!sec, redirect_uri: t?.redirect_uri || null, credenciais_em: t?.credenciais_em || null, conectado: !!t?.refresh_token, expira_em: t?.expira_em || null });
+    }
+    if (a.acao === 'salvar_credenciais') {
+      const { t } = await credML(sb);
+      if (!a.client_secret && !t?.client_secret) return json({ ok: false, error: 'Informe o Client Secret' }, 400);
+      const mudouApp = t?.client_id && t.client_id !== a.client_id;
+      await sb.from('alerta_promo_ml_token').upsert({ id: 1, client_id: a.client_id, client_secret: a.client_secret || t.client_secret, redirect_uri: a.redirect_uri, credenciais_em: new Date().toISOString(), updated_at: new Date().toISOString(), ...(mudouApp ? { access_token: null, refresh_token: null, expira_em: null } : {}) });
+      return json({ ok: true });
+    }
+    if (a.acao === 'oauth_callback') {
+      const { t, cid, sec } = await credML(sb);
+      if (!cid || !sec || !t?.redirect_uri) return json({ ok: false, error: 'Salve as chaves antes de conectar' }, 400);
+      const r = await fetch('https://api.mercadolibre.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: cid, client_secret: sec, code: a.code, redirect_uri: t.redirect_uri }) });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || !body.access_token) return json({ ok: false, error: `Mercado Livre recusou a conexão: ${body.message || body.error || r.status}` });
+      await sb.from('alerta_promo_ml_token').update({ access_token: body.access_token, refresh_token: body.refresh_token || null, expira_em: new Date(Date.now() + (Number(body.expires_in) || 21600) * 1000).toISOString(), updated_at: new Date().toISOString() }).eq('id', 1);
+      return json({ ok: true });
+    }
+    if (a.acao === 'desconectar') {
+      await sb.from('alerta_promo_ml_token').update({ access_token: null, refresh_token: null, expira_em: null, updated_at: new Date().toISOString() }).eq('id', 1);
+      return json({ ok: true });
+    }
     if (a.acao === 'status_ml') {
-      const temCred = !!(Deno.env.get('ML_CLIENT_ID') && Deno.env.get('ML_CLIENT_SECRET'));
+      const { cid, sec } = await credML(sb);
+      const temCred = !!(cid && sec);
+      if (!temCred) return json({ ok: true, credenciais: false, busca_ok: false, erro: 'Falta salvar as chaves do Mercado Livre na Configuração' });
       const token = await tokenML(sb);
+      if (!token) return json({ ok: true, credenciais: true, busca_ok: false, erro: 'Falta conectar a conta Mercado Livre (botão na Configuração)' });
       const teste = await buscarML('fone bluetooth', token);
       return json({ ok: true, credenciais: temCred, token: !!token, busca_ok: !teste.erro, erro: teste.erro || null, resultados: teste.itens.length });
     }

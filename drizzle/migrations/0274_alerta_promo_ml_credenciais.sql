@@ -1,0 +1,1 @@
+ALTER TABLE public.alerta_promo_ml_token ADD COLUMN IF NOT EXISTS client_id text, ADD COLUMN IF NOT EXISTS client_secret text, ADD COLUMN IF NOT EXISTS redirect_uri text, ADD COLUMN IF NOT EXISTS credenciais_em timestamptz;

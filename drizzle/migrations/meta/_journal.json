@@ -1919,6 +1919,13 @@
       "when": 1795961218662,
       "tag": "0273_alerta_promo_ml_token",
       "breakpoints": true
+    },
+    {
+      "idx": 274,
+      "version": "7",
+      "when": 1795973181111,
+      "tag": "0274_alerta_promo_ml_credenciais",
+      "breakpoints": true
     }
   ]
 }
