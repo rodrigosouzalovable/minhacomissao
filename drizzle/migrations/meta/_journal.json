@@ -1905,6 +1905,20 @@
       "when": 1795696699471,
       "tag": "0271_teto_parcelas_caixa_e_prioridade_pix",
       "breakpoints": true
+    },
+    {
+      "idx": 272,
+      "version": "7",
+      "when": 1795961201761,
+      "tag": "0272_alerta_promo",
+      "breakpoints": true
+    },
+    {
+      "idx": 273,
+      "version": "7",
+      "when": 1795961218662,
+      "tag": "0273_alerta_promo_ml_token",
+      "breakpoints": true
     }
   ]
 }

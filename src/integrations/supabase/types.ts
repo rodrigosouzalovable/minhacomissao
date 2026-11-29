@@ -695,6 +695,135 @@ export type Database = {
         }
         Relationships: []
       }
+      alerta_promo_config: {
+        Row: {
+          afiliado_parametros: string | null
+          aprovacao_manual: boolean
+          ativo: boolean
+          buscas: string[]
+          desconto_minimo: number
+          grupo_jid: string | null
+          grupo_nome: string | null
+          id: number
+          instance_id: string | null
+          max_posts_dia: number
+          preco_maximo: number | null
+          updated_at: string
+        }
+        Insert: {
+          afiliado_parametros?: string | null
+          aprovacao_manual?: boolean
+          ativo?: boolean
+          buscas?: string[]
+          desconto_minimo?: number
+          grupo_jid?: string | null
+          grupo_nome?: string | null
+          id?: number
+          instance_id?: string | null
+          max_posts_dia?: number
+          preco_maximo?: number | null
+          updated_at?: string
+        }
+        Update: {
+          afiliado_parametros?: string | null
+          aprovacao_manual?: boolean
+          ativo?: boolean
+          buscas?: string[]
+          desconto_minimo?: number
+          grupo_jid?: string | null
+          grupo_nome?: string | null
+          id?: number
+          instance_id?: string | null
+          max_posts_dia?: number
+          preco_maximo?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      alerta_promo_ml_token: {
+        Row: {
+          access_token: string | null
+          expira_em: string | null
+          id: number
+          refresh_token: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string | null
+          expira_em?: string | null
+          id?: number
+          refresh_token?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          expira_em?: string | null
+          id?: number
+          refresh_token?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      alerta_promo_produtos: {
+        Row: {
+          busca: string | null
+          created_at: string
+          desconto: number | null
+          erro: string | null
+          frete_gratis: boolean | null
+          full_envio: boolean | null
+          id: string
+          imagem: string | null
+          link_afiliado: string | null
+          mensagem: string | null
+          ml_id: string
+          permalink: string
+          postado_em: string | null
+          preco: number
+          preco_original: number | null
+          status: string
+          titulo: string
+        }
+        Insert: {
+          busca?: string | null
+          created_at?: string
+          desconto?: number | null
+          erro?: string | null
+          frete_gratis?: boolean | null
+          full_envio?: boolean | null
+          id?: string
+          imagem?: string | null
+          link_afiliado?: string | null
+          mensagem?: string | null
+          ml_id: string
+          permalink: string
+          postado_em?: string | null
+          preco: number
+          preco_original?: number | null
+          status?: string
+          titulo: string
+        }
+        Update: {
+          busca?: string | null
+          created_at?: string
+          desconto?: number | null
+          erro?: string | null
+          frete_gratis?: boolean | null
+          full_envio?: boolean | null
+          id?: string
+          imagem?: string | null
+          link_afiliado?: string | null
+          mensagem?: string | null
+          ml_id?: string
+          permalink?: string
+          postado_em?: string | null
+          preco?: number
+          preco_original?: number | null
+          status?: string
+          titulo?: string
+        }
+        Relationships: []
+      }
       apify_uso_mensal: {
         Row: {
           alerta_percentual: number
