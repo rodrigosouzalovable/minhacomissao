@@ -6,10 +6,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { requireCaller } from '../_shared/auth-guard.ts';
-import { textoCondicaoOdres, textoOferta } from '../_shared/oferta-carteira.ts';
+import { textoCondicaoOdres, textoCondicaoUme, textoOferta } from '../_shared/oferta-carteira.ts';
 import { dividirNumeros } from '../_shared/carteira-divisao.ts';
 import { semInstanciasSoLembrete } from '../_shared/instancias-so-lembrete.ts';
 import { ODRES_TEMPLATE_NOVO, podeUsarNovoTemplateOdres } from '../_shared/odres-template.ts';
+import { UME_TEMPLATE_NOVO, podeUsarNovoTemplateUme } from '../_shared/ume-template.ts';
 
 const DONO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const INICIO = '2026-11-14';
@@ -17,6 +18,7 @@ const NOME = 'Carteira SFTP auto';
 const TEMPLATES = { ume: 'acesse_o_portal_de_negociacao', odres_cred: 'odres_portal_de_negociacao' } as const;
 // Troca somente a partir de 28/11 BRT, com cópias aprovadas como Utility.
 const ODRES_NOVO = ODRES_TEMPLATE_NOVO;
+const UME_NOVO = UME_TEMPLATE_NOVO;
 const LIMITE = { ume: 4000, odres_cred: 6000 };
 // Dias sem repetir por credor. Odres em 5 dias para preencher o lote (com 7 dias a base livre não chega a 4.000).
 const DIAS_FADIGA = { ume: 7, odres_cred: 5 };
@@ -100,13 +102,15 @@ Deno.serve(async (req) => {
   const ids = semInstanciasSoLembrete((inst || []).map((i: any) => i.id));
   const { data: tpls } = await db.from('meta_whatsapp_templates').select('id,instancia_id,nome_template')
     .in('instancia_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000'])
-    .in('nome_template', [...Object.values(TEMPLATES), ODRES_NOVO]).eq('status', 'approved').ilike('categoria', 'utility');
+    .in('nome_template', [...Object.values(TEMPLATES), ODRES_NOVO, UME_NOVO]).eq('status', 'approved').ilike('categoria', 'utility');
   const por: Record<string, Record<string, string>> = { ume: {}, odres_cred: {} };
   const odresNovo: Record<string, string> = {};
+  const umeNovo: Record<string, string> = {};
   for (const t of tpls || []) {
     if (t.nome_template === TEMPLATES.ume) por.ume[t.instancia_id] = t.id;
     if (t.nome_template === TEMPLATES.odres_cred) por.odres_cred[t.instancia_id] = t.id;
     if (t.nome_template === ODRES_NOVO) odresNovo[t.instancia_id] = t.id;
+    if (t.nome_template === UME_NOVO) umeNovo[t.instancia_id] = t.id;
   }
   // Com pelo menos 3 números aptos, a campanha da Odres usa só o modelo novo (texto da condição próprio);
   // até lá continua no modelo antigo, para nunca falhar por falta de aprovação.
@@ -115,13 +119,21 @@ Deno.serve(async (req) => {
     por.odres_cred = Object.fromEntries(Object.entries(odresNovo).filter(([i]) => por.ume[i]));
     for (const c of clientes) if (c.credor === 'odres_cred') c.vars['2'] = textoCondicaoOdres(c.saldo);
   }
-  const tplNome = (cr: 'ume' | 'odres_cred') => cr === 'odres_cred' && usarOdresNovo ? ODRES_NOVO : TEMPLATES[cr];
+  // UME: mesma trava; troca só com 3+ números que tenham o modelo novo e o da Odres em uso.
+  const usarUmeNovo = podeUsarNovoTemplateUme(Object.keys(umeNovo).filter((i) => por.odres_cred[i]).length);
+  if (usarUmeNovo) {
+    por.ume = Object.fromEntries(Object.entries(umeNovo).filter(([i]) => por.odres_cred[i]));
+    for (const c of clientes) if (c.credor === 'ume') c.vars['2'] = textoCondicaoUme(c.saldo);
+  }
+  const tplNome = (cr: 'ume' | 'odres_cred') => cr === 'odres_cred'
+    ? (usarOdresNovo ? ODRES_NOVO : TEMPLATES.odres_cred)
+    : (usarUmeNovo ? UME_NOVO : TEMPLATES.ume);
   const instIds = Object.keys(por.ume).filter((id) => por.odres_cred[id]);
   if (!instIds.length) return json({ success: false, error: 'nenhum número GREEN/desconhecido com os dois modelos Utility', resumo }, 400);
 
   // Mesma caixa do Inbox usada na última campanha manual da carteira.
   const { data: ult } = await db.from('envio_meta_job').select('folder_id').eq('user_id', DONO)
-    .in('template_nome', [...Object.values(TEMPLATES), ODRES_NOVO]).not('nome_campanha', 'ilike', `${NOME}%`)
+    .in('template_nome', [...Object.values(TEMPLATES), ODRES_NOVO, UME_NOVO]).not('nome_campanha', 'ilike', `${NOME}%`)
     .order('created_at', { ascending: false }).limit(1);
 
   // Uma campanha por credor, cada uma com seus próprios números (sem repetir número entre elas):

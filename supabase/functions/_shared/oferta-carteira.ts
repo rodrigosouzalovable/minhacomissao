@@ -46,3 +46,8 @@ export function textoCondicaoOdres(principal: number): string {
   // A Meta recusa variáveis com quebra de linha (erro 132018): marcadores na mesma linha.
   return `${avista} ou parcelado: ${linhas.join(' ')}. As parcelas são mensais, não quinzenais`;
 }
+
+// Variável {{2}} do modelo ume_notificacao_liberacao_credito_pix_1 ("Opções: {{2}}."): mesma regra e formato em linha única.
+export function textoCondicaoUme(principal: number): string {
+  return textoCondicaoOdres(principal);
+}
