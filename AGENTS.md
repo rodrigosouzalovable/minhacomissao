@@ -75,3 +75,4 @@
 - Standalone UME calculator (/calculadora-ume) is visible to every staff user (not tab-gated, hidden from USA trial clients) and reuses ConsultaUmeDialog without onEnviar, using the PADRÃO box ceiling, so behaviour matches the Inbox calculator.
 - Alerta de Promo (/admin/alerta-promo, admin-only) stores offers in alerta_promo_produtos and posts via the alerta-promo function to one configured UAZAPI group; Mercado Livre tokens live only in the service-only alerta_promo_ml_token table, and no cron runs until the owner approves its cost.
 - Mercado Livre app keys are saved via alerta-promo (admin-only) into the service-only alerta_promo_ml_token table, falling back to ML_* secrets, so admins can link the API from the UI without exposing the secret.
+- Agreement operator changes from team cards go through admin-only alterar_operador_acordo RPC with audit, so ownership changes are server-validated and traceable.

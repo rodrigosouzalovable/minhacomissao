@@ -156,6 +156,28 @@ export default function EquipeAcordos() {
     });
   }, [user]);
 
+  const [alteracaoOperador, setAlteracaoOperador] = useState<{ acordo: AcordoComFuncionario; novoUserId: string; novoNome: string } | null>(null);
+  const [alterandoOperadorId, setAlterandoOperadorId] = useState<string | null>(null);
+
+  const confirmarAlteracaoOperador = async () => {
+    if (!alteracaoOperador) return;
+    const { acordo, novoUserId, novoNome } = alteracaoOperador;
+    setAlterandoOperadorId(acordo.id);
+    try {
+      const { error } = await supabase.rpc('alterar_operador_acordo', { p_acordo_id: acordo.id, p_novo_user_id: novoUserId });
+      if (error) throw error;
+      setAcordos((atuais) => atuais.map((item) => item.id === acordo.id ? { ...item, user_id: novoUserId, funcionario_nome: novoNome } : item));
+      await invalidarRecebimentos(queryClient);
+      toast({ title: 'Operador atualizado', description: `${acordo.cliente_nome} agora está com ${novoNome}.` });
+      setAlteracaoOperador(null);
+    } catch (error) {
+      console.error('Erro ao alterar operador:', error);
+      toast({ variant: 'destructive', title: 'Não foi possível alterar o operador', description: (error as Error)?.message });
+    } finally {
+      setAlterandoOperadorId(null);
+    }
+  };
+
   const confirmarAlteracaoCredor = async () => {
     if (!alteracaoCredor) return;
     const { acordo, novoCredor } = alteracaoCredor;
@@ -1002,9 +1024,35 @@ export default function EquipeAcordos() {
                               );
                             })()}
                           </h3>
-                          <p className="text-sm text-primary font-medium">
-                            {acordo.funcionario_nome}
-                          </p>
+                          {isAdmin ? (
+                            <div onClick={(e) => e.stopPropagation()} className="mt-0.5">
+                              <Select
+                                value={acordo.user_id}
+                                disabled={alterandoOperadorId === acordo.id}
+                                onValueChange={(novo) => {
+                                  if (novo === acordo.user_id) return;
+                                  const m = teamMembers.find((t) => t.funcionario_id === novo);
+                                  setAlteracaoOperador({ acordo, novoUserId: novo, novoNome: m?.nome || m?.email || 'novo operador' });
+                                }}
+                              >
+                                <SelectTrigger className="h-7 w-auto min-w-[200px] text-sm text-primary font-medium border-dashed" aria-label={`Operador de ${acordo.cliente_nome}`}>
+                                  <SelectValue placeholder={acordo.funcionario_nome} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {!teamMembers.some((t) => t.funcionario_id === acordo.user_id) && (
+                                    <SelectItem value={acordo.user_id}>{acordo.funcionario_nome}</SelectItem>
+                                  )}
+                                  {teamMembers.map((t) => (
+                                    <SelectItem key={t.funcionario_id} value={t.funcionario_id}>{t.nome || t.email}</SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          ) : (
+                            <p className="text-sm text-primary font-medium">
+                              {acordo.funcionario_nome}
+                            </p>
+                          )}
                           <p className="text-sm text-muted-foreground">
                             {acordo.parcelas}x de {formatarMoeda(acordo.valor_parcela)} • {acordo.dias_atraso} dias em atraso
                           </p>
@@ -1113,6 +1161,24 @@ export default function EquipeAcordos() {
               <AlertDialogCancel disabled={!!alterandoCredorId}>Cancelar</AlertDialogCancel>
               <AlertDialogAction onClick={confirmarAlteracaoCredor} disabled={!!alterandoCredorId}>
                 {alterandoCredorId ? 'Salvando...' : 'Confirmar alteração'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <AlertDialog open={!!alteracaoOperador} onOpenChange={(aberto) => !aberto && !alterandoOperadorId && setAlteracaoOperador(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Alterar operador do acordo?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Transferir o acordo de <strong>{alteracaoOperador?.acordo.cliente_nome}</strong> de{' '}
+                <strong>{alteracaoOperador?.acordo.funcionario_nome}</strong> para{' '}
+                <strong>{alteracaoOperador?.novoNome}</strong>? A comissão e as parcelas passam a contar para o novo operador.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={!!alterandoOperadorId}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmarAlteracaoOperador} disabled={!!alterandoOperadorId}>
+                {alterandoOperadorId ? 'Salvando...' : 'Confirmar transferência'}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

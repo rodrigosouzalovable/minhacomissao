@@ -112,6 +112,33 @@ export type Database = {
           },
         ]
       }
+      acordo_operador_auditoria: {
+        Row: {
+          acordo_id: string
+          alterado_por: string
+          criado_em: string
+          id: string
+          operador_anterior: string | null
+          operador_novo: string
+        }
+        Insert: {
+          acordo_id: string
+          alterado_por: string
+          criado_em?: string
+          id?: string
+          operador_anterior?: string | null
+          operador_novo: string
+        }
+        Update: {
+          acordo_id?: string
+          alterado_por?: string
+          criado_em?: string
+          id?: string
+          operador_anterior?: string | null
+          operador_novo?: string
+        }
+        Relationships: []
+      }
       acordos: {
         Row: {
           atualizado_em: string
@@ -13473,6 +13500,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      alterar_operador_acordo: {
+        Args: { p_acordo_id: string; p_novo_user_id: string }
+        Returns: undefined
       }
       alterar_vencimento_parcela_global: {
         Args: { p_nova_data: string; p_pagamento_id: string }
