@@ -332,3 +332,12 @@ All colors MUST be HSL.
 /* Logos centralizadas na home (qualquer quantidade de credores). */
 .portal-home .portal-brands { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; }
 .portal-home .portal-brand { flex: 0 1 210px; }
+
+/* Proposta comercial (página pública) */
+:root {
+  --proposta-navy: 218 55% 14%;
+  --proposta-navy-soft: 218 40% 22%;
+  --proposta-gold: 40 62% 56%;
+  --proposta-cream: 40 33% 97%;
+  --proposta-ink: 220 20% 20%;
+}

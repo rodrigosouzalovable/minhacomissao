@@ -20,6 +20,7 @@ import CampanhasFlutuante from "@/components/meta/CampanhasFlutuante";
 // Code-split: each route becomes its own chunk to reduce initial bundle.
 const Auth = lazy(() => retryImport(() => import("./pages/Auth")));
 const Dashboard = lazy(() => retryImport(() => import("./pages/Dashboard")));
+const PropostaBuenoAmerica = lazy(() => retryImport(() => import("./pages/PropostaBuenoAmerica")));
 const Acordos = lazy(() => retryImport(() => import("./pages/Acordos")));
 const NovoAcordo = lazy(() => retryImport(() => import("./pages/NovoAcordo")));
 const AcordoDetalhe = lazy(() => retryImport(() => import("./pages/AcordoDetalhe")));
@@ -269,6 +270,7 @@ const App = () => (
             <Route path="/consultoria/*" element={<Consultoria />} />
             <Route path="/:creditor" element={<PortalConsulta />} />
             <Route path="/consulta/:creditor/:cpf" element={<ConsultaResultado />} />
+            <Route path="/proposta/residencial-bueno-america" element={<PropostaBuenoAmerica />} />
             <Route path="/politica-de-privacidade" element={<PoliticaPrivacidade />} />
             <Route path="/antifraude" element={<AntifraudePage />} />
             <Route path="/credor/:slug/dashboard" element={<CredorDashboard />} />
