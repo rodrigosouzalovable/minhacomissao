@@ -2,7 +2,13 @@ import { useEffect } from "react";
 import {
   Scale, Gavel, FileText, Handshake, MessageCircle, Mail, Phone, Download,
   ShieldCheck, BarChart3, Smartphone, ClipboardList, CheckCircle2, Building2,
+  Users, TrendingUp, Award, Clock,
 } from "lucide-react";
+import logoSR from "@/assets/logo-souza-ribeiro.png";
+import logoUme from "@/assets/logo-ume.png";
+import logoNM from "@/assets/logo-novo-mundo.png";
+import odresAsset from "@/assets/logo-odres-cred.png.asset.json";
+import villaggioAsset from "@/assets/residencial-villaggio-amazonas.png.asset.json";
 
 const navy = "bg-[hsl(var(--proposta-navy))]";
 const gold = "text-[hsl(var(--proposta-gold))]";
@@ -34,6 +40,31 @@ const diferenciais = [
   { icon: Building2, t: "Foco em condomínios", d: "Abordagem cordial que preserva a boa convivência entre os moradores." },
 ];
 
+const clientes = [
+  { nome: "Odres Cred", seg: "Crédito e financiamento de aparelhos", img: odresAsset.url, claro: true },
+  { nome: "UME", seg: "Crédito ao consumidor no varejo", img: logoUme },
+  { nome: "Novo Mundo", seg: "Rede varejista de móveis e eletro", img: logoNM },
+  { nome: "Residencial Villaggio Amazonas", seg: "Condomínio residencial", img: villaggioAsset.url, foto: true },
+];
+
+const numeros = [
+  { icon: Users, v: "+5.500", d: "acordos firmados com devedores" },
+  { icon: TrendingUp, v: "+R$ 7,8 mi", d: "em débitos negociados" },
+  { icon: Award, v: "4", d: "grandes carteiras atendidas" },
+  { icon: Clock, v: "Seg a sáb", d: "atendimento ao devedor" },
+];
+
+const incluso = [
+  "Notificação extrajudicial formal a cada unidade inadimplente",
+  "Atendimento ao condômino por WhatsApp oficial, telefone e e-mail",
+  "Termo de acordo assinado e controle de cada parcela",
+  "Lembretes automáticos antes do vencimento das parcelas",
+  "Relatório mensal ao síndico com acordos, pagamentos e ações",
+  "Ajuizamento e acompanhamento processual quando necessário",
+  "Orientação em assembleias, convenção e regimento interno",
+  "Atenção à LGPD e à boa convivência entre os moradores",
+];
+
 export default function PropostaBuenoAmerica() {
   useEffect(() => {
     document.title = "Proposta de Cobrança • Residencial Bueno América 228";
@@ -53,7 +84,7 @@ export default function PropostaBuenoAmerica() {
         <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full border border-[hsl(var(--proposta-gold)/0.25)]" />
         <div className="absolute -right-10 top-40 h-64 w-64 rounded-full border border-[hsl(var(--proposta-gold)/0.15)]" />
         <div className="relative mx-auto max-w-5xl px-6 py-16 md:py-24">
-          <p className={`text-xs uppercase tracking-[0.3em] ${gold}`}>Souza e Ribeiro • Sociedade de Advogados</p>
+          <img src={logoSR} alt="Souza e Ribeiro Advocacia e Cobrança" className="h-14 md:h-20 w-auto brightness-0 invert" />
           <h1 className="mt-6 text-4xl md:text-6xl font-bold leading-tight" style={serif}>
             Proposta de Serviços<br />Jurídicos e de Cobrança
           </h1>
@@ -86,6 +117,37 @@ export default function PropostaBuenoAmerica() {
             <p>A <strong>Souza e Ribeiro Sociedade de Advogados</strong> atua na recuperação de crédito e na assessoria jurídica a empresas e condomínios, unindo atuação jurídica sólida a uma estrutura de cobrança moderna.</p>
             <p>Contamos com equipe dedicada de negociação, canais oficiais de WhatsApp, portal de negociação online e sistema próprio de acompanhamento de acordos — o que garante agilidade, controle de cada parcela e mais recebimentos para o condomínio.</p>
           </div>
+        </section>
+
+        {/* Números */}
+        <section className="grid grid-cols-2 md:grid-cols-4 gap-4 pb-8">
+          {numeros.map((n) => (
+            <div key={n.d} className="rounded-2xl bg-background p-6 text-center border border-[hsl(var(--proposta-gold)/0.25)]">
+              <n.icon className={`mx-auto h-6 w-6 ${gold}`} />
+              <p className="mt-3 text-2xl md:text-3xl font-bold text-[hsl(var(--proposta-navy))]" style={serif}>{n.v}</p>
+              <p className="mt-1 text-xs opacity-70">{n.d}</p>
+            </div>
+          ))}
+        </section>
+
+        {/* Clientes */}
+        <section className="py-12">
+          <p className={`text-xs uppercase tracking-[0.3em] text-center ${gold}`}>Quem confia em nós</p>
+          <h2 className="mt-3 text-center text-3xl md:text-4xl font-bold text-[hsl(var(--proposta-navy))]" style={serif}>Nossos clientes</h2>
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {clientes.map((c) => (
+              <div key={c.nome} className="rounded-2xl bg-background overflow-hidden border border-[hsl(var(--proposta-gold)/0.25)] flex flex-col">
+                <div className={`h-40 flex items-center justify-center ${c.foto ? "" : ("claro" in c ? "bg-[hsl(var(--proposta-cream))]" : navy) + " p-6"}`}>
+                  <img src={c.img} alt={c.nome} className={c.foto ? "h-full w-full object-cover" : "max-h-24 max-w-full object-contain"} loading="lazy" />
+                </div>
+                <div className="p-5">
+                  <h3 className="font-bold text-[hsl(var(--proposta-navy))]" style={serif}>{c.nome}</h3>
+                  <p className="text-sm opacity-70">{c.seg}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mx-auto mt-6 max-w-2xl text-center text-sm opacity-70">Atuamos na recuperação de crédito de grandes carteiras do varejo e do crédito ao consumidor e na cobrança de taxas condominiais, como no Residencial Villaggio Amazonas.</p>
         </section>
 
         {/* Serviços */}
@@ -123,6 +185,19 @@ export default function PropostaBuenoAmerica() {
           </ol>
         </section>
 
+        {/* Incluso */}
+        <section className="py-12">
+          <p className={`text-xs uppercase tracking-[0.3em] ${gold}`}>O que está incluso</p>
+          <h2 className="mt-3 text-3xl font-bold text-[hsl(var(--proposta-navy))]" style={serif}>Tudo o que o condomínio recebe</h2>
+          <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+            {incluso.map((i) => (
+              <li key={i} className="flex gap-3 rounded-xl bg-background p-4 border border-[hsl(var(--proposta-gold)/0.2)]">
+                <CheckCircle2 className={`h-5 w-5 shrink-0 ${gold}`} /><span className="text-sm">{i}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         {/* Diferenciais */}
         <section className={`my-8 rounded-3xl ${navy} text-[hsl(var(--proposta-cream))] p-8 md:p-12`}>
           <h2 className="text-3xl font-bold" style={serif}>Por que a Souza e Ribeiro</h2>
@@ -156,6 +231,7 @@ export default function PropostaBuenoAmerica() {
       </main>
 
       <footer className={`${navy} text-[hsl(var(--proposta-cream)/0.75)] text-center text-xs py-8 px-6`}>
+        <img src={logoSR} alt="Souza e Ribeiro" className="mx-auto mb-4 h-10 w-auto brightness-0 invert opacity-90" />
         Souza e Ribeiro Sociedade de Advogados • CNPJ 05.950.717/0001-18
       </footer>
     </div>
