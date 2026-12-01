@@ -23,6 +23,7 @@ import { detectarPropostaPreviaNoHistorico, type PropostaPrevia } from '../_shar
 import { ehBotaoQueroBoleto, credorBoletoAutomatico, vencimentoDiaUtil, valorParcelaAcordo, valorCompativelComParcela } from '../_shared/boleto-imediato.ts';
 import { contaUmeDaInstancia, alvoUme } from '../_shared/ume-conta.ts';
 import { atenderRespostaCadastral } from '../_shared/recuperacao-cadastral-resposta.ts';
+import { efetivarAcordoIago, mensagemAcordoIago } from '../_shared/iago-acordo-auto.ts';
 
 const MSG_NUMERO_ERRADO = 'Entendi, obrigado pela atenção e desculpe o incômodo. Tenha um ótimo dia! 🙏';
 
@@ -1237,10 +1238,14 @@ Deno.serve(async (req) => {
 
     let fallbackMsg = '';
     let acordoFechado = false;
+    let dataIsoEscolha: string | null = null;
+    let acordoIagoOk = false;
     if (escolha) {
       const dataBruta = String((resultado as any)?.data_pagamento || '').trim();
       const dataInfo = classificarDataPagamento(dataBruta || textoAtual);
       const dataResolvida = dataInfo.classe === 'indefinido' ? null : dataInfo;
+      dataIsoEscolha = dataResolvida?.classe === 'hoje' || (pagamentoHoje === 'sim' && !dataResolvida)
+        ? hojeSP() : (dataResolvida?.dataIso || null);
 
       if (dataResolvida?.classe === 'hoje' || (pagamentoHoje === 'sim' && !dataResolvida)) {
         escalar = true;
@@ -1276,6 +1281,32 @@ Deno.serve(async (req) => {
         etapaNova = 'escolha_feita';
       }
     }
+    // ===== UME / Odres Cred: o próprio IAGO formaliza o acordo e envia o PIX na conversa =====
+    // Novo Mundo e demais credores seguem para o humano. Qualquer recusa mantém a transferência.
+    if (escalar && escolha && dataIsoEscolha && cpf && modoCaixaPadrao && !modoVendas && !modoAquecimento
+      && imagemCtx?.classificacao !== 'comprovante' && !/novo\s*mundo/i.test(credorCaixa || '')) {
+      try {
+        const r = await efetivarAcordoIago(supabase, {
+          cpf, escolha, vencimento: dataIsoEscolha, hoje: hojeSP(),
+          telefone: String((contato as any).telefone || ''), instanciaId: (contato as any).instancia_id,
+        });
+        if (r.ok) {
+          acordoIagoOk = true;
+          acordoFechado = true;
+          escalar = false;
+          etapaNova = 'acordo_fechado_iago';
+          motivo = `IAGO formalizou ${escolha} (${r.credor}) com vencimento ${dataIsoEscolha}`;
+          mensagens = [mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome))];
+          console.log('[IAGO] acordo formalizado automaticamente', { contato_id, cpf: mask(cpf), credor: r.credor, parcelas: r.parcelas });
+        } else {
+          motivo = `${motivo}; fechamento automático recusado (${r.motivo})`;
+          console.log('[IAGO] fechamento automático recusado', { contato_id, motivo: r.motivo });
+        }
+      } catch (e) {
+        console.error('[IAGO] falha no fechamento automático', String((e as Error)?.message || e));
+      }
+    }
+
     // Comprovante de pagamento: sempre agradece e passa para um humano validar.
     const ehComprovante = imagemCtx?.classificacao === 'comprovante';
     if (ehComprovante) {
@@ -1403,6 +1434,17 @@ Deno.serve(async (req) => {
       },
 
     }).eq('id', estado.id);
+
+    if (acordoIagoOk) {
+      await etiquetarAcordoFechado(supabase, contato_id);
+      // Check-in único 2h depois dentro da janela de 24h (mesmo fluxo do PIX do botão).
+      await supabase.from('iago_conversa_estado').update({
+        followup_em: new Date(Date.now() + 2 * 3600_000).toISOString(), followup_feito: false, followup_etapa: 0,
+        contexto: { ...((estado.contexto || {}) as any), msgs_ia: [...idsIA, ...novosIds].slice(-30),
+          ultimo_envio_ia: new Date(Date.now() + 2000).toISOString(), pix_enviado_em: new Date().toISOString(),
+          opcao_escolhida: escolha, data_pagamento: dataIsoEscolha, proposta_enviada: true },
+      }).eq('id', estado.id);
+    }
 
     if (escalar) {
       const etiquetaAtendenteId = await transferirParaHumano(motivo || 'dúvida fora do que foi ensinado');

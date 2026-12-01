@@ -1,0 +1,147 @@
+// Fechamento automático de acordo pelo IAGO (somente UME e Odres Cred).
+// Mesma régua do portal: à vista = principal; parcelado = principal +10%, 2–18x,
+// parcela mínima R$100, 1º vencimento entre hoje e +10 dias (BRT).
+// Qualquer recusa devolve ok:false e o IAGO transfere para um humano.
+import { umeApi, type UmeAmbiente } from './ume-api.ts';
+import { consultarUme } from './ume-desconto.ts';
+import { notificarAdmin } from './notificar-admin.ts';
+import { alvoUme, contaUmeDaInstancia } from './ume-conta.ts';
+
+export const ADMIN_ACORDO_IAGO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
+export const CARTEIRA_IAGO: Record<string, 'ume' | 'odres_cred'> = { '201845262': 'ume', '217490215': 'odres_cred' };
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+export const fmt = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const br = (d: string) => d.split('-').reverse().join('/');
+const addDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const addMeses = (d: string, n: number) => {
+  const [y, m, day] = d.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
+  dt.setUTCDate(Math.min(day, last));
+  return dt.toISOString().slice(0, 10);
+};
+const pctComissao = (d: number) => d <= 0 ? 0 : d <= 60 ? 2 : d <= 90 ? 3 : d <= 180 ? 4 : d <= 360 ? 5 : d <= 720 ? 7 : 9;
+
+export type PlanoAcordo =
+  | { ok: true; parcelas: number; total: number; valores: number[]; vencimento: string }
+  | { ok: false; motivo: string };
+
+/** Regra pura: escolha do cliente ('à vista' | 'Nx') + data => plano validado. */
+export function planoAcordoIago(escolha: string, principal: number, vencimento: string | null, hoje: string): PlanoAcordo {
+  if (!Number.isFinite(principal) || principal <= 0) return { ok: false, motivo: 'sem_principal' };
+  if (!vencimento || vencimento < hoje || vencimento > addDias(hoje, 10)) return { ok: false, motivo: 'data_fora_prazo' };
+  const e = String(escolha || '').toLowerCase();
+  let n = 0;
+  if (/vista/.test(e)) n = 1;
+  else { const m = e.match(/^(\d{1,2})x$/); if (m) n = Number(m[1]); }
+  if (!n) return { ok: false, motivo: 'escolha_indefinida' };
+  if (n > 18) return { ok: false, motivo: 'parcelas_acima_18' };
+  const total = n === 1 ? r2(principal) : r2(principal * 1.1);
+  const cents = Math.round(total * 100), each = Math.floor(cents / n);
+  if (n > 1 && each < 10000) return { ok: false, motivo: 'parcela_minima' };
+  const valores = Array.from({ length: n }, (_, i) => (i === n - 1 ? cents - each * (n - 1) : each) / 100);
+  return { ok: true, parcelas: n, total, valores, vencimento };
+}
+
+export type ResultadoAcordoIago =
+  | { ok: true; credor: string; nome: string; parcelas: number; valores: number[]; total: number; vencimento: string; pixCode: string; invoiceUrl: string; acordoId: string | null }
+  | { ok: false; motivo: string };
+
+export async function efetivarAcordoIago(db: any, p: {
+  cpf: string; escolha: string; vencimento: string | null; hoje: string; telefone: string; instanciaId: string | null;
+}): Promise<ResultadoAcordoIago> {
+  const cpf = String(p.cpf || '').replace(/\D/g, '');
+  if (cpf.length !== 11) return { ok: false, motivo: 'cpf_invalido' };
+  const { data: ativos } = await db.from('acordos').select('id').eq('cliente_cpf', cpf).eq('status', 'ativo').limit(1);
+  if (ativos?.length) return { ok: false, motivo: 'acordo_existente' };
+
+  const { data: cli } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira').eq('cpf', cpf).maybeSingle();
+  const credor = CARTEIRA_IAGO[String(cli?.carteira || '')];
+  if (!cli?.borrower_id || !credor) return { ok: false, motivo: 'fora_carteira_ume_odres' };
+  const { data: parc } = await db.from('ume_carteira_parcelas').select('installment_id, vencimento')
+    .eq('cpf', cpf).eq('carteira', cli.carteira).order('vencimento').limit(500);
+  if (!parc?.length) return { ok: false, motivo: 'sem_parcelas' };
+
+  const consulta = await consultarUme(db, cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true });
+  const plano = planoAcordoIago(p.escolha, Number(consulta?.valorSemJuros), p.vencimento, p.hoje);
+  if (!plano.ok) return plano;
+
+  const ambiente: UmeAmbiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
+  const alvo = alvoUme(ambiente, await contaUmeDaInstancia(db, p.instanciaId));
+  const corpo = {
+    borrowerId: String(cli.borrower_id), installmentsIds: parc.map((x: any) => String(x.installment_id)),
+    monetaryDiscount: 0, firstPaymentDueDate: plano.vencimento, numberOfPayments: plano.parcelas, interestRate: 0,
+  };
+  const sim = await umeApi.simularRenegociacao(alvo, corpo);
+  const totalDebt = Number((sim.data as any)?.totalDebt);
+  if (!sim.ok || !Number.isFinite(totalDebt) || plano.total > totalDebt) return { ok: false, motivo: 'ume_simulacao' };
+  corpo.monetaryDiscount = r2(totalDebt - plano.total);
+  const fechado = await umeApi.fecharAcordo(alvo, corpo);
+  await db.from('ume_acordo_api_log').insert({
+    user_id: ADMIN_ACORDO_IAGO, cpf, borrower_id: corpo.borrowerId, ambiente, acao: 'efetivar', parcelas: plano.parcelas,
+    primeiro_vencimento: plano.vencimento, desconto: corpo.monetaryDiscount, juros: 0, installment_ids: corpo.installmentsIds,
+    sucesso: fechado.ok, resposta: { origem: 'iago', ...((fechado.data as object) ?? {}) },
+  });
+  if (!fechado.ok) return { ok: false, motivo: 'ume_fechamento' };
+
+  const bol = await umeApi.gerarBoletoUnico(alvo, corpo.borrowerId, plano.vencimento);
+  const d = (bol.data ?? {}) as Record<string, unknown>;
+  const pixCode = bol.ok ? String(d.pixCode ?? '') : '';
+  const invoiceUrl = bol.ok ? String(d.invoiceUrl ?? '') : '';
+  if (bol.ok) await db.from('ume_boleto_log').insert({
+    user_id: ADMIN_ACORDO_IAGO, cpf, borrower_id: corpo.borrowerId, invoice_id: String(d.id ?? '') || null,
+    valor: Number(d.invoiceTotalValue ?? 0) || null, vencimento: String(d.invoiceDueDate ?? plano.vencimento).slice(0, 10),
+    invoice_url: invoiceUrl || null, origem: 'iago_acordo', ambiente,
+  });
+
+  const dias = Math.max(1, Math.floor((Date.parse(`${p.hoje}T00:00:00Z`) - Date.parse(`${parc[0].vencimento}T00:00:00Z`)) / 86400000));
+  const pct = pctComissao(dias);
+  const nome = String(cli.nome || consulta?.nome || 'CLIENTE').toUpperCase();
+  const label = credor === 'ume' ? 'UME' : 'Odres Cred';
+  let acordoId: string | null = null;
+  const { data: ac, error } = await db.from('acordos').insert({
+    user_id: ADMIN_ACORDO_IAGO, cliente_nome: nome, cliente_cpf: cpf, cliente_telefone: String(p.telefone || '').replace(/\D/g, '').slice(-13),
+    valor_total: plano.total, parcelas: plano.parcelas, valor_parcela: plano.valores[0], data_primeiro_pagamento: plano.vencimento,
+    dias_atraso: dias, percentual_comissao: pct, comissao_total: r2(plano.valores.reduce((s, v) => s + v * pct / 100, 0)),
+    observacoes: `Acordo fechado pelo IAGO no WhatsApp (${label}) — ${ambiente.toUpperCase()}${pixCode || invoiceUrl ? ' — PIX/boleto enviado' : ' — boleto pendente'}`,
+    empresa: credor === 'ume' ? 'mundo_da_moda' : 'odres_cred', boleto_enviado: !!(pixCode || invoiceUrl), termo_formalizacao_status: 'pendente',
+  }).select('id').single();
+  if (error) console.error('[iago-acordo] lançamento', error.message);
+  else {
+    acordoId = ac.id;
+    const { error: e2 } = await db.from('pagamentos').insert(plano.valores.map((v, i) => ({
+      acordo_id: ac.id, numero_parcela: i + 1, data_prevista: addMeses(plano.vencimento, i), valor_parcela: v,
+      comissao_parcela: r2(v * pct / 100), status: 'pendente',
+    })));
+    if (e2) console.error('[iago-acordo] parcelas', e2.message);
+  }
+
+  const n = plano.parcelas;
+  await notificarAdmin(db, {
+    tipo: 'portal_acordo_emitido',
+    chaveIdempotencia: `iago-acordo:${cpf}:${p.hoje}:${n}:${plano.total}`,
+    umaVezPorChave: true,
+    mensagem: [
+      '🤖 *Novo acordo fechado pelo IAGO no WhatsApp!*', '',
+      `👤 Cliente: ${nome}`, `📱 Telefone: ${p.telefone}`, `🏦 Credor: ${label}`,
+      `💰 Negociação: ${n === 1 ? `À vista ${fmt(plano.total)}` : `${n}x de ${fmt(plano.valores[0])} — total ${fmt(plano.total)}`}`,
+      `📅 1º vencimento: ${br(plano.vencimento)}`, `⏱️ Atraso: ${dias} dias (comissão ${pct}%)`,
+      pixCode || invoiceUrl ? '⚡ PIX/boleto enviado na conversa.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.',
+      acordoId ? '✅ Lançado no seu login em Meus Acordos.' : '⚠️ Falha ao lançar em Meus Acordos — lançar manualmente.',
+    ].join('\n'),
+  }).catch((e: unknown) => console.error('[iago-acordo] aviso', String(e)));
+
+  return { ok: true, credor: label, nome, parcelas: n, valores: plano.valores, total: plano.total, vencimento: plano.vencimento, pixCode, invoiceUrl, acordoId };
+}
+
+export function mensagemAcordoIago(r: Extract<ResultadoAcordoIago, { ok: true }>, primeiroNome: string): string {
+  const neg = r.parcelas === 1 ? `à vista de *${fmt(r.total)}*` : `em *${r.parcelas}x de ${fmt(r.valores[0])}*`;
+  return [
+    `Perfeito${primeiroNome ? `, ${primeiroNome}` : ''}! Seu acordo com a ${r.credor} ${neg} foi formalizado ✅`,
+    `📅 *Vencimento da 1ª parcela:* ${br(r.vencimento)}`,
+    r.pixCode ? `\n🔑 *PIX copia e cola:*\n${r.pixCode}` : null,
+    r.invoiceUrl ? `\n📄 *Boleto (PDF):* ${r.invoiceUrl}` : null,
+    '\nAssim que pagar, me avise por aqui! 🙏',
+  ].filter(Boolean).join('\n');
+}
