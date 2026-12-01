@@ -1,5 +1,6 @@
-// Repescagem da 1ª parcela (D+1 a D+3) de acordos ativos UME / Odres Cred.
+// Repescagem da 1ª parcela (D+1 a D+3) de acordos ativos UME / Novo Mundo / Odres Cred.
 // Puro (sem Deno/npm) para ser testado pelo vitest do projeto.
+import { CREDOR_POR_EMPRESA } from './credor-acordo.ts';
 
 export const REPESCAGEM_TEMPLATE = 'nova_parcela_vencida_2';
 export const REPESCAGEM_NOME = 'Repescagem 1ª parcela auto';
@@ -42,7 +43,7 @@ export function montarClientesRepescagem(rows: PrimeiraParcela[], hoje: string, 
   const porSufixo = new Map<string, { telefone: string; nome: string; cpf?: string; saldo: number; vars: Record<string, string> }>();
   for (const r of rows) {
     if (Number(r.numero_parcela) !== 1 || !datas.has(r.data_prevista)) continue;
-    if (r.empresa !== 'ume_novo_mundo' && r.empresa !== 'odres_cred') continue;
+    if (!r.empresa || !Object.prototype.hasOwnProperty.call(CREDOR_POR_EMPRESA, r.empresa)) continue;
     const tel = telefoneNormalizado(r.cliente_telefone);
     if (!tel) continue;
     const suf = tel.slice(-8);

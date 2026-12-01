@@ -1,4 +1,4 @@
-// Rotina de recuperação de acordos com parcela vencida (UME + Odres Cred).
+// Rotina de recuperação de acordos com parcela vencida (UME + Novo Mundo + Odres Cred).
 // Seg–sáb 09:30 BRT. Autorizada só pelo token do agendamento 'recuperacao-quebrados-0930'.
 // Também resgata acordos QUEBRADOS (1ª parcela vencida há 11–60 dias), 1 envio a cada 15 dias por número.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -6,10 +6,12 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { carregarParcelasPagas, parcelaJaPaga } from "../_shared/parcela-ja-paga.ts";
 import { CREDOR_PREVENTIVO, datasAlvoPreventivo, montarClientesPreventivo } from "../_shared/lembrete-preventivo.ts";
 import { REPESCAGEM_NOME, REPESCAGEM_TEMPLATE, datasRepescagem, montarClientesRepescagem } from "../_shared/repescagem-primeira-parcela.ts";
+import { CREDOR_POR_EMPRESA, ROTULO_CREDOR } from "../_shared/credor-acordo.ts";
 
 const DONO = "ee649720-b8ce-47a2-859e-100a3a9ae6bb";
 const TEMPLATE = "abertura_para_reagendamento_de_pagamento";
-const CREDOR: Record<string, string> = { ume_novo_mundo: "UME", odres_cred: "Odres Cred" };
+const EMPRESAS_RECUPERACAO = Object.keys(CREDOR_POR_EMPRESA);
+const nomeCredor = (empresa: string) => ROTULO_CREDOR[CREDOR_POR_EMPRESA[empresa]] ?? empresa;
 const PREV_TEMPLATE = "novo_lembrete_envio_boleto_variavel";
 const PREV_NOME = "Lembrete preventivo auto";
 const PREV_TEMPLATE_POR_CREDOR: Record<string, string> = {
@@ -23,8 +25,9 @@ const isoBRT = (d = 0) => new Date(Date.now() - 3 * 3600_000 + d * 86400_000).to
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) return json({ success: false, error: "Configuração interna indisponível" }, 500);
   const db = createClient(url, key);
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
   const { data: ok } = await db.rpc("recuperacao_quebrados_autorizada", { p_token: token });
@@ -42,7 +45,7 @@ Deno.serve(async (req) => {
     const { data, error } = await db.from("pagamentos")
       .select("data_prevista,valor_parcela,acordos!inner(cliente_nome,cliente_telefone,cliente_cpf,empresa,status)")
       .eq("status", "pendente").gte("data_prevista", inicio).lt("data_prevista", hoje)
-      .eq("acordos.status", "ativo").in("acordos.empresa", ["ume_novo_mundo", "odres_cred"])
+      .eq("acordos.status", "ativo").in("acordos.empresa", EMPRESAS_RECUPERACAO)
       .order("data_prevista", { ascending: false }).range(from, from + 999);
     if (error) return json({ success: false, error: error.message }, 500);
     rows.push(...(data || []));
@@ -94,7 +97,7 @@ Deno.serve(async (req) => {
     const p = String(a?.cliente_nome || "cliente").trim().split(/\s+/)[0] || "cliente";
     const nome = p[0].toUpperCase() + p.slice(1).toLowerCase();
     const [y, m, d] = r.data_prevista.split("-");
-    const credor = CREDOR[a.empresa] || a.empresa;
+    const credor = nomeCredor(a.empresa);
     porSuf.set(suf, { telefone: tel, nome, cpf: a.cliente_cpf || undefined, saldo: Number(r.valor_parcela || 0),
       vars: { name: nome, nome, "1": nome, "2": credor, "3": `${d}/${m}/${y}` } });
   }
@@ -117,7 +120,7 @@ Deno.serve(async (req) => {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db.from("acordos")
       .select("cliente_nome,cliente_telefone,cliente_cpf,empresa,data_primeiro_pagamento,valor_parcela")
-      .eq("status", "quebrado").in("empresa", ["ume_novo_mundo", "odres_cred"])
+      .eq("status", "quebrado").in("empresa", EMPRESAS_RECUPERACAO)
       .gte("data_primeiro_pagamento", isoBRT(-60)).lte("data_primeiro_pagamento", isoBRT(-11))
       .range(from, from + 999);
     if (error) break;
@@ -137,7 +140,7 @@ Deno.serve(async (req) => {
     const { data, error } = await db.from("pagamentos")
       .select("data_prevista,valor_parcela,acordos!inner(cliente_nome,cliente_telefone,cliente_cpf,empresa,status)")
       .eq("status", "pendente").gte("data_prevista", isoBRT(-60)).lte("data_prevista", isoBRT(-11))
-      .eq("acordos.status", "ativo").in("acordos.empresa", ["ume_novo_mundo", "odres_cred"])
+      .eq("acordos.status", "ativo").in("acordos.empresa", EMPRESAS_RECUPERACAO)
       .order("data_prevista", { ascending: true }).range(from, from + 999);
     if (error) break;
     for (const r of data || []) ativosAtrasados.push({ ...r.acordos, data_primeiro_pagamento: r.data_prevista,
@@ -158,7 +161,7 @@ Deno.serve(async (req) => {
     const p = String(a.cliente_nome || "cliente").trim().split(/\s+/)[0] || "cliente";
     const nome = p[0].toUpperCase() + p.slice(1).toLowerCase();
     const [y, m, d] = String(a.data_primeiro_pagamento).slice(0, 10).split("-");
-    const credor = CREDOR[a.empresa] || a.empresa;
+    const credor = nomeCredor(a.empresa);
     porSuf.set(suf, { telefone: tel, nome, cpf: a.cliente_cpf || undefined, saldo: Number(a.valor_parcela || 0),
       vars: { name: nome, nome, "1": nome, "2": credor, "3": `${d}/${m}/${y}` } });
     qtdQuebrados++;
@@ -181,7 +184,7 @@ Deno.serve(async (req) => {
   const ids = (inst || []).map((i: any) => i.id);
   const { data: tpls } = await db.from("meta_whatsapp_templates").select("id,instancia_id")
     .in("instancia_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"])
-    .eq("nome_template", TEMPLATE).eq("status", "approved");
+    .eq("nome_template", TEMPLATE).eq("status", "approved").ilike("categoria", "utility");
   const byInst: Record<string, string> = {};
   for (const t of tpls || []) byInst[t.instancia_id] = t.id;
   const instIds = Object.keys(byInst);
@@ -210,7 +213,7 @@ async function lancarRepescagem(db: any, url: string, key: string, hoje: string,
     const { data, error } = await db.from("pagamentos")
       .select("numero_parcela,data_prevista,valor_parcela,acordos!inner(cliente_nome,cliente_telefone,cliente_cpf,empresa,status)")
       .eq("status", "pendente").eq("numero_parcela", 1).in("data_prevista", datas)
-      .eq("acordos.status", "ativo").in("acordos.empresa", ["ume_novo_mundo", "odres_cred"])
+      .eq("acordos.status", "ativo").in("acordos.empresa", EMPRESAS_RECUPERACAO)
       .range(from, from + 999);
     if (error) throw new Error(error.message);
     for (const r of data || []) rows.push({ ...r.acordos, numero_parcela: r.numero_parcela, data_prevista: r.data_prevista, valor_parcela: r.valor_parcela });

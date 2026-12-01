@@ -76,3 +76,4 @@
 - Alerta de Promo (/admin/alerta-promo, admin-only) stores offers in alerta_promo_produtos and posts via the alerta-promo function to one configured UAZAPI group; Mercado Livre tokens live only in the service-only alerta_promo_ml_token table, and no cron runs until the owner approves its cost.
 - Mercado Livre app keys are saved via alerta-promo (admin-only) into the service-only alerta_promo_ml_token table, falling back to ML_* secrets, so admins can link the API from the UI without exposing the secret.
 - Agreement operator changes from team cards go through admin-only alterar_operador_acordo RPC with audit, so ownership changes are server-validated and traceable.
+- Agreement recovery and first-installment repescagem derive eligible companies and creditor labels from the shared creditor map, so UME and Novo Mundo cannot be omitted or interchanged.

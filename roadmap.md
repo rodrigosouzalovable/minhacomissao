@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir credores na recuperação/repescagem; oito testes passaram, função publicada e execução única cobrindo novembro confirmada HTTP 200. Campanha rodando com 948 contatos (UME 518, Novo Mundo 188, Odres 242) e 125 na repescagem após filtros; primeiros envios e painel autenticado conferidos, sem alterar horários.
 - [x] Configurar odres_notificacao_desbloqueio_pix_4 nas novas campanhas Odres desde 28/11 BRT com pelo menos 3 remetentes Utility aprovados; distribuição priorizada, duas funções publicadas e 10 testes passaram. Hoje: 1 cópia aprovada apta e 16 pendentes; troca aguarda as aprovações da Meta, sem disparos hoje.
 - [x] Corrigir idioma do IAGO USA B2B: 17 testes passaram e função publicada; templates em inglês preparados para cadastro manual, sem trocar campanhas nem enviar resposta retroativa. Envio real ao cliente não testado.
 - [x] Preparar caixa FGTS iCred, roteiro seguro e atalho no painel; caixa e roteiro conferidos no acesso real, dois testes passaram e IAGO desativado conforme escolha do usuário, sem campanhas ou novas rotinas.

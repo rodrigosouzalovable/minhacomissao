@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { datasRepescagem, montarClientesRepescagem } from '../../supabase/functions/_shared/repescagem-primeira-parcela';
+import { CREDOR_POR_EMPRESA, ROTULO_CREDOR } from '../../supabase/functions/_shared/credor-acordo';
 
 const base = { valor_parcela: 150, cliente_nome: 'MARIA SILVA', cliente_cpf: '123', empresa: 'odres_cred' };
 
@@ -27,7 +28,19 @@ describe('repescagem da 1ª parcela', () => {
     expect(r[0].telefone).toBe('5562999990001');
     expect(r[0].vars['1']).toBe('Maria');
   });
-  it('só UME e Odres Cred', () => {
+  it.each([
+    ['mundo_da_moda', 'UME'],
+    ['ume_novo_mundo', 'NOVO MUNDO'],
+    ['odres_cred', 'ODRES CRED'],
+  ])('inclui %s com o credor correto %s', (empresa, rotulo) => {
+    expect(ROTULO_CREDOR[CREDOR_POR_EMPRESA[empresa]]).toBe(rotulo);
+    const r = montarClientesRepescagem([
+      { ...base, empresa, numero_parcela: 1, data_prevista: '2026-11-30', cliente_telefone: '62999990001' },
+    ], '2026-12-01', new Set());
+    expect(r).toHaveLength(1);
+    expect(r[0].telefone).toBe('5562999990001');
+  });
+  it('exclui outros credores', () => {
     const r = montarClientesRepescagem([
       { ...base, empresa: 'montreal', numero_parcela: 1, data_prevista: '2026-11-13', cliente_telefone: '62999990001' },
     ], '2026-11-14', new Set());
