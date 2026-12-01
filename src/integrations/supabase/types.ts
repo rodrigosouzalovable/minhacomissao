@@ -14214,6 +14214,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      cobmais_resumo: { Args: Record<PropertyKey, never>; Returns: Json }
       comite_carteira_nm_agregar: {
         Args: Record<PropertyKey, never>
         Returns: Json

@@ -333,6 +333,41 @@ function Ficha({ cpf }: { cpf: string }) {
   );
 }
 
+function Resumo() {
+  const { data } = useQuery({
+    queryKey: ['cobmais-resumo'],
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('cobmais_resumo' as any);
+      if (error) throw error;
+      return data as { ume: number; odres: number; total: number; ultimo_lote: string | null };
+    },
+  });
+  const n = (v?: number) => (v ?? 0).toLocaleString('pt-BR');
+  const cards = [
+    { t: 'UME', v: data?.ume },
+    { t: 'ODRES CRED', v: data?.odres },
+    { t: 'TOTAL', v: data?.total },
+  ];
+  return (
+    <div className="space-y-1">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {cards.map((c) => (
+          <Card key={c.t} className={c.t === 'TOTAL' ? 'border-primary' : ''}>
+            <CardContent className="pt-5">
+              <div className="text-xs font-medium text-muted-foreground">{c.t}</div>
+              <div className="text-2xl font-bold">{data ? n(c.v) : '...'} <span className="text-sm font-normal text-muted-foreground">CPFs</span></div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      {data?.ultimo_lote && (
+        <p className="text-xs text-muted-foreground">Atualizado com o arquivo SFTP de {dt(data.ultimo_lote)}</p>
+      )}
+    </div>
+  );
+}
+
 export default function Cobmais() {
   const [params] = useSearchParams();
   const ficha = params.get('ficha');
@@ -340,7 +375,7 @@ export default function Cobmais() {
     <AppLayout>
       <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
         <h1 className="text-2xl font-semibold">COBMAIS</h1>
-        {ficha ? <Ficha cpf={ficha} /> : <Pesquisa />}
+        {ficha ? <Ficha cpf={ficha} /> : <><Resumo /><Pesquisa /></>}
       </div>
     </AppLayout>
   );

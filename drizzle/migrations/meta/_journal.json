@@ -1940,6 +1940,13 @@
       "when": 1796135749678,
       "tag": "0276_cobmais_consulta",
       "breakpoints": true
+    },
+    {
+      "idx": 277,
+      "version": "7",
+      "when": 1796136386345,
+      "tag": "0277_cobmais_resumo",
+      "breakpoints": true
     }
   ]
 }
