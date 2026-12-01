@@ -77,3 +77,4 @@
 - Mercado Livre app keys are saved via alerta-promo (admin-only) into the service-only alerta_promo_ml_token table, falling back to ML_* secrets, so admins can link the API from the UI without exposing the secret.
 - Agreement operator changes from team cards go through admin-only alterar_operador_acordo RPC with audit, so ownership changes are server-validated and traceable.
 - Agreement recovery and first-installment repescagem derive eligible companies and creditor labels from the shared creditor map, so UME and Novo Mundo cannot be omitted or interchanged.
+- COBMAIS (/cobmais) reads SFTP Odres/UME data only through SECURITY DEFINER RPCs cobmais_pesquisar/cobmais_ficha gated by admin or the '/cobmais' granted tab, because the carteira tables stay admin-only under RLS.

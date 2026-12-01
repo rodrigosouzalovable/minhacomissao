@@ -47,6 +47,7 @@ import {
   Globe,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PaymentReminders } from '@/components/PaymentReminders';
@@ -131,6 +132,7 @@ export const navItems: NavItem[] = [
   { href: '/admin/cotacoes', label: 'Cotações', icon: Coins, adminOnly: true },
   { href: '/admin/lembrete-meta', label: 'Lembrete Meta', icon: Bell, adminOnly: true },
   { href: '/calculadora-ume', label: 'Calculadora UME', icon: Coins },
+  { href: '/cobmais', label: 'COBMAIS', icon: Search, adminOnly: true },
   { href: '/admin/calculadora-ume', label: 'Calculadora UME (lote)', icon: FileSpreadsheet, adminOnly: true },
   { href: '/admin/google-maps-leads', label: 'Google Maps Leads', icon: MapPin, adminOnly: true },
   { href: '/cliente-usa', label: 'AI Assistant (USA)', icon: Clapperboard },

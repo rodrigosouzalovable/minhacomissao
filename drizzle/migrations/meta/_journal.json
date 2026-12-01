@@ -1933,6 +1933,13 @@
       "when": 1796063953659,
       "tag": "0275_alterar_operador_acordo",
       "breakpoints": true
+    },
+    {
+      "idx": 276,
+      "version": "7",
+      "when": 1796135749678,
+      "tag": "0276_cobmais_consulta",
+      "breakpoints": true
     }
   ]
 }
