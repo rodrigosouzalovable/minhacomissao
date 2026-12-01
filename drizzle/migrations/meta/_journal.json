@@ -1947,6 +1947,27 @@
       "when": 1796136386345,
       "tag": "0277_cobmais_resumo",
       "breakpoints": true
+    },
+    {
+      "idx": 278,
+      "version": "7",
+      "when": 1796156854725,
+      "tag": "0278_economia_meta_filtrar",
+      "breakpoints": true
+    },
+    {
+      "idx": 279,
+      "version": "7",
+      "when": 1796157031768,
+      "tag": "0279_economia_meta_filtrar_rapido",
+      "breakpoints": true
+    },
+    {
+      "idx": 280,
+      "version": "7",
+      "when": 1796157104495,
+      "tag": "0280_economia_meta_respiro_6",
+      "breakpoints": true
     }
   ]
 }

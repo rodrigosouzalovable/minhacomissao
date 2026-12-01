@@ -14324,6 +14324,7 @@ export type Database = {
         Args: { _telefone_sufixo: string }
         Returns: boolean
       }
+      economia_meta_filtrar: { Args: { p_sufixos: string[] }; Returns: Json }
       editar_acordo_proprio: {
         Args: { p_acordo_id: string; p_parcelas?: Json; p_telefone: string }
         Returns: {

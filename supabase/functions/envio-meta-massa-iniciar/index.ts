@@ -25,6 +25,9 @@ type Cliente = {
   credor?: string | null;
 };
 
+const DONO_ECONOMIA = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
+const DIAS_MIN_MANUAL_DONO = 5;
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   try {
@@ -361,11 +364,15 @@ Deno.serve(async (req) => {
 
     // ===== Antirrepetição: remove quem já recebeu mensagem de campanha nos últimos N dias =====
     // Protege contra disparar de novo a mesma lista (planilha antiga que ficou no campo).
-    const diasAnti = Math.max(
+    // Economia Meta: só para campanhas do login do administrador (parceiros ficam como estão).
+    const ehDonoEconomia = user.id === DONO_ECONOMIA;
+    const ehManual = jwt !== serviceKey;
+    let diasAnti = Math.max(
       0,
       Math.min(60, Number(body?.diasAntirrepeticao ?? cfgPool?.antirrepeticao_dias ?? 1)),
     );
     const permitirReenvioRecente = body?.permitirReenvioRecente === true;
+    if (ehDonoEconomia && ehManual && !permitirReenvioRecente) diasAnti = Math.max(diasAnti, DIAS_MIN_MANUAL_DONO);
     const listaRepetidos: Array<{ telefone: string; nome: string; ultimo_envio: string; campanha: string }> = [];
     if (diasAnti > 0 && !permitirReenvioRecente) {
       const sufixoDe = (t: string) => {
@@ -431,6 +438,35 @@ Deno.serve(async (req) => {
     }
 
 
+
+    // ===== Economia Meta (só admin): pausa quem recebeu 6+ mensagens em 30 dias sem responder
+    // e números cujas 2 últimas mensagens nunca foram entregues. Acordos ativos nunca são cortados.
+    let economiaRespiro = 0, economiaInativos = 0;
+    if (ehDonoEconomia && !permitirReenvioRecente && clientesEnvio.length > 0) {
+      const suf = (t: string) => String(t || '').replace(/\D+/g, '').slice(-8);
+      try {
+        const corte = new Set<string>();
+        const marca: Record<string, 'r' | 'i'> = {};
+        const todos = Array.from(new Set(clientesEnvio.map((c) => suf(c.telefone)).filter((x) => x.length === 8)));
+        for (let i = 0; i < todos.length; i += 5000) {
+          const { data, error } = await supabase.rpc('economia_meta_filtrar', { p_sufixos: todos.slice(i, i + 5000) });
+          if (error) { console.error('[iniciar] economia falhou (segue sem cortar)', error.message); break; }
+          for (const x of ((data as any)?.respiro || []) as string[]) { corte.add(x); marca[x] = 'r'; }
+          for (const x of ((data as any)?.inativos || []) as string[]) { corte.add(x); if (!marca[x]) marca[x] = 'i'; }
+        }
+        if (corte.size > 0) {
+          const restantes = clientesEnvio.filter((c) => !corte.has(suf(c.telefone)));
+          if (restantes.length > 0) {
+            for (const c of clientesEnvio) {
+              const m = marca[suf(c.telefone)];
+              if (m === 'r') economiaRespiro++; else if (m === 'i') economiaInativos++;
+            }
+            clientesEnvio = restantes;
+          }
+        }
+        console.log('[iniciar] economia — respiro:', economiaRespiro, 'inativos:', economiaInativos);
+      } catch (e) { console.error('[iniciar] economia erro (segue sem cortar)', e); }
+    }
 
     // Trava anti-gasto: bloqueia envio em massa de templates MARKETING (custo ~7x utility).
     // Verifica todos os template_ids (por instância + o principal).
@@ -675,7 +711,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({ job_id: job.id }),
     }).catch(() => {});
 
-    return new Response(JSON.stringify({ success: true, job_id: job.id, ignorados_repetidos: listaRepetidos.length, instancias_removidas: motivos }), {
+    return new Response(JSON.stringify({ success: true, job_id: job.id, ignorados_repetidos: listaRepetidos.length, economia_respiro: economiaRespiro, economia_inativos: economiaInativos, instancias_removidas: motivos }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (e) {
