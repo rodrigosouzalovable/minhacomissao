@@ -1989,6 +1989,13 @@
       "when": 1796234500573,
       "tag": "0283_teto_ume_global",
       "breakpoints": true
+    },
+    {
+      "idx": 284,
+      "version": "7",
+      "when": 1796244153415,
+      "tag": "0284_migration",
+      "breakpoints": true
     }
   ]
 }

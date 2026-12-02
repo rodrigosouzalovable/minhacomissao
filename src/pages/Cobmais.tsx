@@ -188,6 +188,7 @@ function Ficha({ cpf }: { cpf: string }) {
   const pagamentos: any[] = data?.pagamentos ?? [];
   const acordos: any[] = data?.acordos ?? [];
   const telefones: string[] = Array.from(new Set([...(c?.telefones ?? []), ...(c?.telefone ? [c.telefone] : [])]));
+  const telefonesExtra: string[] = ((data?.telefones_extra ?? []) as any[]).map((e) => String(e.telefone)).filter((t) => !telefones.some((x) => x.slice(-8) === t.slice(-8)));
   const contratos = Object.entries(
     parcelas.reduce((acc: Record<string, any[]>, p) => { (acc[p.contrato || '-'] ||= []).push(p); return acc; }, {}),
   ) as [string, any[]][];
@@ -228,14 +229,17 @@ function Ficha({ cpf }: { cpf: string }) {
 
           <Tabs defaultValue="telefones">
             <TabsList>
-              <TabsTrigger value="telefones"><Phone className="mr-1 h-3 w-3" />Telefone {telefones.length}</TabsTrigger>
+              <TabsTrigger value="telefones"><Phone className="mr-1 h-3 w-3" />Telefone {telefones.length + telefonesExtra.length}</TabsTrigger>
               <TabsTrigger value="endereco"><MapPin className="mr-1 h-3 w-3" />Endereço</TabsTrigger>
               <TabsTrigger value="email"><Mail className="mr-1 h-3 w-3" />E-mail</TabsTrigger>
               <TabsTrigger value="dados"><FileText className="mr-1 h-3 w-3" />Dados</TabsTrigger>
             </TabsList>
             <TabsContent value="telefones">
               <Card><CardContent className="pt-4">
-                {telefones.length ? <ul className="space-y-1">{telefones.map((t) => <li key={t}>{fmtTel(t)}</li>)}</ul>
+                {telefones.length || telefonesExtra.length ? <ul className="space-y-1">
+                  {telefones.map((t) => <li key={t}>{fmtTel(t)}</li>)}
+                  {telefonesExtra.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Badge variant="outline">Higienização</Badge></li>)}
+                </ul>
                   : <p className="text-muted-foreground">-</p>}
               </CardContent></Card>
             </TabsContent>

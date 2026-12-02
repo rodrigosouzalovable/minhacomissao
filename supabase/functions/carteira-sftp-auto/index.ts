@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
   if (!simular) {
     if (hoje < INICIO) return json({ success: true, pulado: `começa em ${INICIO}` });
     if (brt.getUTCDay() === 0) return json({ success: true, pulado: 'domingo' });
-    if (!complemento && !extraCredor) {
+    if (!complemento && !extraCredor && body?.higienizacao !== true) {
       const { data: ja } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
         .in('nome_campanha', [prefixo, `${prefixo} UME`, `${prefixo} Odres`]).limit(1);
       if (ja?.length) return json({ success: true, pulado: 'campanha de hoje já criada', job_id: ja[0].id });
@@ -73,7 +73,15 @@ Deno.serve(async (req) => {
   }
 
   // Resultado único em JSON: a consulta por linhas era cortada em 1.000 pela API (500 por credor).
-  const { data: cand, error } = await db.rpc('carteira_sftp_candidatos_json', {
+  // Higienização (Limit): campanha única com os telefones novos de carteira_telefones_extra, agendada.
+  const higienizacao = body?.higienizacao === true;
+  const agendarPara = typeof body?.agendarPara === 'string' ? body.agendarPara : undefined;
+  if (higienizacao && !simular) {
+    const { data: ja } = await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', 'Higienização Limit%')
+      .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(1);
+    if (ja?.length) return json({ success: true, pulado: 'campanha de higienização já criada', job_id: ja[0].id });
+  }
+  const { data: cand, error } = higienizacao ? { data: await candidatosHigienizacao(db), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
     p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,
     p_limite_ume: extraCredor ? (extraCredor === 'ume' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.ume * fator) - jaHoje.ume),
     p_limite_odres: extraCredor ? (extraCredor === 'odres_cred' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.odres_cred * fator) - jaHoje.odres_cred),
@@ -154,7 +162,8 @@ Deno.serve(async (req) => {
         instanciaIds: nums, templateIdByInstance: byInst,
         templateVariantes: [{ credor: cr, nome_template: tplNome(cr), template_id: byInst[nums[0]], template_id_by_instance: byInst }],
         clientes: cli, minSec: 2, maxSec: 4, diasAntirrepeticao: Math.min(DIAS_FADIGA.ume, DIAS_FADIGA.odres_cred),
-        nomeCampanha: `${prefixo}${sufixo} ${cr === 'ume' ? 'UME' : 'Odres'}`, folderId: ult?.[0]?.folder_id ?? null,
+        nomeCampanha: higienizacao ? `Higienização Limit ${hoje} ${cr === 'ume' ? 'UME' : 'Odres'}` : `${prefixo}${sufixo} ${cr === 'ume' ? 'UME' : 'Odres'}`,
+        folderId: ult?.[0]?.folder_id ?? null, credor: cr, agendarPara,
       }),
     });
     const out = await resp.json().catch(() => ({}));
@@ -164,3 +173,45 @@ Deno.serve(async (req) => {
   console.log('[carteira-sftp-auto]', JSON.stringify({ resumo, numeros: instIds.length, resultados }));
   return json({ success: ok, clientes: clientes.length, resumo, numeros: instIds.length, resultados }, ok ? 200 : 500);
 });
+
+// Telefones da higienização sem acordo ativo nem supressão; saldo/atraso pela carteira SFTP.
+// deno-lint-ignore no-explicit-any
+async function candidatosHigienizacao(db: any) {
+  const extras: Array<{ cpf: string; telefone: string }> = [];
+  for (let de = 0; ; de += 1000) {
+    const { data } = await db.from('carteira_telefones_extra').select('cpf, telefone').eq('origem', 'limit').order('cpf').order('telefone')
+      .gte('criado_em', new Date(Date.now() - 30 * 86400000).toISOString()).range(de, de + 999);
+    extras.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  const cpfs = [...new Set(extras.map((e) => e.cpf))];
+  const cli: Record<string, { nome: string; carteira: string }> = {};
+  const par: Record<string, { soma: number; venc: string }> = {};
+  const ativos = new Set<string>();
+  for (let i = 0; i < cpfs.length; i += 200) {
+    const lote = cpfs.slice(i, i + 200);
+    const { data: c } = await db.from('ume_carteira_clientes').select('cpf, nome, carteira').in('cpf', lote);
+    for (const r of c || []) cli[r.cpf] = r;
+    for (let de = 0; ; de += 1000) {
+      const { data: p } = await db.from('ume_carteira_parcelas').select('cpf, valor, vencimento').in('cpf', lote).order('installment_id').range(de, de + 999);
+      for (const r of p || []) {
+        const x = par[r.cpf] ||= { soma: 0, venc: r.vencimento };
+        x.soma += Number(r.valor || 0); if (r.vencimento < x.venc) x.venc = r.vencimento;
+      }
+      if (!p || p.length < 1000) break;
+    }
+    const { data: a } = await db.from('acordos').select('cliente_cpf').eq('status', 'ativo').in('cliente_cpf', lote);
+    for (const r of a || []) ativos.add(String(r.cliente_cpf).replace(/\D/g, ''));
+  }
+  const sufixos = extras.map((e) => e.telefone.slice(-8));
+  const sup = new Set<string>();
+  for (let i = 0; i < sufixos.length; i += 300) {
+    const { data } = await db.from('meta_destinatario_supressao').select('telefone_sufixo').in('telefone_sufixo', sufixos.slice(i, i + 300));
+    for (const r of data || []) sup.add(r.telefone_sufixo);
+  }
+  const hoje = Date.now();
+  return extras.filter((e) => cli[e.cpf] && par[e.cpf]?.soma > 0 && !ativos.has(e.cpf) && !sup.has(e.telefone.slice(-8)))
+    .map((e) => ({ cpf: e.cpf, nome: cli[e.cpf].nome, telefone: e.telefone,
+      credor: cli[e.cpf].carteira === '201845262' ? 'ume' : 'odres_cred', avista: Math.round(par[e.cpf].soma * 100) / 100,
+      atraso: Math.floor((hoje - Date.parse(par[e.cpf].venc)) / 86400000), novo: false, score: 0 }));
+}

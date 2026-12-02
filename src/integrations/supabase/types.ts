@@ -1369,6 +1369,28 @@ export type Database = {
           },
         ]
       }
+      carteira_telefones_extra: {
+        Row: {
+          cpf: string
+          criado_em: string
+          origem: string
+          telefone: string
+        }
+        ComputedFields: never
+        Insert: {
+          cpf: string
+          criado_em?: string
+          origem?: string
+          telefone: string
+        }
+        Update: {
+          cpf?: string
+          criado_em?: string
+          origem?: string
+          telefone?: string
+        }
+        Relationships: []
+      }
       certificado_casa_dados_credencial: {
         Row: {
           chave_cifrada: string
