@@ -121,6 +121,20 @@ interface MetaMensagem {
 const PAGE_SIZE = 40;
 const JANELA_24H_MS = 24 * 60 * 60 * 1000;
 const ALERTA_1H_MS = 60 * 60 * 1000;
+const OPT_OUT_RE = /(bloque\w*\s*(o\s*|a\s*|meu\s*|esse\s*|este\s*)?(contato|numero|n[uú]mero)|^\s*sair\s*[.!]?\s*$|sair\s*da\s*lista|descadastr|nao\s*quero\s*mais\s*receber)/i;
+/** Caixa PADRÃO: cliente falou por último, janela fecha em até 1h, sem dispensa e sem bloqueio/SAIR. */
+function janelaUrgente(c: { ultima_msg_entrada_em?: string | null; ultima_mensagem_em?: string | null; sla_dispensado_em?: string | null; ultima_mensagem?: string | null }, agora: number): boolean {
+  if (!c.ultima_msg_entrada_em) return false;
+  const tEntrada = new Date(c.ultima_msg_entrada_em).getTime();
+  const restante = tEntrada + 24 * 60 * 60 * 1000 - agora;
+  if (restante <= 0 || restante > ALERTA_1H_MS) return false;
+  const tUltima = c.ultima_mensagem_em ? new Date(c.ultima_mensagem_em).getTime() : 0;
+  if (tUltima > tEntrada + 2000) return false;
+  if (c.sla_dispensado_em && new Date(c.sla_dispensado_em).getTime() >= tEntrada) return false;
+  const txt = String(c.ultima_mensagem || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (OPT_OUT_RE.test(txt)) return false;
+  return true;
+}
 const FOLDER_CERTIFICADO_ID = '9267b296-24e6-425d-9f0e-0e4114c782d9';
 const DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt'];
 const DOCUMENT_ACCEPT = DOCUMENT_EXTENSIONS.map((ext) => `.${ext}`).join(',');
@@ -1392,6 +1406,11 @@ export default function InboxMeta() {
           return tb - ta;
         }
 
+        if (currentFolderId === null) {
+          const ua = janelaUrgente(a, nowTick) ? 1 : 0, ub = janelaUrgente(b, nowTick) ? 1 : 0;
+          if (ua !== ub) return ub - ua;
+          if (ua) return new Date(a.ultima_msg_entrada_em!).getTime() - new Date(b.ultima_msg_entrada_em!).getTime();
+        }
         const prio = (c: MetaContato) => (currentFolderId === null && c.prioridade_pagamento_em ? 1 : 0);
         if (prio(a) !== prio(b)) return prio(b) - prio(a);
         const rank = (c: MetaContato) => (c.fixado ? 0 : 1);
@@ -2517,6 +2536,7 @@ export default function InboxMeta() {
               const sel = selecionados.has(c.id);
               const jan = computeJanela(c.ultima_msg_entrada_em);
               const esp = computeEspera(c.ultima_msg_entrada_em, c.ultima_mensagem_em, c.sla_dispensado_em);
+              const urgente = currentFolderId === null && janelaUrgente(c, nowTick);
               const respostaDispensada = !!c.sla_dispensado_em && !!c.ultima_msg_entrada_em
                 && new Date(c.sla_dispensado_em).getTime() >= new Date(c.ultima_msg_entrada_em).getTime();
               return (
@@ -2566,6 +2586,7 @@ export default function InboxMeta() {
                       sel && 'bg-primary/15',
                       c.nao_lido > 0 && !ativo && 'bg-emerald-500/5',
                       qualificacaoAtivaNaCaixa && !(qualifPorContato[c.id]?.length) && !!c.ultima_msg_entrada_em && !ativo && 'borda-nao-qualificada',
+                      urgente && !ativo && 'border-l-4 border-l-red-500 bg-red-500/10',
                       alertaEsperaAtivoNaCaixa && !ativo && esp.nivel === 'alerta' && 'pisca-sla-amarelo',
                       alertaEsperaAtivoNaCaixa && !ativo && esp.nivel === 'critico' && 'pisca-sla-vermelho',
                     )}>
@@ -2577,6 +2598,9 @@ export default function InboxMeta() {
                       )}>
                         {selMultipla && (sel ? <CheckSquare className="h-3.5 w-3.5 text-primary shrink-0" /> : <Square className="h-3.5 w-3.5 text-muted-foreground shrink-0" />)}
                         {c.fixado && <Pin className="h-3 w-3 text-amber-500 shrink-0" />}
+                        {urgente && (
+                          <Badge variant="destructive" className="text-[9px] py-0 h-4 px-1 shrink-0 animate-pulse">⏰ JANELA FECHA EM {Math.max(1, Math.ceil(jan.msRestante / 60_000))}MIN</Badge>
+                        )}
                         {currentFolderId === null && c.prioridade_pagamento_em && (
                           <Badge className="text-[9px] py-0 h-4 px-1 shrink-0">⚡ PIX/BOLETO</Badge>
                         )}
