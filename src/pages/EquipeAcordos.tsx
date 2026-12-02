@@ -1,6 +1,6 @@
 import { cachedFetch } from "@/lib/rpcCache";
 import { invalidarRecebimentos } from '@/lib/recebimentosPorCredor';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CopyButton } from '@/components/CopyButton';
 import { Link } from 'react-router-dom';
@@ -85,9 +85,13 @@ export default function EquipeAcordos() {
     return isNaN(d.getTime()) ? undefined : d;
   };
 
+  const [paginaCards, setPaginaCards] = useState(0);
+  const CARDS_POR_PAGINA = 40;
+
   const [acordos, setAcordos] = useState<AcordoComFuncionario[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [carregandoPagamentos, setCarregandoPagamentos] = useState(true);
   const [search, setSearch] = useState<string>(initial.search ?? '');
   const [statusFilter, setStatusFilter] = useState<string>(initial.statusFilter ?? 'todos');
   const [memberFilter, setMemberFilter] = useState<string>(initial.memberFilter ?? 'todos');
@@ -111,6 +115,8 @@ export default function EquipeAcordos() {
   const [alteracaoCredor, setAlteracaoCredor] = useState<{ acordo: AcordoComFuncionario; novoCredor: 'ume_novo_mundo' | 'mundo_da_moda' | 'odres_cred' } | null>(null);
   const [alterandoCredorId, setAlterandoCredorId] = useState<string | null>(null);
   const [acordoParaMensagem, setAcordoParaMensagem] = useState<AcordoComFuncionario | null>(null);
+
+  useEffect(() => { setPaginaCards(0); }, [search, statusFilter, memberFilter, viewFilter, startDate, endDate, filtroDataVencimento]);
 
   const { data: profile } = useQuery({
     queryKey: ['my-profile', user?.id],
@@ -329,7 +335,8 @@ export default function EquipeAcordos() {
     
     // Gerar linhas de exportação: uma linha por parcela paga
     const dadosExportParcelas = pagamentosDosAcordos.map(pag => {
-      const acordo = acordosMap.get(pag.acordo_id)!;
+      const acordo = acordosMap.get(pag.acordo_id);
+      if (!acordo) return null;
       const percentualEmpresa = calcularPercentualComissaoEmpresa(acordo.dias_atraso);
       const comissaoEscritorio = Number(pag.valor_parcela) * percentualEmpresa / 100;
 
@@ -361,7 +368,7 @@ export default function EquipeAcordos() {
         dias_atraso: acordo.dias_atraso,
         status_acordo: getStatusLabel(acordo.status),
       };
-    });
+    }).filter((linha): linha is NonNullable<typeof linha> => linha !== null);
 
     // Se não houver parcelas pagas, exportar acordos normalmente
     if (dadosExportParcelas.length === 0) {
@@ -431,7 +438,7 @@ export default function EquipeAcordos() {
       if (c.acordos) {
         setTeamMembers(c.members || []);
         setAcordos(c.acordos);
-        if (c.pagamentos) setPagamentosEquipe(c.pagamentos);
+        if (c.pagamentos) { setPagamentosEquipe(c.pagamentos); setCarregandoPagamentos(false); }
         if (c.datas) setTodasDatasPorAcordo(c.datas);
         if (c.quebra) setAcordosComQuebraAcordo(c.quebra);
         setLoading(false);
@@ -505,13 +512,14 @@ export default function EquipeAcordos() {
           return verComoAdmin ? q : q.in('user_id', funcionarioIds);
         };
         const pagQuery = () => {
+          const cols = 'comissao_parcela, valor_parcela, acordo_id, data_paga, data_prevista, numero_parcela';
           const q = supabase.from('pagamentos')
-            .select('comissao_parcela, valor_parcela, acordo_id, data_paga, data_prevista, numero_parcela, acordos!inner(user_id)')
+            .select(verComoAdmin ? cols : `${cols}, acordos!inner(user_id)`)
             .eq('status', 'pago');
           return verComoAdmin ? q : q.in('acordos.user_id', funcionarioIds);
         };
         // Sem contagem exata (era a consulta mais cara, com junção de acordos):
-        // busca blocos de 4 páginas em paralelo até vir uma página incompleta.
+        // busca blocos de 2 páginas em paralelo até vir uma página incompleta.
         const carregarTudo = async (build: () => any, _countQuery: () => any, order: (q: any) => any) => {
           const first = await order(build()).range(0, PAGE_SIZE - 1);
           if (first.error) throw first.error;
@@ -520,7 +528,7 @@ export default function EquipeAcordos() {
           let completo = rows.length < PAGE_SIZE;
           while (!completo) {
             const lote = await Promise.all(
-              Array.from({ length: 4 }, (_, i) =>
+              Array.from({ length: 2 }, (_, i) =>
                 order(build()).range((pagina + i) * PAGE_SIZE, (pagina + i + 1) * PAGE_SIZE - 1))
             );
             for (const r of lote) {
@@ -529,16 +537,16 @@ export default function EquipeAcordos() {
               rows = rows.concat(d);
               if (d.length < PAGE_SIZE) { completo = true; break; }
             }
-            pagina += 4;
+            pagina += 2;
           }
           return rows;
         };
 
-        const [acordosData, pagResult] = await Promise.all([
-          carregarTudo(acordosQuery, () => { const q = supabase.from('acordos').select('id', { count: 'exact', head: true }); return verComoAdmin ? q : q.in('user_id', funcionarioIds); }, (q) => q.order('criado_em', { ascending: false }).order('id')),
-          carregarTudo(pagQuery, () => { const q = supabase.from('pagamentos').select('id, acordos!inner(user_id)', { count: 'exact', head: true }).eq('status', 'pago'); return verComoAdmin ? q : q.in('acordos.user_id', funcionarioIds); }, (q) => q.order('data_paga', { ascending: false, nullsFirst: false }).order('id'))
-            .then((d) => ({ data: d, error: null as any }), (error) => ({ data: [] as any[], error })),
-        ]);
+        // Payments run concurrently, but must not block the first agreement cards.
+        const pagamentosPromise = carregarTudo(pagQuery, () => null, (q) => q.order('data_paga', { ascending: false, nullsFirst: false }).order('id'))
+          .then((data) => ({ data, error: null as any }), (error) => ({ data: [] as any[], error }));
+        const acordosData = await carregarTudo(acordosQuery, () => null, (q) => q.order('criado_em', { ascending: false }).order('id'));
+
 
         const nomes = new Map(validMembers.map(m => [m.funcionario_id, m.nome]));
         const acordosComNome = acordosData.map((acordo: any) => ({
@@ -551,6 +559,8 @@ export default function EquipeAcordos() {
         setLoading(false);
 
         {
+          const pagResult = await pagamentosPromise;
+          setCarregandoPagamentos(false);
           const pagamentosPagos = pagResult.data;
           const pagamentosError = pagResult.error;
 
@@ -579,14 +589,17 @@ export default function EquipeAcordos() {
           let resumo: any[] = [];
           let quebraError: any = null;
           const CHUNK = 500;
-          const partes = await Promise.all(
-            Array.from({ length: Math.ceil(acordoIdsCarregados.length / CHUNK) }, (_, i) =>
-              supabase.rpc('acordos_parcelas_resumo' as any,
-                { p_acordo_ids: acordoIdsCarregados.slice(i * CHUNK, (i + 1) * CHUNK) } as any))
-          );
-          for (const p of partes) {
-            if (p.error) { quebraError = p.error; break; }
-            if (p.data) resumo = resumo.concat(p.data as any[]);
+          // Limit simultaneous summary reads instead of launching every chunk at once.
+          for (let i = 0; i < acordoIdsCarregados.length; i += CHUNK * 2) {
+            const partes = await Promise.all([i, i + CHUNK]
+              .filter(inicio => inicio < acordoIdsCarregados.length)
+              .map(inicio => supabase.rpc('acordos_parcelas_resumo' as any,
+                { p_acordo_ids: acordoIdsCarregados.slice(inicio, inicio + CHUNK) } as any)));
+            for (const p of partes) {
+              if (p.error) { quebraError = p.error; break; }
+              if (p.data) resumo = resumo.concat(p.data as any[]);
+            }
+            if (quebraError) break;
           }
 
           if (quebraError) {
@@ -621,11 +634,29 @@ export default function EquipeAcordos() {
         console.error('Erro ao carregar dados da equipe:', error);
       } finally {
         setLoading(false);
+        setCarregandoPagamentos(false);
       }
     }
 
     loadTeamData();
   }, [user, isAdmin, roleLoading, permLoading, verComoAdmin]);
+
+  // Mapa: cpf normalizado -> lista de acordos com esse CPF (apenas duplicados)
+  const cpfDuplicadosMap = useMemo(() => {
+    const map = new Map<string, AcordoComFuncionario[]>();
+    acordos.forEach(a => {
+      const c = (a.cliente_cpf || '').replace(/\D/g, '');
+      if (c.length === 11) {
+        const lista = map.get(c) || [];
+        lista.push(a);
+        map.set(c, lista);
+      }
+    });
+    const dup = new Map<string, AcordoComFuncionario[]>();
+    map.forEach((arr, k) => { if (arr.length > 1) dup.set(k, arr); });
+    return dup;
+  }, [acordos]);
+
 
   const filteredAcordos = acordos.filter(acordo => {
     const termo = search.trim().toLowerCase();
@@ -675,20 +706,10 @@ export default function EquipeAcordos() {
     return matchesSearch && matchesStatus && matchesMember && matchesDate && matchesViewFilter && matchesVencimento;
   });
 
-  // Mapa: cpf normalizado -> lista de acordos com esse CPF (apenas duplicados)
-  const cpfDuplicadosMap = (() => {
-    const map = new Map<string, AcordoComFuncionario[]>();
-    acordos.forEach(a => {
-      const c = (a.cliente_cpf || '').replace(/\D/g, '');
-      if (c.length === 11) {
-        if (!map.has(c)) map.set(c, []);
-        map.get(c)!.push(a);
-      }
-    });
-    const dup = new Map<string, AcordoComFuncionario[]>();
-    map.forEach((arr, k) => { if (arr.length > 1) dup.set(k, arr); });
-    return dup;
-  })();
+
+  const totalPaginasCards = Math.max(1, Math.ceil(filteredAcordos.length / CARDS_POR_PAGINA));
+  const paginaCardsAtual = Math.min(paginaCards, totalPaginasCards - 1);
+  const cardsVisiveis = filteredAcordos.slice(paginaCardsAtual * CARDS_POR_PAGINA, (paginaCardsAtual + 1) * CARDS_POR_PAGINA);
 
   const getCpfDuplicadoOutros = (acordo: AcordoComFuncionario) => {
     const c = (acordo.cliente_cpf || '').replace(/\D/g, '');
@@ -865,7 +886,7 @@ export default function EquipeAcordos() {
             </CardHeader>
             <CardContent>
               <div className={`${isAdmin && showEmpresaCards ? 'text-lg' : 'text-2xl'} font-bold text-green-500`}>
-                {formatarMoeda(totalParcelasPagasPeriodo)}
+                {carregandoPagamentos ? '…' : formatarMoeda(totalParcelasPagasPeriodo)}
               </div>
             </CardContent>
           </Card>
@@ -978,8 +999,8 @@ export default function EquipeAcordos() {
             </CardContent>
           </Card>
         ) : filteredAcordos.length > 0 ? (
-          <div className="grid gap-4">
-            {filteredAcordos.map((acordo) => (
+          <div className="grid gap-4 pb-24">
+            {cardsVisiveis.map((acordo) => (
               <Link key={acordo.id} to={`/acordos/${acordo.id}`} onClick={() => { try { sessionStorage.setItem('acordo-detalhe:origem', '/equipe/acordos'); } catch {} }}>
                 <Card className="hover:border-primary/50 transition-colors cursor-pointer">
                   <CardContent className="p-4">
@@ -1129,6 +1150,16 @@ export default function EquipeAcordos() {
                 </Card>
               </Link>
             ))}
+            <div className="flex flex-wrap items-center justify-between gap-3" aria-label="Paginação dos acordos">
+              <p className="text-sm text-muted-foreground">
+                {paginaCardsAtual * CARDS_POR_PAGINA + 1}–{Math.min((paginaCardsAtual + 1) * CARDS_POR_PAGINA, filteredAcordos.length)} de {filteredAcordos.length} acordos
+              </p>
+              <div className="flex items-center gap-3">
+                <Button variant="outline" disabled={paginaCardsAtual === 0} onClick={() => setPaginaCards(paginaCardsAtual - 1)}>Anterior</Button>
+                <span className="text-sm">{paginaCardsAtual + 1} / {totalPaginasCards}</span>
+                <Button variant="outline" disabled={paginaCardsAtual + 1 >= totalPaginasCards} onClick={() => setPaginaCards(paginaCardsAtual + 1)}>Próxima</Button>
+              </div>
+            </div>
           </div>
         ) : (
           <Card>

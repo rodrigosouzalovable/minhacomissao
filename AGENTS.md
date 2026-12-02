@@ -1,4 +1,6 @@
 # Decisões técnicas
+- Team agreement cards render bounded pages while totals/export retain the complete authorized dataset; limit summary concurrency and let cards load before payments to avoid browser stalls.
+- Inbox initial batches stay small and message subscriptions depend on thread identity, not mutable unread state; stale thread reads must never overwrite another open conversation.
 - Odres automatic campaign template changes use a tested BRT activation date and approved Utility copies, preserving fallback and already-created campaigns to prevent premature or unapproved sends.
 - Meta recipient imports use quoted record serialization and explicit column roles; multiline variables never define recipient boundaries or standard fields.
 

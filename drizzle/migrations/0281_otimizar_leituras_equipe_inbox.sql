@@ -1,0 +1,3 @@
+CREATE INDEX IF NOT EXISTS idx_acordos_criado_id_pagina ON public.acordos (criado_em DESC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_pagamentos_pagos_data_id_pagina ON public.pagamentos (data_paga DESC NULLS LAST, id ASC) WHERE status = 'pago';
+CREATE INDEX IF NOT EXISTS idx_meta_contatos_padrao_respostas_pagina ON public.meta_whatsapp_contatos (arquivado, ultima_mensagem_em DESC NULLS LAST) WHERE folder_id IS NULL AND (ultima_msg_entrada_em IS NOT NULL OR fixado = true);

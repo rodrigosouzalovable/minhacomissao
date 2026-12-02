@@ -831,7 +831,7 @@ export default function InboxMeta() {
 
 
   // Paginação da lista de conversas: lote inicial leve + "carregar mais"
-  const PAGE_CONTATOS = 150;
+  const PAGE_CONTATOS = 40;
   const contatoIdsRef = useRef<string[]>([]);
   const taggedPageRef = useRef<{ key: string; rows: MetaContato[]; exhausted: boolean }>({ key: '', rows: [], exhausted: false });
   const contatosRequestRef = useRef(0);
@@ -1118,7 +1118,12 @@ export default function InboxMeta() {
   // Cache em memória das mensagens por conversa (abertura instantânea ao reabrir)
   const msgCacheRef = useRef<Map<string, MetaMensagem[]>>(new Map());
 
+  const activeThreadIdRef = useRef<string | null>(null);
+  activeThreadIdRef.current = contatoAtivo?.id ?? null;
+  const threadRequestRef = useRef(0);
+
   const fetchMensagens = useCallback(async (contato: MetaContato, loadMore = false) => {
+    const request = ++threadRequestRef.current;
     const cached = msgCacheRef.current.get(contato.id);
     if (loadMore) setCarregandoAnteriores(true);
     else if (!cached?.length) setCarregandoMsgs(true);
@@ -1132,6 +1137,7 @@ export default function InboxMeta() {
       _limit: PAGE_SIZE,
       _offset: offset,
     });
+    if (activeThreadIdRef.current !== contato.id || request !== threadRequestRef.current) return;
     const pagina = ((data as MetaMensagem[]) ?? []);
     const lista = [...pagina].reverse();
     if (loadMore) {
@@ -1258,7 +1264,7 @@ export default function InboxMeta() {
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [contatoAtivo]);
+  }, [contatoAtivo?.id, contatoAtivo?.instancia_id, contatoAtivo?.telefone, toast]);
 
   // Scroll infinito
   useEffect(() => {

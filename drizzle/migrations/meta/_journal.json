@@ -1968,6 +1968,13 @@
       "when": 1796157104495,
       "tag": "0280_economia_meta_respiro_6",
       "breakpoints": true
+    },
+    {
+      "idx": 281,
+      "version": "7",
+      "when": 1796213882965,
+      "tag": "0281_otimizar_leituras_equipe_inbox",
+      "breakpoints": true
     }
   ]
 }
