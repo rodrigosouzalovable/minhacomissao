@@ -23,3 +23,17 @@ Deno.test('vencimento além de 10 dias é recusado', () => {
 Deno.test('escolha sem número de parcelas não fecha', () => {
   assertEquals(planoAcordoIago('parcelado', 1000, H, H), { ok: false, motivo: 'escolha_indefinida' });
 });
+
+import { mensagemPosPixIago } from './iago-acordo-auto.ts';
+const baseR = { ok: true as const, nome: 'X', parcelas: 1, valores: [100], total: 100, vencimento: '2026-12-03', acordoId: null };
+Deno.test('pós-PIX Odres cita desbloqueio em 2h e portal odrescred', () => {
+  const m = mensagemPosPixIago({ ...baseR, credor: 'Odres Cred', pixCode: 'abc', invoiceUrl: '' })!;
+  if (!m.includes('desbloqueado em até 2h') || !m.includes('meusacordos.com.br/odrescred')) throw new Error(m);
+});
+Deno.test('pós-PIX UME cita portal principal', () => {
+  const m = mensagemPosPixIago({ ...baseR, credor: 'UME', pixCode: 'abc', invoiceUrl: '' })!;
+  if (!m.includes('https://meusacordos.com.br/') || m.includes('odrescred')) throw new Error(m);
+});
+Deno.test('sem PIX/boleto não envia mensagem pós-PIX', () => {
+  if (mensagemPosPixIago({ ...baseR, credor: 'UME', pixCode: '', invoiceUrl: '' }) !== null) throw new Error('enviou');
+});

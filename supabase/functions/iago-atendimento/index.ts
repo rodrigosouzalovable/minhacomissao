@@ -23,7 +23,7 @@ import { detectarPropostaPreviaNoHistorico, type PropostaPrevia } from '../_shar
 import { ehBotaoQueroBoleto, credorBoletoAutomatico, vencimentoDiaUtil, valorParcelaAcordo, valorCompativelComParcela } from '../_shared/boleto-imediato.ts';
 import { contaUmeDaInstancia, alvoUme } from '../_shared/ume-conta.ts';
 import { atenderRespostaCadastral } from '../_shared/recuperacao-cadastral-resposta.ts';
-import { efetivarAcordoIago, mensagemAcordoIago } from '../_shared/iago-acordo-auto.ts';
+import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago } from '../_shared/iago-acordo-auto.ts';
 
 const MSG_NUMERO_ERRADO = 'Entendi, obrigado pela atenção e desculpe o incômodo. Tenha um ótimo dia! 🙏';
 
@@ -1298,7 +1298,7 @@ Deno.serve(async (req) => {
           escalar = false;
           etapaNova = 'acordo_fechado_iago';
           motivo = `IAGO formalizou ${escolha} (${r.credor}) com vencimento ${dataIsoEscolha}`;
-          mensagens = [mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome))];
+          mensagens = [mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome)), mensagemPosPixIago(r)].filter(Boolean) as string[];
           console.log('[IAGO] acordo formalizado automaticamente', { contato_id, cpf: mask(cpf), credor: r.credor, parcelas: r.parcelas });
         } else {
           motivo = `${motivo}; fechamento automático recusado (${r.motivo})`;

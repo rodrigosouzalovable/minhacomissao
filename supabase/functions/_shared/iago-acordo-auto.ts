@@ -145,3 +145,19 @@ export function mensagemAcordoIago(r: Extract<ResultadoAcordoIago, { ok: true }>
     '\nAssim que pagar, me avise por aqui! 🙏',
   ].filter(Boolean).join('\n');
 }
+
+/** Mensagem enviada logo após o PIX/boleto, com o portal de cada credor. */
+export function mensagemPosPixIago(r: Extract<ResultadoAcordoIago, { ok: true }>): string | null {
+  if (!r.pixCode && !r.invoiceUrl) return null;
+  if (r.credor === 'Odres Cred') return [
+    'Assim que realizar o pagamento, me encaminhe o comprovante por gentileza para agilizarmos a liberação do seu telefone.',
+    '', '✅ *Pagando via PIX, seu telefone é desbloqueado em até 2h!*',
+    '', '🌐 Você também pode acompanhar seu acordo pelo nosso portal de negociação: meusacordos.com.br/odrescred',
+    '', 'Por lá, você consegue conferir seus pagamentos e emitir 2ª via de boletos/PIX.',
+  ].join('\n');
+  if (r.credor === 'UME') return [
+    'Você também pode acompanhar seu acordo pelo nosso portal: https://meusacordos.com.br/',
+    '', 'Por lá, você consegue acompanhar seus pagamentos e emitir 2ª via do pix.',
+  ].join('\n');
+  return null;
+}

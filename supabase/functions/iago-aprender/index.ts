@@ -23,6 +23,8 @@ Deno.serve(async (req) => {
       .from('acordos')
       .select('cliente_cpf, cliente_nome, criado_em')
       .gte('criado_em', desde)
+      // Só negociações de operadores humanos: o IAGO não aprende com os próprios acordos.
+      .or('observacoes.is.null,observacoes.not.ilike.Acordo fechado pelo IAGO*')
       .order('criado_em', { ascending: false })
       .limit(60);
 
