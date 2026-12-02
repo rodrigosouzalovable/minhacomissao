@@ -134,32 +134,25 @@ Deno.serve(async (req) => {
     return json({ ok: true, id: item.id, pausado: true, delay_seconds: pauseDelaySeconds });
   }
 
-  const [{ data: selected }, { data: allActive }, { data: config }] = await Promise.all([
-    supabase.from("admin_notificacao_instancias").select("instancia_id").eq("ativa", true),
-    supabase.from("user_whatsapp_instances").select("id, nome, server_url, instance_token, ativo").eq("ativo", true).not("server_url", "is", null).not("instance_token", "is", null).order("id"),
-    supabase.from("admin_notificacoes_config").select("ultima_instancia_id").eq("id", 1).maybeSingle(),
-  ]);
-
-  const fixaId = pauseConfig?.instancia_fixa_id as string | null;
-  const selectedIds = new Set((selected || []).map((row: any) => row.instancia_id));
-  const preferred = (allActive || []).filter((inst: any) => selectedIds.has(inst.id));
-  const fallbackCandidates = (allActive || []).filter((inst: any) => !selectedIds.has(inst.id));
-  const healthyPreferred: any[] = [];
-  for (const inst of preferred) if (await connected(inst)) healthyPreferred.push(inst);
-  let candidates = healthyPreferred;
-  let fallback = false;
-  if (fixaId) {
-    candidates = [];
-    const fixa = (allActive || []).find((inst: any) => inst.id === fixaId);
-    if (fixa && await connected(fixa)) candidates.push(fixa);
-  } else if (!candidates.length) {
-    fallback = true;
-    for (const inst of fallbackCandidates) if (await connected(inst)) candidates.push(inst);
+  // Avisos do admin: somente a instância fixa e, se ela estiver desconectada, a reserva.
+  // Nunca rodízio com outras instâncias e nunca instâncias de parceiros Meta.
+  const { data: senderCfg } = await supabase
+    .from("admin_notificacoes_config").select("instancia_fixa_id, instancia_reserva_id").eq("id", 1).maybeSingle();
+  const ordemIds = [senderCfg?.instancia_fixa_id, senderCfg?.instancia_reserva_id].filter(Boolean) as string[];
+  const { data: allActive } = ordemIds.length
+    ? await supabase.from("user_whatsapp_instances").select("id, nome, server_url, instance_token, ativo, user_id").in("id", ordemIds).eq("ativo", true).not("server_url", "is", null).not("instance_token", "is", null)
+    : { data: [] as any[] };
+  const donos = Array.from(new Set((allActive || []).map((i: any) => i.user_id).filter(Boolean)));
+  const { data: parceiros } = donos.length
+    ? await supabase.from("user_permissions").select("user_id").in("user_id", donos).eq("parceiro_meta", true)
+    : { data: [] as any[] };
+  const donosParceiros = new Set((parceiros || []).map((p: any) => p.user_id));
+  const candidates: any[] = [];
+  for (const id of ordemIds) {
+    const inst = (allActive || []).find((i: any) => i.id === id);
+    if (inst && !donosParceiros.has(inst.user_id) && await connected(inst)) candidates.push(inst);
   }
-
-  const lastId = config?.ultima_instancia_id;
-  const lastIndex = candidates.findIndex((inst: any) => inst.id === lastId);
-  if (lastIndex >= 0) candidates = [...candidates.slice(lastIndex + 1), ...candidates.slice(0, lastIndex + 1)];
+  const fallback = candidates.length > 0 && candidates[0].id !== ordemIds[0];
 
   let usedId: string | null = null;
   let lastError = candidates.length ? "falha_no_envio" : "nenhuma_instancia_conectada";
@@ -184,7 +177,7 @@ Deno.serve(async (req) => {
     mensagem: `[${item.destinatario}] ${item.mensagem}`.slice(0, 4000),
     instancia_envio_id: usedId,
     status,
-    erro_detalhe: fallback ? `${usedId ? "fallback_uazapi" : lastError}` : (usedId ? null : lastError),
+    erro_detalhe: usedId ? (fallback ? "instancia_reserva" : null) : lastError,
     enviado_em: new Date().toISOString(),
   });
   if (usedId) {

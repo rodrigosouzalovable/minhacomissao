@@ -1,0 +1,2 @@
+ALTER TABLE public.admin_notificacoes_config ADD COLUMN IF NOT EXISTS instancia_reserva_id uuid;
+UPDATE public.admin_notificacoes_config SET instancia_fixa_id='523ddc98-4c5e-40de-8cb9-2a2b2c763012', instancia_reserva_id='a04674bd-525b-4259-8498-e2ecc39cbd8f' WHERE id=1;

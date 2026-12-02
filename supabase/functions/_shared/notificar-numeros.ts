@@ -164,13 +164,18 @@ export async function notificarNumeros(
     }
   }
 
-  const { data: insts } = await supabase
+  const { data: instsBrutas } = await supabase
     .from("user_whatsapp_instances")
-    .select("id, server_url, instance_token, nome")
+    .select("id, server_url, instance_token, nome, user_id")
     .eq("ativo", true)
     .not("server_url", "is", null)
     .not("instance_token", "is", null)
     .order("id", { ascending: true });
+  // Instâncias de parceiros Meta (ex.: AMARAL/Thiago) nunca enviam avisos do sistema do admin.
+  const { data: parceiros } = await supabase
+    .from("user_permissions").select("user_id").eq("parceiro_meta", true);
+  const donosParceiros = new Set((parceiros || []).map((p: any) => p.user_id));
+  const insts = (instsBrutas || []).filter((i: any) => !donosParceiros.has(i.user_id));
 
   if (!insts?.length) {
     return { success: false, enviados: 0, erros: ["sem_instancia_ativa"] };

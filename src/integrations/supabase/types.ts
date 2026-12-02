@@ -428,6 +428,7 @@ export type Database = {
           id: number
           instancia_fixa_id: string | null
           instancia_notificacao_id: string | null
+          instancia_reserva_id: string | null
           notificacoes_pausadas: boolean
           notificar_chip_desconectado: boolean
           notificar_chip_pausado: boolean
@@ -448,6 +449,7 @@ export type Database = {
           id?: number
           instancia_fixa_id?: string | null
           instancia_notificacao_id?: string | null
+          instancia_reserva_id?: string | null
           notificacoes_pausadas?: boolean
           notificar_chip_desconectado?: boolean
           notificar_chip_pausado?: boolean
@@ -467,6 +469,7 @@ export type Database = {
           id?: number
           instancia_fixa_id?: string | null
           instancia_notificacao_id?: string | null
+          instancia_reserva_id?: string | null
           notificacoes_pausadas?: boolean
           notificar_chip_desconectado?: boolean
           notificar_chip_pausado?: boolean
