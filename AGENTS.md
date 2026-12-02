@@ -81,3 +81,4 @@
 - Agreement recovery and first-installment repescagem derive eligible companies and creditor labels from the shared creditor map, so UME and Novo Mundo cannot be omitted or interchanged.
 - COBMAIS (/cobmais) reads SFTP Odres/UME data only through SECURITY DEFINER RPCs cobmais_pesquisar/cobmais_ficha gated by admin or the '/cobmais' granted tab, because the carteira tables stay admin-only under RLS.
 - Admin notices send only via admin_notificacoes_config.instancia_fixa_id, then instancia_reserva_id; no rotation, and parceiro_meta-owned instances are always excluded, so partner numbers never send the owner's notices.
+- UME calculator installment ceiling is one global row (ume_teto_parcelas_caixa caixa='global') editable by system admins and Inbox box owners, so a change applies to every box.

@@ -192,7 +192,10 @@ export function ConsultaUmeDialog({
   folderId?: string | null;
   podeDefinirTeto?: boolean;
 }) {
-  const caixaTeto = folderId ?? 'padrao';
+  void folderId;
+  const caixaTeto = 'global';
+  const [podeGerirGlobal, setPodeGerirGlobal] = useState(false);
+  const podeEditarTeto = podeDefinirTeto || podeGerirGlobal;
   const [teto, setTeto] = useState(18);
   const [tetoEdit, setTetoEdit] = useState('18');
   const [salvandoTeto, setSalvandoTeto] = useState(false);
@@ -202,6 +205,11 @@ export function ConsultaUmeDialog({
     let ativo = true;
     void (supabase as any).from('ume_teto_parcelas_caixa').select('max_parcelas').eq('caixa', caixaTeto).maybeSingle()
       .then(({ data }: any) => { if (!ativo) return; const n = Number(data?.max_parcelas) || 18; setTeto(n); setTetoEdit(String(n)); });
+    void supabase.auth.getUser().then(({ data: u }) => {
+      if (!u.user) return;
+      void (supabase as any).rpc('pode_gerir_teto_caixa', { _uid: u.user.id, _caixa: 'global' })
+        .then(({ data }: any) => { if (ativo) setPodeGerirGlobal(data === true); });
+    });
     return () => { ativo = false; };
   }, [open, caixaTeto]);
   const salvarTeto = async () => {
@@ -212,9 +220,9 @@ export function ConsultaUmeDialog({
     const { error } = await (supabase as any).from('ume_teto_parcelas_caixa')
       .upsert({ caixa: caixaTeto, max_parcelas: n, atualizado_por: u.user?.id ?? null, updated_at: new Date().toISOString() });
     setSalvandoTeto(false);
-    if (error) { toast.error('Sem permissão para alterar o teto desta caixa'); return; }
+    if (error) { toast.error('Sem permissão para alterar o máximo de parcelas'); return; }
     setTeto(n);
-    toast.success(`Teto da caixa definido em ${n}x`);
+    toast.success(`Máximo de ${n}x definido — vale para todas as caixas`);
   };
   const [cpf, setCpf] = useState('');
   const [sessaoUme, setSessaoUme] = useState<SessaoUmeAtendente | null>(null);
@@ -425,18 +433,18 @@ export function ConsultaUmeDialog({
         <DialogHeader>
           <DialogTitle>Consulta UME — calculadora de desconto</DialogTitle>
         </DialogHeader>
-        {podeDefinirTeto ? (
+        {podeEditarTeto ? (
           <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
-            <span className="font-medium">Máximo de parcelas desta caixa:</span>
+            <span className="font-medium">Máximo de parcelas (todas as caixas):</span>
             <Input type="number" min={1} max={18} value={tetoEdit} onChange={(e) => setTetoEdit(e.target.value)} className="h-8 w-20" />
             <span className="text-muted-foreground">x</span>
             <Button size="sm" variant="outline" disabled={salvandoTeto || Number(tetoEdit) === teto} onClick={() => void salvarTeto()}>
               {salvandoTeto ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar'}
             </Button>
-            <span className="text-xs text-muted-foreground">Os atendentes desta caixa só calculam até esse limite.</span>
+            <span className="text-xs text-muted-foreground">Vale para a calculadora UME em todas as caixas de mensagens.</span>
           </div>
         ) : teto < 18 ? (
-          <p className="text-xs text-muted-foreground">Parcelamento liberado nesta caixa: até {teto}x.</p>
+          <p className="text-xs text-muted-foreground">Parcelamento liberado: até {teto}x.</p>
         ) : null}
 
         <UmeLoginBox open={open} sessao={sessaoUme} onSessao={setSessaoUme} />

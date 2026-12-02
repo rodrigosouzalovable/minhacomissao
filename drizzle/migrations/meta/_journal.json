@@ -1982,6 +1982,13 @@
       "when": 1796228668404,
       "tag": "0282_admin_notificacao_reserva",
       "breakpoints": true
+    },
+    {
+      "idx": 283,
+      "version": "7",
+      "when": 1796234500573,
+      "tag": "0283_teto_ume_global",
+      "breakpoints": true
     }
   ]
 }
