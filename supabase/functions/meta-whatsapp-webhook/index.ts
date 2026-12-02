@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { rotuloInstancia } from '../_shared/rotulo-instancia.ts';
+import { deveIagoAssumirForaHorario, ETIQUETA_IAGO_ID } from '../_shared/iago-plantao-noturno.ts';
 import { etiquetarAguardandoHumano, ehPedidoBloqueioContato, suprimirDestinatario } from '../_shared/iago.ts';
 import { resolverAtendenteChamada } from '../_shared/meta-call-atendente.ts';
 import { classificarRespostaAquecimento } from '../_shared/resposta-automatica.ts';
@@ -1301,6 +1302,12 @@ serve(async (req) => {
                   } catch (e: any) {
                     console.error('[MetaWebhook] erro herança atendente', e?.message || e);
                   }
+                }
+
+                // Plantão noturno: 17h–08h BRT, conversa da PADRÃO sem atendente vinculado vai para o IAGO.
+                if (!atendenteAcordoId && _folderIdContato === null && deveIagoAssumirForaHorario()) {
+                  atendenteAcordoId = ETIQUETA_IAGO_ID;
+                  atendenteAcordoNome = 'IAGO (plantão 17h–08h)';
                 }
 
                 const { data: etiquetaEscolhidaId, error: rodizioErr } = await supabase

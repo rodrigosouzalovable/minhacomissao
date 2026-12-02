@@ -1,0 +1,13 @@
+// IAGO assume, das 17h às 08h (BRT), conversas da PADRÃO sem atendente vinculado.
+export const ETIQUETA_IAGO_ID = '45a84789-38ec-4612-addc-7cb58832aafb';
+export const PLANTAO_INICIO_HORA = 17;
+export const PLANTAO_FIM_HORA = 8;
+
+export function horaBRT(agora: Date = new Date()): number {
+  return new Date(agora.getTime() - 3 * 3600_000).getUTCHours();
+}
+
+export function deveIagoAssumirForaHorario(agora: Date = new Date()): boolean {
+  const h = horaBRT(agora);
+  return h >= PLANTAO_INICIO_HORA || h < PLANTAO_FIM_HORA;
+}
