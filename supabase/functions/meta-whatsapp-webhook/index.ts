@@ -1572,7 +1572,17 @@ serve(async (req) => {
               console.error('[MetaWebhook] falha ao gravar blacklist', e?.message || e);
             }
             if (contatoIdFinal) {
-              try { await etiquetarAguardandoHumano(supabase, contatoIdFinal); } catch (_) { /* ignore */ }
+              // Resposta exatamente "BLOQUEAR CONTATO" (botão): marca "não precisa de resposta".
+              const soBloquear = /^\s*bloquear\s+contato\s*[.!]?\s*$/i.test(String(texto || ''));
+              if (soBloquear) {
+                try {
+                  await supabase.from('meta_whatsapp_contatos')
+                    .update({ sla_dispensado_em: new Date(Date.now() + 5000).toISOString(), nao_lido: 0 })
+                    .eq('id', contatoIdFinal);
+                } catch (_) { /* ignore */ }
+              } else {
+                try { await etiquetarAguardandoHumano(supabase, contatoIdFinal); } catch (_) { /* ignore */ }
+              }
             }
           }
 

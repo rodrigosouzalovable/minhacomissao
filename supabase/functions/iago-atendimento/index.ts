@@ -593,7 +593,9 @@ Deno.serve(async (req) => {
       return json({ success: true, etapa: 'aguardando_humano', motivo: 'proposta do portal' });
     }
 
-    if (modoCaixaPadrao && ehPedidoAtendenteHumano(textoAtual)) {
+    // Botão do template "FALAR COM ATENDENTE": o IAGO atende como humano (não transfere).
+    const botaoFalarAtendente = /^\s*falar\s+com\s+(o\s+)?atendente\s*[.!]?\s*$/i.test(String(textoAtual || ''));
+    if (modoCaixaPadrao && !botaoFalarAtendente && ehPedidoAtendenteHumano(textoAtual)) {
       const confirmacao = 'Claro. Vou transferir seu atendimento para uma pessoa da nossa equipe. Só um momento, por favor.';
       const envio = await enviarTexto(supabase, contato, confirmacao);
       const agoraIso = new Date().toISOString();
