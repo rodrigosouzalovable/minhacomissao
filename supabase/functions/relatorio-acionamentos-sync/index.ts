@@ -11,6 +11,11 @@ const corsHeaders = {
 
 const DESTINATARIOS = ["62991672674"];
 
+// Equipe do parceiro Thiago Nogueira (Amaral): relatório próprio, separado do admin.
+const PARCEIRO_USER_ID = "a3e72fe9-5522-42ce-a0ce-fc1113a45f20";
+const PARCEIRO_UAZAPI_ID = "1a4f42c9-10c9-41e8-9e21-d03dcb44f7a5";
+const PARCEIRO_DESTINOS = ["556281645150", "556199425512", "556282914041"];
+
 const HORAS = [
   "8h-9h", "9h-10h", "10h-11h", "11h-12h", "12h-13h", "13h-14h",
   "14h-15h", "15h-16h", "16h-17h", "17h-18h", "18h-19h",
@@ -128,11 +133,24 @@ Deno.serve(async (req) => {
     const msgs = await fetchAll(
       () => supabase
         .from("meta_whatsapp_mensagens")
-        .select("telefone, direcao, timestamp_msg")
+        .select("telefone, direcao, timestamp_msg, instancia_id")
         .gte("timestamp_msg", inicioDia)
         .lte("timestamp_msg", fimDia),
       "timestamp_msg",
     );
+
+    // Instâncias Meta do parceiro (próprias + vinculadas) — nunca entram no relatório do admin
+    const instParceiro = new Set<string>();
+    {
+      const [{ data: own }, { data: vinc }] = await Promise.all([
+        supabase.from("meta_whatsapp_instances").select("id").eq("user_id", PARCEIRO_USER_ID),
+        supabase.from("meta_instance_parceiros").select("instancia_id").eq("user_id", PARCEIRO_USER_ID),
+      ]);
+      (own || []).forEach((r: any) => instParceiro.add(r.id));
+      (vinc || []).forEach((r: any) => instParceiro.add(r.instancia_id));
+    }
+    const msgsParceiro = (msgs || []).filter((m: any) => instParceiro.has(m.instancia_id));
+    const msgsAdmin = (msgs || []).filter((m: any) => !instParceiro.has(m.instancia_id));
 
     // === Acordos criados no dia (paginado) ===
     const acordos = await fetchAll(
@@ -184,7 +202,7 @@ Deno.serve(async (req) => {
     const buckets = new Map<string, Bucket>();
     for (const h of HORAS) buckets.set(h, { envios: 0, entrada: new Set() });
 
-    for (const m of (msgs || []) as any[]) {
+    for (const m of msgsAdmin as any[]) {
       const s = suf8(m.telefone);
       if (!s) continue;
       const p = brtParts(new Date(m.timestamp_msg));
@@ -369,6 +387,8 @@ Deno.serve(async (req) => {
 
     // === Qualificações lançadas no dia ===
     const linhasQualif: string[] = [];
+    const linhasQualifParceiro: string[] = [];
+    const contagemParceiro = new Map<string, number>();
     try {
       const { data: quals } = await supabase
         .from("meta_qualificacoes")
@@ -377,32 +397,45 @@ Deno.serve(async (req) => {
       const qualRows = await fetchAll(
         () => supabase
           .from("meta_contato_qualificacao")
-          .select("qualificacao_id, created_at")
+          .select("qualificacao_id, contato_id, created_at")
           .gte("created_at", inicioDia)
           .lte("created_at", fimDia),
         "created_at",
       );
+      // Separa por dono da instância do contato
+      const contatoIds = [...new Set((qualRows || []).map((r: any) => r.contato_id).filter(Boolean))];
+      const contatoParceiro = new Set<string>();
+      for (let i = 0; i < contatoIds.length; i += 200) {
+        const { data: cs } = await supabase.from("meta_whatsapp_contatos")
+          .select("id, instancia_id").in("id", contatoIds.slice(i, i + 200));
+        (cs || []).forEach((c: any) => { if (instParceiro.has(c.instancia_id)) contatoParceiro.add(c.id); });
+      }
       const contagem = new Map<string, number>();
       for (const r of (qualRows || []) as any[]) {
-        contagem.set(r.qualificacao_id, (contagem.get(r.qualificacao_id) || 0) + 1);
+        const mapa = contatoParceiro.has(r.contato_id) ? contagemParceiro : contagem;
+        mapa.set(r.qualificacao_id, (mapa.get(r.qualificacao_id) || 0) + 1);
       }
       const todas = ((quals || []) as any[]);
       const primarias = todas.filter((q) => !q.parent_id);
-      const totalQualif = primarias.reduce((s, q) => s + (contagem.get(q.id) || 0), 0);
-      if (primarias.length > 0) {
-        linhasQualif.push("");
-        linhasQualif.push(`*🏷️ Qualificações do dia:* ${totalQualif}`);
+      const montar = (cont: Map<string, number>, destino: string[]) => {
+        const totalQualif = primarias.reduce((s, q) => s + (cont.get(q.id) || 0), 0);
+        if (primarias.length === 0) return;
+        destino.push("");
+        destino.push(`*🏷️ Qualificações do dia:* ${totalQualif}`);
         for (const q of primarias) {
-          linhasQualif.push(`  • ${q.nome}: ${contagem.get(q.id) || 0}`);
+          destino.push(`  • ${q.nome}: ${cont.get(q.id) || 0}`);
           for (const m of todas.filter((x) => x.parent_id === q.id)) {
-            const n = contagem.get(m.id) || 0;
-            if (n > 0) linhasQualif.push(`      - ${m.nome}: ${n}`);
+            const n = cont.get(m.id) || 0;
+            if (n > 0) destino.push(`      - ${m.nome}: ${n}`);
           }
         }
-      }
+      };
+      montar(contagem, linhasQualif);
+      montar(contagemParceiro, linhasQualifParceiro);
     } catch (_e) { /* qualificações opcionais */ }
 
     let enviado: any = { skipped: true };
+    let enviadoParceiro: any = { skipped: true };
     if (notificar) {
       const [a, m, d] = dia.split("-");
       const dataFmt = `${d}/${m}/${a}`;
@@ -530,11 +563,27 @@ Deno.serve(async (req) => {
         } catch (_) { /* aviso é best-effort */ }
       }
 
+      // ===== Relatório da equipe do parceiro (somente pela instância UAZAPI dele) =====
+      try {
+        enviadoParceiro = await enviarRelatorioParceiro(supabase, {
+          titulo: `${titulo} • EQUIPE AMARAL`, msgs: msgsParceiro, linhasQualif: linhasQualifParceiro,
+          chave: reenviar ? `relat-amaral-${chaveBase}:reenvio-${Date.now()}` : `relat-amaral-${chaveBase}`,
+        });
+        if ((enviadoParceiro as any)?.enviados === 0 && !(enviadoParceiro as any)?.skipped) {
+          await notificarNumeros(supabase, {
+            tipo: "relatorio_acionamentos_falha",
+            mensagem: `⚠️ *Relatório da EQUIPE AMARAL não foi enviado*\n${titulo}\n\nMotivo: ${((enviadoParceiro as any).erros || []).join(" | ").slice(0, 300)}\n\nVerifique o número AMARAL 62 8246-4937.`,
+            destinatarios: DESTINATARIOS,
+            chaveIdempotencia: `relat-amaral-${chave}:falha`,
+          });
+        }
+      } catch (e) { console.error("relatório parceiro falhou", e); }
+
 
     }
 
 
-    return new Response(JSON.stringify({ ok: true, dia, totais: tot, totalAcordos, valorAcordos, notificacao: enviado }), {
+    return new Response(JSON.stringify({ ok: true, dia, totais: tot, totalAcordos, valorAcordos, notificacao: enviado, notificacao_parceiro: enviadoParceiro }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
@@ -544,3 +593,70 @@ Deno.serve(async (req) => {
     });
   }
 });
+
+
+// Monta e envia o relatório do parceiro: só WhatsApp/CPC por WhatsApp e qualificações, sem acordos.
+async function enviarRelatorioParceiro(
+  supabase: any,
+  p: { titulo: string; msgs: any[]; linhasQualif: string[]; chave: string },
+): Promise<{ enviados: number; erros: string[]; skipped?: string }> {
+  const { data: ja } = await supabase.from("admin_notificacoes_log")
+    .select("id").eq("chave_idempotencia", p.chave).limit(1);
+  if ((ja || []).length) return { enviados: 0, erros: [], skipped: "já enviado" };
+
+  const porHora = new Map<string, { envios: number; entrada: Set<string> }>();
+  for (const h of HORAS) porHora.set(h, { envios: 0, entrada: new Set() });
+  for (const m of p.msgs) {
+    const s = suf8(m.telefone);
+    if (!s) continue;
+    const b = porHora.get(horaLabel(brtParts(new Date(m.timestamp_msg)).hora));
+    if (!b) continue;
+    if (String(m.direcao) === "saida") b.envios++; else b.entrada.add(s);
+  }
+  const vistos = new Set<string>();
+  let totEnv = 0, totCpc = 0;
+  const linhasHora: string[] = [];
+  for (const h of HORAS) {
+    const b = porHora.get(h)!;
+    let cpc = 0;
+    for (const s of b.entrada) { if (!vistos.has(s)) { vistos.add(s); cpc++; } }
+    totEnv += b.envios; totCpc += cpc;
+    if (b.envios + cpc > 0) linhasHora.push(`• ${h}: ${b.envios} / ${cpc}`);
+  }
+  const texto = [
+    p.titulo, "",
+    `📣 Acionamentos: *${totEnv}*`,
+    `💬 WhatsApp (Meta): *${totEnv}*`,
+    `🗣️ Interações/CPC: *${totCpc}*  (${pct(totCpc, totEnv)})`,
+    `   ↳ WhatsApp: ${totCpc}`,
+    ...p.linhasQualif,
+    "", "*Por hora (acion. / CPC):*", ...linhasHora,
+  ].join("\n");
+
+  const { data: inst } = await supabase.from("user_whatsapp_instances")
+    .select("server_url, instance_token, ativo").eq("id", PARCEIRO_UAZAPI_ID).maybeSingle();
+  if (!inst?.ativo || !inst?.instance_token) return { enviados: 0, erros: ["instância AMARAL inativa"] };
+  const url = `${String(inst.server_url).replace(/\/+$/, "")}/send/text`;
+  const erros: string[] = [];
+  let enviados = 0;
+  for (const numero of PARCEIRO_DESTINOS) {
+    try {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", token: inst.instance_token },
+        body: JSON.stringify({ number: numero, text: texto }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const t = await r.text();
+      if (r.ok && !/"error"/i.test(t)) enviados++; else erros.push(`${numero.slice(-4)}: ${r.status} ${t.slice(0, 120)}`);
+    } catch (e) { erros.push(`${numero.slice(-4)}: ${String(e).slice(0, 120)}`); }
+    await new Promise((res) => setTimeout(res, 1500 + Math.random() * 2500));
+  }
+  if (enviados > 0) {
+    await supabase.from("admin_notificacoes_log").insert({
+      chave_idempotencia: p.chave, tipo: "relatorio_acionamentos_parceiro",
+      mensagem: texto.slice(0, 4000), status: "enviado",
+    }).then(() => {}, () => {});
+  }
+  return { enviados, erros };
+}
