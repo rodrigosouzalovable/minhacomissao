@@ -14,7 +14,7 @@ Deno.test('após falha: número da campanha, depois exclusivo Odres, nunca RED n
   assertEquals(r.map((x) => x.instancia), ['campanha', 'odres', 'verde']);
 });
 
-Deno.test('limite de 4 tentativas', () => assertEquals(MAX_TENTATIVAS_CONFIRMACAO, 4));
+Deno.test('limite de 6 tentativas', () => assertEquals(MAX_TENTATIVAS_CONFIRMACAO, 6));
 
 import { preferirTemplateNovo, condicaoAcordo, credorComArtigo, cpfFormatado } from './portal-confirmacao-rules.ts';
 
@@ -35,4 +35,13 @@ Deno.test('condição 1x e parcelada', () => {
 Deno.test('credor e CPF', () => {
   assertEquals(credorComArtigo('ODRES CRED'), 'a Odres Cred');
   assertEquals(cpfFormatado('07612097273'), '076.120.972-73');
+});
+
+Deno.test('confirmação: pula 3144 com recusa por pagamento, recente YELLOW e mesma conta Meta', () => {
+  const g = (instancia: string, quality = 'GREEN', waba = instancia) => ({ instancia, template: 't' + instancia, ativo: true, quality, status: 'CONNECTED', sufixo: '0', waba });
+  const r = ordenarCandidatasConfirmacao(
+    [g('3144'), g('amarelo', 'YELLOW'), g('irma', 'GREEN', 'W1'), g('recusado', 'GREEN', 'W1'), g('ok')],
+    { principal: '3144', recentes: ['amarelo'], exclusivaSufixo: null, excluidas: [], bloqueadas: ['3144', 'recusado'], wabasBloqueadas: ['W1'] },
+  );
+  if (r.map((x) => x.instancia).join() !== 'ok') throw new Error(JSON.stringify(r));
 });

@@ -20,7 +20,7 @@ const normTel = (t: string) => { const d = String(t || '').replace(/\D/g, ''); r
 
 async function candidatas(db: any, telefone: string, dados: DadosConfirmacao, excluidas: string[]): Promise<{ instancia: string; template: string; nome: string }[]> {
   const { data: tpls } = await db.from('meta_whatsapp_templates')
-    .select('id, nome_template, instancia_id, meta_whatsapp_instances!inner(id, ativo, saude_quality, saude_status, display_phone)')
+    .select('id, nome_template, instancia_id, meta_whatsapp_instances!inner(id, ativo, saude_quality, saude_status, display_phone, waba_id, user_id, quarentena_ate, pausa_automatica_motivo)')
     .in('nome_template', TEMPLATES_CONFIRMACAO).eq('status', 'approved').limit(1000);
   const lista = preferirTemplateNovo((tpls || []).map((t: any) => ({
     instancia: t.instancia_id, template: t.id, nome: String(t.nome_template),
@@ -28,7 +28,21 @@ async function candidatas(db: any, telefone: string, dados: DadosConfirmacao, ex
     quality: String(t.meta_whatsapp_instances?.saude_quality || ''),
     status: String(t.meta_whatsapp_instances?.saude_status || ''),
     sufixo: String(t.meta_whatsapp_instances?.display_phone || '').replace(/\D/g, '').slice(-8),
+    waba: String(t.meta_whatsapp_instances?.waba_id || ''),
+    _i: t.meta_whatsapp_instances,
   })));
+  // Bloqueios: parceiros Meta, quarentena, pausa por pagamento e recusa por pagamento nas últimas 24h (inclui a mesma conta Meta).
+  const PAG = /131042|141006|payment|billing|pagamento|faturamento/i;
+  const donos = [...new Set(lista.map((l: any) => l._i?.user_id).filter(Boolean))];
+  const { data: parc } = donos.length ? await db.from('user_permissions').select('user_id').in('user_id', donos).eq('parceiro_meta', true) : { data: [] };
+  const parceiros = new Set((parc || []).map((p: any) => p.user_id));
+  const bloqueadas = lista.filter((l: any) => parceiros.has(l._i?.user_id) || (l._i?.quarentena_ate && new Date(l._i.quarentena_ate).getTime() > Date.now()) || PAG.test(String(l._i?.pausa_automatica_motivo || ''))).map((l) => l.instancia);
+  const { data: falhas } = await db.from('meta_whatsapp_mensagens').select('instancia_id, erro')
+    .eq('status_envio', 'erro').gte('criado_em', new Date(Date.now() - 86400000).toISOString())
+    .in('instancia_id', lista.map((l) => l.instancia)).limit(2000);
+  const pagFalhas = new Set((falhas || []).filter((f: any) => PAG.test(String(f.erro || ''))).map((f: any) => f.instancia_id));
+  const wabasBloqueadas = lista.filter((l: any) => pagFalhas.has(l.instancia) && l.waba).map((l: any) => l.waba);
+  bloqueadas.push(...pagFalhas);
   const nomePorTpl = new Map(lista.map((l) => [l.template, l.nome]));
   const { data: ult } = await db.from('meta_whatsapp_mensagens').select('instancia_id')
     .eq('telefone', telefone).eq('direcao', 'saida').eq('status_envio', 'enviada')
@@ -37,7 +51,7 @@ async function candidatas(db: any, telefone: string, dados: DadosConfirmacao, ex
     principal: PORTAL_CONFIRMACAO_INSTANCIA_ID,
     recentes: (ult || []).map((u: any) => u.instancia_id),
     exclusivaSufixo: /odres/i.test(String(dados.credor || '')) ? ODRES_EXCLUSIVO_SUFIXO : null,
-    excluidas,
+    excluidas, bloqueadas, wabasBloqueadas,
   }).map((c) => ({ ...c, nome: nomePorTpl.get(c.template) || PORTAL_CONFIRMACAO_TEMPLATE }));
 }
 
@@ -102,7 +116,7 @@ export async function reenviarConfirmacaoAposFalha(db: any, waMessageId: string,
   const { data: msg } = await db.from('meta_whatsapp_mensagens').select('id, payload_diagnostico, template_nome')
     .eq('wa_message_id', waMessageId).maybeSingle();
   const estado: Estado | undefined = msg?.payload_diagnostico?.portal_confirmacao;
-  if (!msg || !TEMPLATES_CONFIRMACAO.includes(msg.template_nome) || !estado || (msg.payload_diagnostico as any)?.portal_reenvio_feito) return;
+  if (!msg || !TEMPLATES_CONFIRMACAO.includes(msg.template_nome) || !estado || (msg.payload_diagnostico as any)?.portal_reenvio_feito) return; // trava por mensagem; cada nova mensagem segue a cadeia
   await db.from('meta_whatsapp_mensagens').update({ payload_diagnostico: { ...msg.payload_diagnostico, portal_reenvio_feito: true } }).eq('id', msg.id);
   const r = await tentar(db, estado);
   console.log('[portal-confirmacao] reenvio após falha', waMessageId, r);

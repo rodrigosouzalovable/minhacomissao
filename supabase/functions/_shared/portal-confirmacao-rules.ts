@@ -1,18 +1,19 @@
-export const MAX_TENTATIVAS_CONFIRMACAO = 4;
+export const MAX_TENTATIVAS_CONFIRMACAO = 6;
 
-export interface CandidataConfirmacao { instancia: string; template: string; ativo: boolean; quality: string; status: string; sufixo: string }
+export interface CandidataConfirmacao { instancia: string; template: string; ativo: boolean; quality: string; status: string; sufixo: string; waba?: string }
 
 /** Ordem: 3144 (só na 1ª) → números que já falaram com o cliente → exclusivo do credor → demais GREEN. */
 export function ordenarCandidatasConfirmacao(
   lista: CandidataConfirmacao[],
-  o: { principal: string; recentes: string[]; exclusivaSufixo: string | null; excluidas: string[] },
+  o: { principal: string; recentes: string[]; exclusivaSufixo: string | null; excluidas: string[]; bloqueadas?: string[]; wabasBloqueadas?: string[] },
 ): { instancia: string; template: string }[] {
   const saudavel = (c: CandidataConfirmacao) => c.ativo && c.status === 'CONNECTED' && c.quality === 'GREEN';
-  const disp = lista.filter((c) => !o.excluidas.includes(c.instancia));
+  const bloq = new Set(o.bloqueadas || []); const wb = new Set(o.wabasBloqueadas || []);
+  const disp = lista.filter((c) => !o.excluidas.includes(c.instancia) && !bloq.has(c.instancia) && !(c.waba && wb.has(c.waba)));
   const peso = (c: CandidataConfirmacao) => {
-    if (o.excluidas.length === 0 && c.instancia === o.principal) return 0;
+    if (o.excluidas.length === 0 && c.instancia === o.principal && c.ativo && c.status === 'CONNECTED') return 0;
     const ir = o.recentes.indexOf(c.instancia);
-    if (ir >= 0 && c.ativo && c.status === 'CONNECTED') return 1 + ir / 10;
+    if (ir >= 0 && saudavel(c)) return 1 + ir / 10;
     if (o.exclusivaSufixo && c.sufixo === o.exclusivaSufixo && saudavel(c)) return 2;
     if (saudavel(c)) return 3;
     return 99;
