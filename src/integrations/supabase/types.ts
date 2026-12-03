@@ -5013,6 +5013,31 @@ export type Database = {
           },
         ]
       }
+      limpa_nome_leads: {
+        Row: {
+          created_at: string
+          enviado_em: string | null
+          id: string
+          job_id: string | null
+          telefone: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          enviado_em?: string | null
+          id?: string
+          job_id?: string | null
+          telefone: string
+        }
+        Update: {
+          created_at?: string
+          enviado_em?: string | null
+          id?: string
+          job_id?: string | null
+          telefone?: string
+        }
+        Relationships: []
+      }
       marketbet_proxies_gerados: {
         Row: {
           aplicado_em: string | null
