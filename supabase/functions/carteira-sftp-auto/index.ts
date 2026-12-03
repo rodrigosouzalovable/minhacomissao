@@ -47,6 +47,12 @@ Deno.serve(async (req) => {
   const prefixo = `${NOME} ${hoje}`;
   const sufixo = extraCredor ? ` extra ${new Date().toISOString().slice(11, 16)}` : complemento ? ' complemento' : '';
   if (!simular) {
+    // Lote de higienização da tarde substitui o lote extra das 17h30 no mesmo dia.
+    if (extraCredor) {
+      const { data: hig } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
+        .ilike('nome_campanha', `Higienização Limit ${hoje} tarde%`).limit(1);
+      if (hig?.length) return json({ success: true, pulado: 'substituído pelo lote de higienização da tarde', job_id: hig[0].id });
+    }
     if (hoje < INICIO) return json({ success: true, pulado: `começa em ${INICIO}` });
     if (brt.getUTCDay() === 0) return json({ success: true, pulado: 'domingo' });
     if (!complemento && !extraCredor && body?.higienizacao !== true) {
@@ -76,12 +82,17 @@ Deno.serve(async (req) => {
   // Higienização (Limit): campanha única com os telefones novos de carteira_telefones_extra, agendada.
   const higienizacao = body?.higienizacao === true;
   const agendarPara = typeof body?.agendarPara === 'string' ? body.agendarPara : undefined;
+  // Lote nomeado (ex.: 'tarde'): só os telefones carregados desde `desde`, um lote com esse nome por dia.
+  const lote = typeof body?.lote === 'string' ? body.lote.replace(/[^\w-]/g, '').slice(0, 20) : '';
+  const desde = typeof body?.desde === 'string' && !isNaN(Date.parse(body.desde)) ? body.desde : undefined;
   if (higienizacao && !simular) {
-    const { data: ja } = await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', 'Higienização Limit%')
-      .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(1);
+    const { data: ja } = lote
+      ? await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', `Higienização Limit ${hoje} ${lote}%`).limit(1)
+      : await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', 'Higienização Limit%')
+        .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(1);
     if (ja?.length) return json({ success: true, pulado: 'campanha de higienização já criada', job_id: ja[0].id });
   }
-  const { data: cand, error } = higienizacao ? { data: await candidatosHigienizacao(db), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
+  const { data: cand, error } = higienizacao ? { data: await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
     p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,
     p_limite_ume: extraCredor ? (extraCredor === 'ume' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.ume * fator) - jaHoje.ume),
     p_limite_odres: extraCredor ? (extraCredor === 'odres_cred' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.odres_cred * fator) - jaHoje.odres_cred),
@@ -162,7 +173,7 @@ Deno.serve(async (req) => {
         instanciaIds: nums, templateIdByInstance: byInst,
         templateVariantes: [{ credor: cr, nome_template: tplNome(cr), template_id: byInst[nums[0]], template_id_by_instance: byInst }],
         clientes: cli, minSec: 2, maxSec: 4, diasAntirrepeticao: Math.min(DIAS_FADIGA.ume, DIAS_FADIGA.odres_cred),
-        nomeCampanha: higienizacao ? `Higienização Limit ${hoje} ${cr === 'ume' ? 'UME' : 'Odres'}` : `${prefixo}${sufixo} ${cr === 'ume' ? 'UME' : 'Odres'}`,
+        nomeCampanha: higienizacao ? `Higienização Limit ${hoje}${lote ? ` ${lote}` : ''} ${cr === 'ume' ? 'UME' : 'Odres'}` : `${prefixo}${sufixo} ${cr === 'ume' ? 'UME' : 'Odres'}`,
         folderId: ult?.[0]?.folder_id ?? null, credor: cr, agendarPara,
       }),
     });
@@ -176,11 +187,12 @@ Deno.serve(async (req) => {
 
 // Telefones da higienização sem acordo ativo nem supressão; saldo/atraso pela carteira SFTP.
 // deno-lint-ignore no-explicit-any
-async function candidatosHigienizacao(db: any) {
+async function candidatosHigienizacao(db: any, desde?: string) {
+  const corte = new Date(Math.max(Date.now() - 30 * 86400000, desde ? Date.parse(desde) : 0)).toISOString();
   const extras: Array<{ cpf: string; telefone: string }> = [];
   for (let de = 0; ; de += 1000) {
     const { data } = await db.from('carteira_telefones_extra').select('cpf, telefone').eq('origem', 'limit').order('cpf').order('telefone')
-      .gte('criado_em', new Date(Date.now() - 30 * 86400000).toISOString()).range(de, de + 999);
+      .gte('criado_em', corte).range(de, de + 999);
     extras.push(...(data || []));
     if (!data || data.length < 1000) break;
   }
