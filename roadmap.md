@@ -127,3 +127,8 @@
 ## Alerta de Promo
 - [ ] Receber Client ID/Secret do aplicativo Mercado Livre (aguardando usuário)
 - [ ] Rotina automática de busca/postagem (aguardando aprovação de custo)
+
+## Limpa Nome (teste de 1 semana)
+- [x] Caixa LIMPA NOME no Inbox, roteiro de vendas do IAGO e fila de 1.000 disparos/dia; preço R$ 1.200,00 e apresentação como Souza e Ribeiro Advogados confirmados pelo usuário.
+- [ ] Receber a planilha de telefones para carregar em limpa_nome_leads (aguardando usuário)
+- [ ] Aprovar o agendamento diário das 09h seg-sáb (custo estimado R$ 300-400 na semana)
