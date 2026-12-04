@@ -1798,6 +1798,12 @@ serve(async (req) => {
               } catch (e) {
                 console.error('[MetaWebhook] revalidacao pagamento indisponivel', String(e).slice(0, 160));
               }
+              try {
+                const { pausarPorRecusaPagamento } = await import('../_shared/meta-recusa-pagamento.ts');
+                await pausarPorRecusaPagamento(supabase, inst.id);
+              } catch (e) {
+                console.error('[MetaWebhook] pausa por recusa de pagamento falhou', String(e).slice(0, 160));
+              }
             }
 
             if (isRestricted && !erroPagamento) {

@@ -1,3 +1,4 @@
+import { ehTravaRecusaPagamento } from '../_shared/meta-recusa-pagamento.ts';
 import { fetchMetaSyncPage, runBoundedSync } from '../_shared/meta-sync-bounded.ts';
 import { classificarPagamento } from '../_shared/meta-pagamento-status.ts';
 import { classifyMessagingHealth, isQualityOnlyHold } from '../_shared/meta-messaging-health.ts';
@@ -568,7 +569,8 @@ Deno.serve(async (req) => {
         if (
           (eraBloqueioMeta || eraLimitacaoNumero) &&
           (!eraViolacaoConta || violacaoContaLiberavel) &&
-          graphOk && (!eraPagamento || r.pagamento_status === 'confirmado') && !notificarPausa && !liberarLimitacao3144
+          graphOk && (!eraPagamento || r.pagamento_status === 'confirmado') && !notificarPausa && !liberarLimitacao3144 &&
+          !ehTravaRecusaPagamento(motivoAtual, inst.pausa_automatica_ate)
         ) {
           updatePayload.pausa_automatica_ate = null;
           updatePayload.pausa_automatica_motivo = null;

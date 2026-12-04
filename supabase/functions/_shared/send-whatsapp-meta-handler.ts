@@ -1096,6 +1096,12 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
         } catch (e) {
           console.error('[send-whatsapp-meta] revalidacao pagamento falhou', String(e).slice(0, 160));
         }
+        try {
+          const { pausarPorRecusaPagamento } = await import('./meta-recusa-pagamento.ts');
+          if (await pausarPorRecusaPagamento(supabase, inst.id)) verificacao = { ...verificacao, restringida: true };
+        } catch (e) {
+          console.error('[send-whatsapp-meta] pausa por recusa de pagamento falhou', String(e).slice(0, 160));
+        }
         return new Response(JSON.stringify({
           success: false,
           instance_restricted: verificacao.restringida,
