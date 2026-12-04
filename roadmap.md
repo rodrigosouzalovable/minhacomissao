@@ -132,3 +132,10 @@
 - [x] Caixa LIMPA NOME no Inbox, roteiro de vendas do IAGO e fila de 1.000 disparos/dia; preço R$ 1.200,00 e apresentação como Souza e Ribeiro Advogados confirmados pelo usuário.
 - [ ] Receber a planilha de telefones para carregar em limpa_nome_leads (aguardando usuário)
 - [ ] Aprovar o agendamento diário das 09h seg-sáb (custo estimado R$ 300-400 na semana)
+
+## Loterias
+- [x] Criar aba administrativa: 11 modalidades listadas, resultados de 10 e históricos importados do espelho público explicitamente não oficial; Federal e Timemania têm histórico parcial.
+- [x] Registrar palpites antes dos concursos em nove modalidades numéricas, conferir faixas e comparar três estratégias com referência aleatória, sem prometer previsão; 36 registros imutáveis criados.
+- [x] Ativar conferência diária às 21h30 BRT e tipo de aviso pela fila exclusiva do admin, sem mudar números ou parceiros; callback autenticado HTTP 200 e segunda execução sem duplicar palpites.
+- [x] Validar 21 testes, navegação e leitura dos palpites com login real, paginação, modalidades especiais e celular sem transbordamento; compilação OK. Sem prêmios reais ainda: nenhuma notificação de vitória foi enviada para teste.
+- [ ] Completar Loteca, histórico oficial e simulação Federal: bloqueio HTTP 403 da Caixa; Loteca sem espelho compatível, Federal exige oferta/série e regras de bilhetes validadas.

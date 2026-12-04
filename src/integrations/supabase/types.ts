@@ -5038,6 +5038,172 @@ export type Database = {
         }
         Relationships: []
       }
+      loterias_config: {
+        Row: {
+          alertas: boolean
+          ativo: boolean
+          id: number
+          lock_ate: string | null
+          lock_id: string | null
+          ultima_execucao: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alertas?: boolean
+          ativo?: boolean
+          id?: number
+          lock_ate?: string | null
+          lock_id?: string | null
+          ultima_execucao?: string | null
+        }
+        Update: {
+          alertas?: boolean
+          ativo?: boolean
+          id?: number
+          lock_ate?: string | null
+          lock_id?: string | null
+          ultima_execucao?: string | null
+        }
+        Relationships: []
+      }
+      loterias_palpites: {
+        Row: {
+          acertos: number | null
+          amostra: number
+          aviso_em: string | null
+          base_ate: number
+          concurso: number
+          conferido_em: string | null
+          criado_em: string
+          custo: number | null
+          data_alvo: string
+          dezenas: NonNullable<Json>
+          estrategia: string
+          extras: NonNullable<Json>
+          faixas: NonNullable<Json>
+          id: string
+          modalidade: string
+          premio: number | null
+          versao: string
+        }
+        ComputedFields: never
+        Insert: {
+          acertos?: number | null
+          amostra?: number
+          aviso_em?: string | null
+          base_ate: number
+          concurso: number
+          conferido_em?: string | null
+          criado_em?: string
+          custo?: number | null
+          data_alvo: string
+          dezenas: NonNullable<Json>
+          estrategia: string
+          extras?: NonNullable<Json>
+          faixas?: NonNullable<Json>
+          id?: string
+          modalidade: string
+          premio?: number | null
+          versao?: string
+        }
+        Update: {
+          acertos?: number | null
+          amostra?: number
+          aviso_em?: string | null
+          base_ate?: number
+          concurso?: number
+          conferido_em?: string | null
+          criado_em?: string
+          custo?: number | null
+          data_alvo?: string
+          dezenas?: NonNullable<Json>
+          estrategia?: string
+          extras?: NonNullable<Json>
+          faixas?: NonNullable<Json>
+          id?: string
+          modalidade?: string
+          premio?: number | null
+          versao?: string
+        }
+        Relationships: []
+      }
+      loterias_resultados: {
+        Row: {
+          capturado_em: string
+          concurso: number
+          data_sorteio: string
+          dezenas: NonNullable<Json>
+          extras: NonNullable<Json>
+          fonte: string
+          modalidade: string
+          premios: NonNullable<Json>
+          proxima_data: string | null
+          proximo_concurso: number | null
+          segundo_sorteio: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          capturado_em?: string
+          concurso: number
+          data_sorteio: string
+          dezenas?: NonNullable<Json>
+          extras?: NonNullable<Json>
+          fonte: string
+          modalidade: string
+          premios?: NonNullable<Json>
+          proxima_data?: string | null
+          proximo_concurso?: number | null
+          segundo_sorteio?: NonNullable<Json>
+        }
+        Update: {
+          capturado_em?: string
+          concurso?: number
+          data_sorteio?: string
+          dezenas?: NonNullable<Json>
+          extras?: NonNullable<Json>
+          fonte?: string
+          modalidade?: string
+          premios?: NonNullable<Json>
+          proxima_data?: string | null
+          proximo_concurso?: number | null
+          segundo_sorteio?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      loterias_sync: {
+        Row: {
+          atualizado_em: string
+          erro: string | null
+          fonte: string | null
+          historico_completo: boolean
+          modalidade: string
+          total_historico: number
+          ultima_tentativa: string | null
+          ultimo_sucesso: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          erro?: string | null
+          fonte?: string | null
+          historico_completo?: boolean
+          modalidade: string
+          total_historico?: number
+          ultima_tentativa?: string | null
+          ultimo_sucesso?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          erro?: string | null
+          fonte?: string | null
+          historico_completo?: boolean
+          modalidade?: string
+          total_historico?: number
+          ultima_tentativa?: string | null
+          ultimo_sucesso?: string | null
+        }
+        Relationships: []
+      }
       marketbet_proxies_gerados: {
         Row: {
           aplicado_em: string | null
@@ -15029,6 +15195,9 @@ export type Database = {
           ultima_mensagem_em: string
         }[]
       }
+      loterias_claim_execucao: { Args: { p_lock: string }; Returns: boolean }
+      loterias_contexto_motor: { Args: { p_modalidade: string }; Returns: Json }
+      loterias_painel: { Args: { p_modalidade: string }; Returns: Json }
       marcar_meta_contato_nao_cliente: {
         Args: { _contato_id: string }
         Returns: Json

@@ -1,4 +1,5 @@
 # Decisões técnicas
+- Lottery simulations persist immutable pre-draw picks, compare three strategies against a random baseline, and use bounded daily synchronization with explicit source provenance; special ticket/fixture games remain simulation-disabled until their inputs are validated.
 - Team agreement cards render bounded pages while totals/export retain the complete authorized dataset; limit summary concurrency and let cards load before payments to avoid browser stalls.
 - Inbox initial batches stay small and message subscriptions depend on thread identity, not mutable unread state; stale thread reads must never overwrite another open conversation.
 - Odres automatic campaign template changes use a tested BRT activation date and approved Utility copies, preserving fallback and already-created campaigns to prevent premature or unapproved sends.

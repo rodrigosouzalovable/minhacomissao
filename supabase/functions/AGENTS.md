@@ -1,4 +1,5 @@
 # Edge function rules
+- Lottery sync uses managed cron authentication plus the shared admin guard, a global execution lease, bounded per-modality history imports and idempotent main-pick prize notices through the existing exclusive admin queue; unverified mirrors never replace official-verified results.
 
 - Campaign ticks reuse handlers and pace globally start-to-start to avoid HTTP overhead.
 - Meta health checks use a request deadline, bounded database/Graph reads and request-local token-scoped caching; incomplete reads preserve prior state and return per-instance errors instead of timing out the whole request.
