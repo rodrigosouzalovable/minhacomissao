@@ -10,6 +10,7 @@ import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { notificarAdmin } from '../_shared/notificar-admin.ts';
 import { enviarConfirmacaoPortal } from '../_shared/portal-confirmacao-cliente.ts';
+import { usaOdres0202, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
 
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const CARTEIRA: Record<'ume' | 'odres_cred', string> = { ume: '201845262', odres_cred: '217490215' };
@@ -126,7 +127,12 @@ Deno.serve(async (req) => {
       '', 'Qualquer dúvida, é só responder esta mensagem.',
     ].join('\n');
     void textoCliente;
-    const conf = await enviarConfirmacaoPortal(db, b.telefone, { nome, parcelas: n, valorParcela: valores[0], vencimento: b.primeiroVencimento, credor: String(credorReal || label), cpf: b.cpf }).catch((e) => ({ ok: false, motivo: String(e) }));
+    let conf: { ok: boolean; motivo: string } = { ok: false, motivo: 'nao_tentado' };
+    if (credorReal !== 'ume' && usaOdres0202(b.cpf)) {
+      conf = await enviarPeloOdres0202(db, b.telefone, textoConfirmacaoOdres({ nome, parcelas: n, valorParcela: valores[0], total, vencimento: b.primeiroVencimento, pixCode: boleto?.pixCode, invoiceUrl: boleto?.invoiceUrl })).catch((e) => ({ ok: false, motivo: String(e) }));
+      console.log('[portal-efetivar] confirmação 0202', conf);
+    }
+    if (!conf.ok) conf = await enviarConfirmacaoPortal(db, b.telefone, { nome, parcelas: n, valorParcela: valores[0], vencimento: b.primeiroVencimento, credor: String(credorReal || label), cpf: b.cpf }).catch((e) => ({ ok: false, motivo: String(e) }));
     console.log('[portal-efetivar] confirmação cliente', conf);
     const cpfFmt = b.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
     await notificarAdmin(db, {
@@ -139,7 +145,7 @@ Deno.serve(async (req) => {
         `💰 Negociação: ${n === 1 ? `À vista ${money(total)}` : `${n}x de ${money(valores[0])}${valores[n - 1] !== valores[0] ? ` (última ${money(valores[n - 1])})` : ''} — total ${money(total)}`}`,
         `📌 Principal: ${money(r2(principal))}`, `📅 1º vencimento: ${br(b.primeiroVencimento)}`, `⏱️ Atraso: ${dias} dias (comissão ${pct}%)`,
         `⚡ ${boleto ? 'PIX/boleto da 1ª parcela emitido e exibido ao cliente.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.'}`,
-        conf.ok ? '📲 Confirmação enviada à Meta (se não for entregue, o sistema tenta outro número e avisa).' : `⚠️ Confirmação NÃO enviada ao cliente (${conf.motivo}) — enviar manualmente.`,
+        conf.ok ? (conf.motivo === 'odres_0202' ? '📲 Confirmação enviada pelo número Odres 62 98181-0202.' : '📲 Confirmação enviada à Meta (se não for entregue, o sistema tenta outro número e avisa).') : `⚠️ Confirmação NÃO enviada ao cliente (${conf.motivo}) — enviar manualmente.`,
         acordoId ? '✅ Lançado no seu login em Meus Acordos.' : '⚠️ Falha ao lançar em Meus Acordos — lançar manualmente.',
       ].join('\n'),
     }).catch((e) => console.error('[portal-efetivar] aviso', String(e)));
