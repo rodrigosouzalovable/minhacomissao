@@ -42,6 +42,8 @@ function blocoConhecimento(itens: any[], tipo: string) {
     .join('\n');
 }
 
+export const SAUDACAO_BOTAO_ATENDENTE = 'Olá, tudo bem? Como posso ajudar?';
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   const __caller = await requireCaller(req, { user: 'admin' });
@@ -598,6 +600,26 @@ Deno.serve(async (req) => {
 
     // Botão do template "FALAR COM ATENDENTE": o IAGO atende como humano (não transfere).
     const botaoFalarAtendente = /^\s*falar\s+com\s+(o\s+)?atendente\s*[.!]?\s*$/i.test(String(textoAtual || ''));
+    if (modoCaixaPadrao && botaoFalarAtendente && !(estado.contexto as any)?.saudacao_botao_atendente) {
+      const envio = await enviarTexto(supabase, contato, SAUDACAO_BOTAO_ATENDENTE);
+      const agoraIso = new Date().toISOString();
+      const idsIA: string[] = Array.isArray(estado.contexto?.msgs_ia) ? estado.contexto.msgs_ia : [];
+      await supabase.from('iago_conversa_estado').update({
+        etapa: 'conversando',
+        aguardando_humano: false,
+        ultima_msg_em: agoraIso,
+        ultima_msg_cliente_em: agoraIso,
+        contexto: {
+          ...(estado.contexto || {}),
+          msgs_ia: [...idsIA, ...(envio.mensagemId ? [envio.mensagemId] : [])].slice(-30),
+          ultimo_envio_ia: new Date(Date.now() + 2000).toISOString(),
+          ultimo_motivo: 'cliente tocou em Falar com atendente',
+          saudacao_botao_atendente: true,
+        },
+      }).eq('id', estado.id);
+      await finalizarEntrada();
+      return json({ success: true, etapa: 'conversando', motivo: 'saudacao botao atendente' });
+    }
     if (modoCaixaPadrao && !botaoFalarAtendente && ehPedidoAtendenteHumano(textoAtual)) {
       const confirmacao = 'Claro. Vou transferir seu atendimento para uma pessoa da nossa equipe. Só um momento, por favor.';
       const envio = await enviarTexto(supabase, contato, confirmacao);
@@ -1213,7 +1235,7 @@ Deno.serve(async (req) => {
 
     // ===== Escolha da forma de pagamento => confirmar a DATA antes de chamar humano =====
     let escalar = modoAquecimento ? false : !!resultado?.escalar;
-    const escalouPorDuvida = modoAquecimento ? false : !!resultado?.escalar;
+    let escalouPorDuvida = modoAquecimento ? false : !!resultado?.escalar;
 
     let motivo = String(resultado?.motivo || '');
     if (modoCaixaPadrao && cpf && !temAcordo && !proposta && !propostaPrevia) {
@@ -1343,6 +1365,11 @@ Deno.serve(async (req) => {
 
     // Dúvida que ele não sabe responder / assunto proibido: NÃO envia nada.
     // Apenas escala para humano (etiqueta + aviso) para não dar resposta errada.
+    // Logo após a saudação do botão "Falar com atendente", não escala por dúvida: apresenta a proposta.
+    if (escalouPorDuvida && !escolha && !ehComprovante && (estado.contexto as any)?.saudacao_botao_atendente && !(estado.contexto as any)?.proposta_pos_saudacao && mensagens.length) {
+      escalar = false; escalouPorDuvida = false;
+      if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
+    }
     if (escalouPorDuvida && !escolha && !ehComprovante) {
       mensagens = modoCaixaPadrao
         ? ['Não quero te passar uma informação incorreta. Vou chamar uma pessoa da nossa equipe para continuar com você.']
