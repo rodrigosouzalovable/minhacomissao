@@ -4,7 +4,15 @@
 export const ODRES_0202_SUFIXO = '81810202';
 
 /** Divide 50/50 de forma estável pelo CPF (o mesmo cliente sempre cai no mesmo lado). */
-export function usaOdres0202(cpf: string): boolean {
+/** Sábado ou domingo no horário de Brasília (UTC-3, sem horário de verão). */
+export function ehFimDeSemanaBRT(agora: Date = new Date()): boolean {
+  const dia = new Date(agora.getTime() - 3 * 3600_000).getUTCDay();
+  return dia === 0 || dia === 6;
+}
+
+/** Fim de semana: 100% pelo 0202 (sem reserva Meta). Dias úteis: divisão 50/50 por CPF. */
+export function usaOdres0202(cpf: string, agora: Date = new Date()): boolean {
+  if (ehFimDeSemanaBRT(agora)) return true;
   const d = String(cpf || '').replace(/\D/g, '');
   let h = 0;
   for (const ch of d) h = (h * 31 + Number(ch)) % 1000003;

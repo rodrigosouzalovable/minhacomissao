@@ -10,7 +10,7 @@ import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { notificarAdmin } from '../_shared/notificar-admin.ts';
 import { enviarConfirmacaoPortal } from '../_shared/portal-confirmacao-cliente.ts';
-import { usaOdres0202, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
+import { usaOdres0202, ehFimDeSemanaBRT, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
 
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const CARTEIRA: Record<'ume' | 'odres_cred', string> = { ume: '201845262', odres_cred: '217490215' };
@@ -128,11 +128,12 @@ Deno.serve(async (req) => {
     ].join('\n');
     void textoCliente;
     let conf: { ok: boolean; motivo: string } = { ok: false, motivo: 'nao_tentado' };
+    const soPor0202 = credorReal !== 'ume' && ehFimDeSemanaBRT();
     if (credorReal !== 'ume' && usaOdres0202(b.cpf)) {
       conf = await enviarPeloOdres0202(db, b.telefone, textoConfirmacaoOdres({ nome, parcelas: n, valorParcela: valores[0], total, vencimento: b.primeiroVencimento, pixCode: boleto?.pixCode, invoiceUrl: boleto?.invoiceUrl })).catch((e) => ({ ok: false, motivo: String(e) }));
       console.log('[portal-efetivar] confirmação 0202', conf);
     }
-    if (!conf.ok) conf = await enviarConfirmacaoPortal(db, b.telefone, { nome, parcelas: n, valorParcela: valores[0], vencimento: b.primeiroVencimento, credor: String(credorReal || label), cpf: b.cpf }).catch((e) => ({ ok: false, motivo: String(e) }));
+    if (!conf.ok && !soPor0202) conf = await enviarConfirmacaoPortal(db, b.telefone, { nome, parcelas: n, valorParcela: valores[0], vencimento: b.primeiroVencimento, credor: String(credorReal || label), cpf: b.cpf }).catch((e) => ({ ok: false, motivo: String(e) }));
     console.log('[portal-efetivar] confirmação cliente', conf);
     const cpfFmt = b.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
     await notificarAdmin(db, {

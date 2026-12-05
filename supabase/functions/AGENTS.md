@@ -39,3 +39,4 @@
 - A real #131042 send refusal pauses the admin's number for 6h (_shared/meta-recusa-pagamento.ts) even when Meta health reports the account available, and the health check never clears that pause early, because health reads do not reflect BM billing debts; partners are untouched.
 - Agreements IAGO closes itself in PADRÃO get Rodrigo's attendant tag (_shared/etiqueta-portal-avista.ts) and later handoffs on that conversation skip the rotation, because the owner wants those clients.
 - On Saturdays and Sundays (BRT) IAGO takes every PADRÃO conversation all day, replacing existing attendant tags unless a human sent a manual message in the last 12h, so weekend clients never wait for staff.
+- Weekend (BRT) Odres portal confirmations go only through the 0202 UAZAPI number with no Meta fallback (user choice); weekdays keep the 50/50 CPF split.
