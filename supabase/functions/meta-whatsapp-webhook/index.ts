@@ -1273,6 +1273,13 @@ serve(async (req) => {
 
 
 
+                // Plantão noturno (17h–08h BRT, PADRÃO): vem antes da herança entre números,
+                // para o IAGO atender mesmo quando o cliente tem operador em outro chip.
+                if (!atendenteAcordoId && _folderIdContato === null && deveIagoAssumirForaHorario()) {
+                  atendenteAcordoId = ETIQUETA_IAGO_ID;
+                  atendenteAcordoNome = 'IAGO (plantão 17h–08h)';
+                }
+
                 // ---- Mesmo cliente em outro número nosso: herda o atendente já vinculado ----
                 // Evita operadores diferentes atendendo o mesmo cliente em chips distintos.
                 if (!atendenteAcordoId && atendenteRodizioIds.length > 0 && outroLado) {
@@ -1304,11 +1311,6 @@ serve(async (req) => {
                   }
                 }
 
-                // Plantão noturno: 17h–08h BRT, conversa da PADRÃO sem atendente vinculado vai para o IAGO.
-                if (!atendenteAcordoId && _folderIdContato === null && deveIagoAssumirForaHorario()) {
-                  atendenteAcordoId = ETIQUETA_IAGO_ID;
-                  atendenteAcordoNome = 'IAGO (plantão 17h–08h)';
-                }
 
                 const { data: etiquetaEscolhidaId, error: rodizioErr } = await supabase
                   .rpc('atribuir_atendente_conversa', {
