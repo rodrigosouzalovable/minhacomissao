@@ -38,3 +38,4 @@
 - Half of ODRES portal agreements (stable by CPF) are confirmed via the own UAZAPI number 62 98181-0202 (_shared/odres-0202.ts), falling back to the Meta confirmation when it is offline or fails; a DB trigger keeps that number out of the Meta Inbox.
 - A real #131042 send refusal pauses the admin's number for 6h (_shared/meta-recusa-pagamento.ts) even when Meta health reports the account available, and the health check never clears that pause early, because health reads do not reflect BM billing debts; partners are untouched.
 - Agreements IAGO closes itself in PADRÃO get Rodrigo's attendant tag (_shared/etiqueta-portal-avista.ts) and later handoffs on that conversation skip the rotation, because the owner wants those clients.
+- On Saturdays and Sundays (BRT) IAGO takes every PADRÃO conversation all day, replacing existing attendant tags unless a human sent a manual message in the last 12h, so weekend clients never wait for staff.
