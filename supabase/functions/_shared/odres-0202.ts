@@ -11,25 +11,26 @@ export function usaOdres0202(cpf: string): boolean {
   return h % 2 === 0;
 }
 
-export function textoConfirmacaoOdres(p: { nome: string; parcelas: number; valorParcela: number; total: number; vencimento: string; pixCode?: string; invoiceUrl?: string }): string {
+export function textoConfirmacaoOdres(p: { nome: string; parcelas: number; valorParcela: number; total: number; vencimento: string; pixCode?: string; invoiceUrl?: string }): string[] {
   const money = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const br = (d: string) => String(d).slice(0, 10).split('-').reverse().join('/');
   const primeiro = String(p.nome || '').trim().split(/\s+/)[0] || 'Cliente';
   const nome = primeiro[0].toUpperCase() + primeiro.slice(1).toLowerCase();
   const negoc = p.parcelas === 1 ? `à vista ${money(p.total)}` : `${p.parcelas}x de ${money(p.valorParcela)} (total ${money(p.total)})`;
-  return [
+  const confirmacao = [
     `Olá, ${nome}! Seu acordo com a Odres Cred foi registrado com sucesso pelo portal. ✅`, '',
-    `💰 Negociação: ${negoc}`, `📅 ${p.parcelas === 1 ? 'Vencimento' : '1º vencimento'}: ${br(p.vencimento)}`,
-    ...(p.pixCode ? ['', '*PIX copia e cola:*', p.pixCode] : []),
-    ...(p.invoiceUrl ? ['', `📄 Boleto: ${p.invoiceUrl}`] : []),
-    '', '✅ *Pagando via PIX, seu telefone é desbloqueado em até 2h!*',
-    'Assim que pagar, me encaminhe o comprovante por aqui para agilizarmos a liberação.',
+    `💰 Negociação: ${negoc}`, '', `📅 ${p.parcelas === 1 ? 'Vencimento' : '1º vencimento'}: ${br(p.vencimento)}`,
+    ...(p.invoiceUrl ? [`📄 Boleto: ${p.invoiceUrl}`] : []),
+    '', '✅ *Após o pagamento via PIX, seu telefone é desbloqueado em até 2h!*',
+    '', 'Assim que pagar, me encaminhe o comprovante por aqui para agilizarmos a liberação.',
     '', '🌐 Acompanhe pelo portal: meusacordos.com.br/odrescred',
   ].join('\n');
+  // PIX vai sozinho na 2ª mensagem para o cliente copiar com um toque.
+  return p.pixCode ? [confirmacao, String(p.pixCode).trim()] : [confirmacao];
 }
 
 /** Envia pelo 0202 via UAZAPI. Retorna ok:false quando não há instância conectada ou o envio falha. */
-export async function enviarPeloOdres0202(db: any, telefone: string, texto: string): Promise<{ ok: boolean; motivo: string }> {
+export async function enviarPeloOdres0202(db: any, telefone: string, textos: string | string[]): Promise<{ ok: boolean; motivo: string }> {
   const { data: insts } = await db.from('user_whatsapp_instances').select('id, server_url, instance_token, telefone, ativo')
     .like('telefone', `%${ODRES_0202_SUFIXO}`).eq('ativo', true).limit(1);
   const inst = insts?.[0];
@@ -37,6 +38,20 @@ export async function enviarPeloOdres0202(db: any, telefone: string, texto: stri
   const base = String(inst.server_url).replace(/\/+$/, '');
   const d = String(telefone).replace(/\D/g, '');
   const numero = d.length <= 11 ? `55${d}` : d;
+  const lista = (Array.isArray(textos) ? textos : [textos]).filter(Boolean);
+  const primeira = await enviarTexto0202(base, inst.instance_token, numero, lista[0]);
+  if (!primeira.ok) return primeira;
+  for (const t of lista.slice(1)) {
+    // Intervalo aleatório 1–3s; falha aqui não reenvia a confirmação pela Meta (evita duplicar).
+    await new Promise((r) => setTimeout(r, 1000 + Math.floor(Math.random() * 2000)));
+    const r = await enviarTexto0202(base, inst.instance_token, numero, t);
+    if (!r.ok) console.error('odres_0202 pix falhou', r.motivo);
+  }
+  return primeira;
+}
+
+async function enviarTexto0202(base: string, token: string, numero: string, texto: string): Promise<{ ok: boolean; motivo: string }> {
+  const inst = { instance_token: token };
   for (const url of [`${base}/send/text`, `${base}/message/sendText`, `${base}/sendText`]) {
     try {
       const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 15000);
