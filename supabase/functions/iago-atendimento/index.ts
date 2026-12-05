@@ -1,3 +1,4 @@
+import { deveIagoAssumirForaHorario } from '../_shared/iago-plantao-noturno.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { decidirParada } from '../_shared/vendas-encerramento.ts';
 import { estadoAtendimentoIcred } from '../_shared/icred-atendimento.ts';
@@ -22,7 +23,7 @@ import {
 import { consultarUme, propostaDaUme } from '../_shared/ume-desconto.ts';
 import { umeApi } from '../_shared/ume-api.ts';
 import { detectarPropostaPreviaNoHistorico, type PropostaPrevia } from '../_shared/proposta-previa.ts';
-import { ehBotaoQueroBoleto, credorBoletoAutomatico, vencimentoDiaUtil, valorParcelaAcordo, valorCompativelComParcela } from '../_shared/boleto-imediato.ts';
+import { ehBotaoQueroBoleto, ehBotaoSegundaVia, credorBoletoAutomatico, vencimentoDiaUtil, valorParcelaAcordo, valorCompativelComParcela } from '../_shared/boleto-imediato.ts';
 import { contaUmeDaInstancia, alvoUme } from '../_shared/ume-conta.ts';
 import { atenderRespostaCadastral } from '../_shared/recuperacao-cadastral-resposta.ts';
 import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago } from '../_shared/iago-acordo-auto.ts';
@@ -154,7 +155,7 @@ Deno.serve(async (req) => {
 
 
     // ===== Pedido de boleto/PIX (UME/Odres Cred): responde na hora, mesmo com atendente humano =====
-    if (!modoAquecimento && ehBotaoQueroBoleto(String(texto || '')) && credorBoletoAutomatico(credorCaixa || '')) {
+    if (!modoAquecimento && (ehBotaoQueroBoleto(String(texto || '')) || (ehBotaoSegundaVia(String(texto || '')) && deveIagoAssumirForaHorario())) && credorBoletoAutomatico(credorCaixa || '')) {
       try {
         let cpfBol = soDigitos(String((contato as any).cpf || ''));
         if (cpfBol.length !== 11 && cpfBol.length !== 14) {

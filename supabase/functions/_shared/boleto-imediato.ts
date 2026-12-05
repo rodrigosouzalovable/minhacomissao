@@ -20,6 +20,10 @@ export function vencimentoDiaUtil(hojeIso: string): string {
 export const ehBotaoQueroBoleto = (t: string) =>
   /^\s*quero\s+o\s+boleto\s*[!.]?\s*$/i.test(String(t || ''));
 
+/** Botão "PRECISO DA 2ª VIA" (texto exato do botão, não frase livre). */
+export const ehBotaoSegundaVia = (t: string) =>
+  /^\s*preciso\s+da\s+(2[ªa°o]?|segunda)\s+via\s*[!.]?\s*$/i.test(String(t || ''));
+
 /** Cobrança só é enviada se não passar da parcela do acordo (+50% de tolerância p/ juros/multa). */
 export const valorCompativelComParcela = (cobranca: number | null, parcela: number | null) =>
   !!cobranca && !!parcela && parcela > 0 && cobranca <= parcela * 1.5;
