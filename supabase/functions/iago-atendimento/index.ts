@@ -1,3 +1,4 @@
+import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { decidirParada } from '../_shared/vendas-encerramento.ts';
 import { estadoAtendimentoIcred } from '../_shared/icred-atendimento.ts';
 import { FOLDER_USA_B2B_INBOX, promptVendasUsa, idiomaClienteUsa, precisaReexplicarIdiomaUsa, fallbackVendasUsa } from '../_shared/vendas-usa.ts';
@@ -465,9 +466,15 @@ Deno.serve(async (req) => {
       }
     };
 
+    let acordoIagoTurno = false;
     const transferirParaHumano = async (motivo: string) => {
       let etiquetaAtendenteId: string | null = null;
-      if (modoCaixaPadrao) {
+      if (modoCaixaPadrao && (acordoIagoTurno || (estado as any)?.etapa === 'acordo_fechado_iago')) {
+        // Acordo fechado pelo IAGO: a conversa fica com o dono (Rodrigo), nunca com o rodízio.
+        await etiquetarAguardandoHumano(supabase, contato_id);
+        await aplicarEtiquetaRodrigo(supabase, contato_id);
+        etiquetaAtendenteId = 'rodrigo';
+      } else if (modoCaixaPadrao) {
         // Rede de segurança: a conversa permanece na fila visível mesmo se o
         // rodízio não encontrar um atendente apto ou a RPC falhar.
         await etiquetarAguardandoHumano(supabase, contato_id);
@@ -1319,6 +1326,7 @@ Deno.serve(async (req) => {
         });
         if (r.ok) {
           acordoIagoOk = true;
+          acordoIagoTurno = true;
           acordoFechado = true;
           escalar = false;
           etapaNova = 'acordo_fechado_iago';
@@ -1469,6 +1477,7 @@ Deno.serve(async (req) => {
 
     if (acordoIagoOk) {
       await etiquetarAcordoFechado(supabase, contato_id);
+      await aplicarEtiquetaRodrigo(supabase, contato_id).catch((e) => console.error('[IAGO] etiqueta Rodrigo', String(e)));
       // Check-in único 2h depois dentro da janela de 24h (mesmo fluxo do PIX do botão).
       await supabase.from('iago_conversa_estado').update({
         followup_em: new Date(Date.now() + 2 * 3600_000).toISOString(), followup_feito: false, followup_etapa: 0,
