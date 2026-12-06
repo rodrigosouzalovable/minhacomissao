@@ -139,3 +139,7 @@
 - [x] Ativar conferência diária às 21h30 BRT e tipo de aviso pela fila exclusiva do admin, sem mudar números ou parceiros; callback autenticado HTTP 200 e segunda execução sem duplicar palpites.
 - [x] Validar 21 testes, navegação e leitura dos palpites com login real, paginação, modalidades especiais e celular sem transbordamento; compilação OK. Sem prêmios reais ainda: nenhuma notificação de vitória foi enviada para teste.
 - [ ] Completar Loteca, histórico oficial e simulação Federal: bloqueio HTTP 403 da Caixa; Loteca sem espelho compatível, Federal exige oferta/série e regras de bilhetes validadas.
+
+## Academia de investimentos
+- [x] Criar 16 aulas com exercícios, glossário, fontes oficiais, três calculadoras e carteira fictícia manual; sem armazenamento, cotações automáticas ou operações reais.
+- [x] Restringir ao administrador Rodrigo; nove testes de cálculo/acesso passaram e oito verificações no navegador confirmaram aulas, calculadoras, glossário, treino e celular. Compilação OK; nenhum investimento real.

@@ -1,5 +1,6 @@
 import { useClienteUsaLang } from '@/hooks/useClienteUsaLang';
 import { cachedFetch } from "@/lib/rpcCache";
+import { canAccessInvestments } from '@/lib/investmentMath';
 import { ReactNode, useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -49,6 +50,7 @@ import {
   PanelLeftOpen,
   Search,
   Dices,
+  GraduationCap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PaymentReminders } from '@/components/PaymentReminders';
@@ -141,6 +143,7 @@ export const navItems: NavItem[] = [
   { href: '/admin/fabrica-videos', label: 'Fábrica de Vídeos', icon: Clapperboard, adminOnly: true },
   { href: '/admin/alerta-promo', label: 'Alerta de Promo', icon: Megaphone, adminOnly: true },
   { href: '/admin/loterias', label: 'Loterias', icon: Dices, adminOnly: true },
+  { href: '/investimentos', label: 'Investimentos', icon: GraduationCap, adminOnly: true },
   { href: '/admin/prospeccao-b2b', label: 'LinkedIn (B2B)', icon: Linkedin, adminOnly: true },
   { href: '/admin/certificado-digital', label: 'Certificado Digital', icon: FileKey2, adminOnly: true },
   { href: '/admin/ponto', label: 'Controle de Ponto', icon: Clock, adminOnly: true },
@@ -355,6 +358,8 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   // Filter nav items based on role
   const filteredNavItems = navItems.filter((item) => {
+    // Educational-only owner area; explicitly excludes every other account.
+    if (item.href === '/investimentos') return canAccessInvestments(user?.id, isAdmin);
     // Calculadora UME avulsa: todos os atendentes da equipe (exceto clientes USA).
     if (item.href === '/calculadora-ume') return isAdmin || !abasPermitidas?.includes('/cliente-usa');
     // Administradores globais mantêm acesso completo.

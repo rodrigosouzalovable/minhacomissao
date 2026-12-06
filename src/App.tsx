@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
+import { canAccessInvestments } from "@/lib/investmentMath";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useInitialRoute } from "@/hooks/useInitialRoute";
 import { AutoSendProvider } from "@/hooks/useAutoSend";
@@ -84,6 +85,7 @@ const Blacklist = lazy(() => retryImport(() => import("./pages/Blacklist")));
 const AdminDominios = lazy(() => retryImport(() => import("./pages/AdminDominios")));
 const AlertaPromo = lazy(() => retryImport(() => import("./pages/AlertaPromo")));
 const Loterias = lazy(() => retryImport(() => import("./pages/Loterias")));
+const Investimentos = lazy(() => retryImport(() => import("./pages/Investimentos")));
 const CalculadoraAtendimento = lazy(() => retryImport(() => import("./pages/CalculadoraAtendimento")));
 const Cobmais = lazy(() => retryImport(() => import("./pages/Cobmais")));
 const CalculadoraUme = lazy(() => retryImport(() => import("./pages/CalculadoraUme")));
@@ -210,6 +212,15 @@ function PermissionRoute({ children }: { children: React.ReactNode }) {
   return <Navigate to="/dashboard" replace />;
 }
 
+function InvestmentRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const { isAdmin, loading: roleLoading } = useUserRole();
+  if (loading || roleLoading) return <PageFallback />;
+  if (!user) return <Navigate to="/auth" replace />;
+  if (!canAccessInvestments(user.id, isAdmin)) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
+
 function MetaCampaignRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const { isAdmin, loading: roleLoading } = useUserRole();
@@ -329,6 +340,7 @@ const App = () => (
               <Route path="/admin/dominios" element={<AdminRoute><AdminDominios /></AdminRoute>} />
               <Route path="/admin/alerta-promo" element={<AdminRoute><AlertaPromo /></AdminRoute>} />
               <Route path="/admin/loterias" element={<AdminRoute><Loterias /></AdminRoute>} />
+              <Route path="/investimentos" element={<InvestmentRoute><Investimentos /></InvestmentRoute>} />
               <Route path="/cobmais" element={<PermissionRoute><Cobmais /></PermissionRoute>} />
               <Route path="/calculadora-ume" element={<ProtectedRoute><CalculadoraAtendimento /></ProtectedRoute>} />
               <Route path="/admin/calculadora-ume" element={<AdminRoute><CalculadoraUme /></AdminRoute>} />

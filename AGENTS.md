@@ -84,3 +84,4 @@
 - Admin notices send only via admin_notificacoes_config.instancia_fixa_id, then instancia_reserva_id; no rotation, and parceiro_meta-owned instances are always excluded, so partner numbers never send the owner's notices.
 - UME calculator installment ceiling is one global row (ume_teto_parcelas_caixa caixa='global') editable by system admins and Inbox box owners, so a change applies to every box.
 - Lottery picks are kept forever; each sync checks every earlier pick of the modality against the newest draw for a full-combination match (loterias_repeticoes, unique pick+contest) so repeat alerts stay idempotent.
+- Investment education uses shared pure calculation helpers, server-resolved admin role plus owner identity for navigation/access, and memory-only exercise state; no market feeds, persistence or real orders, to keep the learning area isolated and cost-free of new Cloud routines.
