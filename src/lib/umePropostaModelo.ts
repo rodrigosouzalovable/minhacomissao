@@ -29,9 +29,9 @@ export const VARIAVEIS_PROPOSTA: { chave: string; descricao: string }[] = [
 ];
 
 export const PARCELA_MINIMA = 100;
-export const MAX_PARCELAS_UME = 18;
+export const MAX_PARCELAS_UME = 10;
 
-/** Completa a tabela UME até 18x usando o "Total - 4x ou mais" (valor arredondado como na UME). */
+/** Completa a tabela UME até 10x usando o "Total - 4x ou mais" (valor arredondado como na UME). */
 export function estenderParcelasUme(
   parcelas: { parcelas: number; valorParcela: number }[],
   total4xMais: number | null,
@@ -41,7 +41,7 @@ export function estenderParcelasUme(
   for (let n = 4; n <= MAX_PARCELAS_UME; n++) {
     if (!out.some((p) => p.parcelas === n)) out.push({ parcelas: n, valorParcela: Math.round(total4xMais / n) });
   }
-  return out.sort((a, b) => a.parcelas - b.parcelas);
+  return out.filter((p) => p.parcelas <= MAX_PARCELAS_UME).sort((a, b) => a.parcelas - b.parcelas);
 }
 
 const fmt = (v: number | null | undefined) =>

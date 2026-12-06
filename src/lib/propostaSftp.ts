@@ -1,6 +1,6 @@
 // Monta a variável {{2}} (proposta à vista + parcelado) a partir do principal em aberto do SFTP UME/Odres.
 export const ACRESCIMO_PARCELADO = 0.1;
-export const MAX_PARCELAS = 18;
+export const MAX_PARCELAS = 10;
 export const PARCELA_MINIMA_PROPOSTA = 100;
 
 export type CredorProposta = 'odres' | 'ume';

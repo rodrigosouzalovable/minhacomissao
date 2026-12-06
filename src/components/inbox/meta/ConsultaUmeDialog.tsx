@@ -114,7 +114,7 @@ const formatCpf = (d: string) =>
 
 type TabelaKey = 'padrao' | 'especial' | 'sem_juros_10';
 
-const PARCELAS_SEM_JUROS_10 = [1, 2, 4, 8, 10, 12, 18];
+const PARCELAS_SEM_JUROS_10 = [1, 2, 4, 6, 8, 10];
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -136,7 +136,7 @@ function tabelaSemJuros10(c: Consulta): Tabela | null {
 }
 
 /** Teto de parcelas da caixa atual (definido pelo gestor da caixa). */
-let tetoParcelasCaixa = 18;
+let tetoParcelasCaixa = 10;
 
 function tabelaDe(c: Consulta, tabela: TabelaKey): Tabela | null {
   const base = tabelaDeSemTeto(c, tabela);
@@ -196,15 +196,15 @@ export function ConsultaUmeDialog({
   const caixaTeto = 'global';
   const [podeGerirGlobal, setPodeGerirGlobal] = useState(false);
   const podeEditarTeto = podeDefinirTeto || podeGerirGlobal;
-  const [teto, setTeto] = useState(18);
-  const [tetoEdit, setTetoEdit] = useState('18');
+  const [teto, setTeto] = useState(10);
+  const [tetoEdit, setTetoEdit] = useState('10');
   const [salvandoTeto, setSalvandoTeto] = useState(false);
   tetoParcelasCaixa = teto;
   useEffect(() => {
     if (!open) return;
     let ativo = true;
     void (supabase as any).from('ume_teto_parcelas_caixa').select('max_parcelas').eq('caixa', caixaTeto).maybeSingle()
-      .then(({ data }: any) => { if (!ativo) return; const n = Number(data?.max_parcelas) || 18; setTeto(n); setTetoEdit(String(n)); });
+      .then(({ data }: any) => { if (!ativo) return; const n = Math.min(10, Number(data?.max_parcelas) || 10); setTeto(n); setTetoEdit(String(n)); });
     void supabase.auth.getUser().then(({ data: u }) => {
       if (!u.user) return;
       void (supabase as any).rpc('pode_gerir_teto_caixa', { _uid: u.user.id, _caixa: 'global' })
@@ -214,7 +214,7 @@ export function ConsultaUmeDialog({
   }, [open, caixaTeto]);
   const salvarTeto = async () => {
     const n = Math.round(Number(tetoEdit));
-    if (!Number.isFinite(n) || n < 1 || n > 18) { toast.error('Informe um número entre 1 e 18'); return; }
+    if (!Number.isFinite(n) || n < 1 || n > 10) { toast.error('Informe um número entre 1 e 10'); return; }
     setSalvandoTeto(true);
     const { data: u } = await supabase.auth.getUser();
     const { error } = await (supabase as any).from('ume_teto_parcelas_caixa')
@@ -436,14 +436,14 @@ export function ConsultaUmeDialog({
         {podeEditarTeto ? (
           <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
             <span className="font-medium">Máximo de parcelas (todas as caixas):</span>
-            <Input type="number" min={1} max={18} value={tetoEdit} onChange={(e) => setTetoEdit(e.target.value)} className="h-8 w-20" />
+            <Input type="number" min={1} max={10} value={tetoEdit} onChange={(e) => setTetoEdit(e.target.value)} className="h-8 w-20" />
             <span className="text-muted-foreground">x</span>
             <Button size="sm" variant="outline" disabled={salvandoTeto || Number(tetoEdit) === teto} onClick={() => void salvarTeto()}>
               {salvandoTeto ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar'}
             </Button>
             <span className="text-xs text-muted-foreground">Vale para a calculadora UME em todas as caixas de mensagens.</span>
           </div>
-        ) : teto < 18 ? (
+        ) : teto < 10 ? (
           <p className="text-xs text-muted-foreground">Parcelamento liberado: até {teto}x.</p>
         ) : null}
 

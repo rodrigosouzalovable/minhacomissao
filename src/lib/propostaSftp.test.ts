@@ -2,8 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { calcularProposta, textoProposta, textoSemDivida } from './propostaSftp';
 
 describe('proposta SFTP', () => {
-  test('David: à vista pelo principal e 18x com +10%', () => {
-    expect(calcularProposta(2101.8)).toEqual({ aVista: 2101.8, parcelas: 18, valorParcela: 128.44 });
+  test('David: à vista pelo principal e 10x com +10%', () => {
+    expect(calcularProposta(2101.8)).toEqual({ aVista: 2101.8, parcelas: 10, valorParcela: 231.2 });
   });
   test('parcela nunca abaixo de R$ 100', () => {
     const p = calcularProposta(500); // 550 / 5 = 110
@@ -16,7 +16,7 @@ describe('proposta SFTP', () => {
   });
   test('texto Odres no formato da Opção A', () => {
     expect(textoProposta(2101.8, 'odres')).toBe(
-      '*Odres Cred referente ao seu telefone. Quite à vista por apenas R$ 2.101,80 ou parcele em até 18x de R$ 128,44. Pagando a 1ª no PIX seu aparelho desbloqueia na hora!*',
+      '*Odres Cred referente ao seu telefone. Quite à vista por apenas R$ 2.101,80 ou parcele em até 10x de R$ 231,20. Pagando a 1ª no PIX seu aparelho desbloqueia na hora!*',
     );
   });
 });
@@ -24,7 +24,7 @@ describe('proposta SFTP', () => {
 describe('proposta UME', () => {
   test('texto UME no formato da Opção 3 (final de ano)', () => {
     expect(textoProposta(2101.8, 'ume')).toBe(
-      '*UME com condições especiais de final de ano. Quite à vista por R$ 2.101,80 ou parcele em até 18x de R$ 128,44. Pague a 1ª no PIX e volte a comprar a prazo!*',
+      '*UME com condições especiais de final de ano. Quite à vista por R$ 2.101,80 ou parcele em até 10x de R$ 231,20. Pague a 1ª no PIX e volte a comprar a prazo!*',
     );
   });
   test('UME sem parcelamento quando não cabe 2x de R$ 100', () => {

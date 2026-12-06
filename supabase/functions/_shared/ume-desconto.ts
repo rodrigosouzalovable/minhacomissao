@@ -71,13 +71,15 @@ function montarTabela(valores: Array<Array<string | number>> | undefined, ate3x:
     const v = num(col?.[0]);
     if (v != null && v > 0) parcelas.push({ parcelas: idx + 1, valorParcela: v });
   });
-  // A UME mostra só até 11x; completa até 18x pelo "Total - 4x ou mais".
+  // A UME mostra só até 11x; completa até 10x pelo "Total - 4x ou mais".
   if (parcelas.length > 0 && quatroMais != null && quatroMais > 0) {
-    for (let n = 4; n <= 18; n++) {
+    for (let n = 4; n <= 10; n++) {
       if (!parcelas.some((p) => p.parcelas === n)) parcelas.push({ parcelas: n, valorParcela: Math.round(quatroMais / n) });
     }
     parcelas.sort((a, b) => a.parcelas - b.parcelas);
   }
+  // Teto UME sem análise: 10x.
+  for (let i = parcelas.length - 1; i >= 0; i--) if (parcelas[i].parcelas > 10) parcelas.splice(i, 1);
   return { parcelas, totalAte3x: ate3x, total4xMais: quatroMais };
 }
 
@@ -215,7 +217,7 @@ export async function consultarUme(
 
 export type UmeTabelaKey = 'padrao' | 'especial' | 'sem_juros_10';
 
-const PARCELAS_SEM_JUROS_10 = [1, 2, 4, 8, 10, 12, 18];
+const PARCELAS_SEM_JUROS_10 = [1, 2, 4, 6, 8, 10];
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Base da tabela "Sem Juros + 10%": total sem juros acrescido de 10%. */
@@ -223,7 +225,7 @@ export function baseSemJuros10(c: UmeConsulta): number | null {
   return c.valorSemJuros == null ? null : round2(c.valorSemJuros * 1.1);
 }
 
-/** Tabela calculada pelo sistema: base (sem juros + 10%) dividida em 1/2/4/8/10/12/18x. */
+/** Tabela calculada pelo sistema: base (sem juros + 10%) dividida em 1/2/4/6/8/10x. */
 export function tabelaSemJuros10(c: UmeConsulta): UmeTabela | null {
   const base = baseSemJuros10(c);
   if (base == null || base <= 0) return null;

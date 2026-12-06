@@ -27,7 +27,7 @@ const Body = z.object({
   cpf: z.string().transform((v) => v.replace(/\D/g, '')).refine((v) => v.length === 11),
   credor: z.enum(['ume', 'odres_cred']),
   modo: z.enum(['avista', 'parcelado']),
-  parcelas: z.number().int().min(1).max(18),
+  parcelas: z.number().int().min(1).max(10),
   primeiroVencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   telefone: z.string().transform((v) => v.replace(/\D/g, '')).refine((v) => v.length >= 10 && v.length <= 13),
 });
