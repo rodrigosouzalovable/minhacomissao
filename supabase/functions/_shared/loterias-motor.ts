@@ -153,3 +153,10 @@ export function palpiteAnteriorAoSorteio(criado: string, data: string) {
   const hora=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hour12:false}).format(new Date(criado)));
   return dia<data || dia===data && hora<17;
 }
+// True when every number of the official draw is in the stored pick (jackpot-equivalent combination).
+export function combinacaoSorteada(jogo: Jogo, resultado: Resultado): boolean {
+  const id=resultado.modalidade;
+  if(id==='federal'||id==='loteca') return false;
+  const todos=(draw:number[])=>draw.length>0&&(id==='supersete'?draw.every((n,i)=>jogo.dezenas[i]===n):draw.every(n=>jogo.dezenas.includes(n)));
+  return todos(resultado.dezenas)||(id==='duplasena'&&todos(resultado.segundo_sorteio));
+}

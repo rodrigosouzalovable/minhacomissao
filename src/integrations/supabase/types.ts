@@ -5127,6 +5127,42 @@ export type Database = {
         }
         Relationships: []
       }
+      loterias_repeticoes: {
+        Row: {
+          aviso_em: string | null
+          concurso: number
+          criado_em: string
+          id: string
+          modalidade: string
+          palpite_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aviso_em?: string | null
+          concurso: number
+          criado_em?: string
+          id?: string
+          modalidade: string
+          palpite_id: string
+        }
+        Update: {
+          aviso_em?: string | null
+          concurso?: number
+          criado_em?: string
+          id?: string
+          modalidade?: string
+          palpite_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loterias_repeticoes_palpite_id_fkey"
+            columns: ["palpite_id"]
+            isOneToOne: false
+            referencedRelation: "loterias_palpites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       loterias_resultados: {
         Row: {
           capturado_em: string

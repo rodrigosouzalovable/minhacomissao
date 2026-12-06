@@ -4,7 +4,7 @@ import { z } from 'npm:zod@3';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { authenticateCronRequest } from '../_shared/cron-auth.ts';
 import { enqueueAdminNotification } from '../_shared/enqueue-admin-notification.ts';
-import { MODALIDADES, normalizarResultado, conferirJogo, gerarJogo, podeGerarPara, palpiteAnteriorAoSorteio, type Modalidade, type Resultado, type Estrategia } from '../_shared/loterias-motor.ts';
+import { MODALIDADES, normalizarResultado, conferirJogo, combinacaoSorteada, gerarJogo, podeGerarPara, palpiteAnteriorAoSorteio, type Modalidade, type Resultado, type Estrategia } from '../_shared/loterias-motor.ts';
 
 const schema=z.object({acao:z.enum(['sincronizar','historico','diagnostico']).default('sincronizar'),modalidade:z.enum(MODALIDADES.map(m=>m.id) as [Modalidade,...Modalidade[]]).optional()}).strict();
 const BASE='https://servicebus2.caixa.gov.br/portaldeloterias/api';
@@ -76,6 +76,12 @@ Deno.serve(async req=>{
         if(anterior[0]&&atual.concurso<anterior[0].concurso)throw new Error('Fonte retornou concurso antigo; preservado o último resultado');
         // Never downgrade an official result to an unverified mirror.
         if(!(anterior[0]?.concurso===atual.concurso&&anterior[0]?.fonte==='Caixa'&&atual.fonte!=='Caixa'))checked(await db.from('loterias_resultados').upsert(atual,{onConflict:'modalidade,concurso'}));
+        // Any earlier pick (all strategies, any past contest) whose full combination came out now.
+        if(id!=='federal'&&id!=='loteca'){
+          const antigos=checked(await db.from('loterias_palpites').select('id,dezenas,extras').eq('modalidade',id).lt('concurso',atual.concurso).order('concurso',{ascending:false}).limit(5000));
+          const hits=antigos.filter(p=>combinacaoSorteada({dezenas:p.dezenas as number[],extras:p.extras as any},atual)).map(p=>({palpite_id:p.id,modalidade:id,concurso:atual.concurso}));
+          if(hits.length)checked(await db.from('loterias_repeticoes').upsert(hits,{onConflict:'palpite_id,concurso',ignoreDuplicates:true}));
+        }
         const pendentes=checked(await db.from('loterias_palpites').select('*').eq('modalidade',id).is('conferido_em',null).lte('concurso',atual.concurso).order('concurso').limit(80));
         for(const p of pendentes){
           let result=checked(await db.from('loterias_resultados').select('*').eq('modalidade',id).eq('concurso',p.concurso).maybeSingle()) as Resultado|null;
@@ -117,6 +123,17 @@ Deno.serve(async req=>{
         const queued=await enqueueAdminNotification(db,{tipo:'loterias_premio_simulado',destinatario:admin.admin_phone,mensagem:msg,chaveIdempotencia:`loterias:${p.id}`});
         if(queued.queued||queued.skipped==='ja_enfileirada')checked(await db.from('loterias_palpites').update({aviso_em:new Date().toISOString()}).eq('id',p.id));
         else throw new Error(queued.error||'Falha ao enfileirar aviso');
+      }
+    }
+    if(cfg.alertas){
+      const {data:admin}=await db.from('admin_notificacoes_config').select('admin_phone').eq('id',1).single();
+      const reps=checked(await db.from('loterias_repeticoes').select('id,modalidade,concurso,palpite:loterias_palpites(concurso,dezenas,estrategia)').is('aviso_em',null).limit(20)) as any[];
+      for(const r of reps){
+        if(!admin?.admin_phone)break;
+        const jogo=(r.palpite.dezenas as number[]).map(n=>String(n).padStart(2,'0')).join(' · ');
+        const msg=`🚨 PALPITE ANTIGO SORTEADO — ${MODALIDADES.find(m=>m.id===r.modalidade)?.nome}\nO palpite feito pelo sistema para o concurso ${r.palpite.concurso} (${r.palpite.estrategia}): ${jogo}\nfoi sorteado agora no concurso ${r.concurso}.\nConfira seu bilhete se você apostou nessa combinação neste concurso.\nhttps://meusacordos.com.br/admin/loterias`;
+        const q=await enqueueAdminNotification(db,{tipo:'loterias_palpite_repetido',destinatario:admin.admin_phone,mensagem:msg,chaveIdempotencia:`loterias-rep:${r.id}`});
+        if(q.queued||q.skipped==='ja_enfileirada')checked(await db.from('loterias_repeticoes').update({aviso_em:new Date().toISOString()}).eq('id',r.id));
       }
     }
     checked(await db.from('loterias_config').update({ultima_execucao:new Date().toISOString()}).eq('id',1));
