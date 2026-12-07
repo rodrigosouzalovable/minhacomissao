@@ -1114,7 +1114,7 @@ Deno.serve(async (req) => {
 
         const ehNao = /n[aã]o,?\s*obrigad/i.test(t);
         const ehAlterar = /alterar|mudar|trocar|outra data|outro dia|data/i.test(t) && !extrairData(t);
-        const ehSim = /^(sim|s|pode|pode enviar|manda|quero|ok|claro|envia)\b/i.test(t);
+        const ehSim = /^(sim|s|pode|pode enviar|manda|quero|ok|claro|envia)\b/i.test(t) || respostaPagamentoHoje(t) === 'sim';
 
         if (ehNao) {
           await enviarTexto(supabase, contato, 'Tudo bem! Se mudar de ideia, é só me chamar aqui que envio a parcela atualizada. 🙏');
@@ -1404,6 +1404,9 @@ Deno.serve(async (req) => {
       } else {
         escalar = false;
         etapaNova = 'escolha_feita';
+        if (pagamentoHoje === 'indefinido' && !(mensagens || []).length) {
+          fallbackMsg = 'Só para confirmar: você consegue realizar o pagamento hoje? Responda SIM ou NÃO.';
+        }
       }
     }
     // ===== UME / Odres Cred: o próprio IAGO formaliza o acordo e envia o PIX na conversa =====

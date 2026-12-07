@@ -1106,6 +1106,11 @@ export function detectarEscolha(texto: string): string {
 export function respostaPagamentoHoje(texto: string): 'sim' | 'nao' | 'indefinido' {
   const t = norm(texto).replace(/\s+/g, ' ').trim();
   if (!t) return 'indefinido';
+  // Respostas curtas/informais: "ss", "simm", "s", "aham", "👍" / "nn", "n", "👎"
+  const curto = t.replace(/[!.?,]+/g, '').replace(/(.)\1+/g, '$1').trim();
+  if (/^(n|na|nao|nop|nem|👎)( (n|nao))*$/.test(curto) || /^👎/.test(String(texto).trim())) return 'nao';
+  if (/^(s|si|sim|sm|aham|uhum|ham|blz|beleza|bora|pode|fechado|certo|isso|ok|okay|perfeito|com certeza|vou sim|consigo sim|sim consigo|claro que sim|posso sim|sim sim|s s)$/.test(curto)) return 'sim';
+  if (/^[\s👍✅👌🙏😊🤝]+$/u.test(String(texto).trim())) return 'sim';
   // Negação tem prioridade: "hoje não porque...", "não hoje", "hoje não dá"
   if (/(hoje\s*nao|nao\s*hoje|hoje\s*(nao\s*)?(da|consigo|posso|tenho|vai dar)\b)/.test(t)) return 'nao';
   if (/\b(nao|nao da|nao consigo|nao tenho|impossivel|so depois|somente depois|infelizmente nao|nem hoje)\b/.test(t)) return 'nao';
