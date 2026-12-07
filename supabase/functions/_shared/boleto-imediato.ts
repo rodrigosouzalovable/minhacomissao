@@ -31,8 +31,11 @@ export const valorCompativelComParcela = (cobranca: number | null, parcela: numb
 /** Parcela pendente do acordo ativo: a vencida mais antiga ou, sem atraso, a próxima a vencer. */
 // deno-lint-ignore no-explicit-any
 export async function valorParcelaAcordo(supabase: any, cpf: string): Promise<number | null> {
+  const d = String(cpf ?? '').replace(/\D/g, '').padStart(11, '0');
+  const fmt = `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+  // Acordos guardam o CPF com pontuação; aceita os dois formatos.
   const { data: ac } = await supabase.from('acordos').select('id')
-    .eq('cliente_cpf', cpf).order('criado_em', { ascending: false }).limit(1).maybeSingle();
+    .in('cliente_cpf', [d, fmt]).eq('status', 'ativo').order('criado_em', { ascending: false }).limit(1).maybeSingle();
   if (!ac?.id) return null;
   const { data: p } = await supabase.from('pagamentos').select('valor_parcela')
     .eq('acordo_id', ac.id).eq('status', 'pendente')
