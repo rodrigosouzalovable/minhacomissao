@@ -163,6 +163,18 @@ Deno.serve(async (req) => {
           cpfBol = res?.cpf && res.candidatos.length <= 1 ? res.cpf : '';
         }
         if (!cpfBol) console.warn('[IAGO] boleto imediato sem CPF único', { contato_id });
+        let reservado = false;
+        if (cpfBol) {
+          // Um único boleto automático por CPF por dia: cliques repetidos chegam em paralelo.
+          const { data: ok } = await supabase.rpc('iago_reservar_boleto_diario', { p_cpf: cpfBol });
+          if (!ok) {
+            console.log('[IAGO] boleto já enviado hoje — clique repetido ignorado', { contato_id, cpf: mask(cpfBol) });
+            return json({ success: true, skipped: 'boleto já enviado hoje' });
+          }
+          reservado = true;
+        }
+        const liberar = async () => { if (reservado) { reservado = false; await supabase.rpc('iago_liberar_boleto_diario', { p_cpf: cpfBol }); } };
+        try {
         if (cpfBol) {
           const idSftp = await borrowerIdSftp(supabase, cpfBol);
           const consulta = idSftp ?? await consultarUme(supabase, cpfBol, { perfil: 'essencial', aguardarCache: false });
@@ -177,6 +189,7 @@ Deno.serve(async (req) => {
               const parcelaAc = await valorParcelaAcordo(supabase, cpfBol);
               if (!valorCompativelComParcela(valor, parcelaAc)) {
                 console.warn('[IAGO] boleto bloqueado: valor diferente da parcela', { contato_id, valor, parcelaAc });
+                await liberar();
                 return json({ success: false, skipped: 'valor da cobrança não confere com a parcela do acordo' });
               }
               const nome = String((contato as any).nome || consulta.nome || '').trim();
@@ -189,6 +202,7 @@ Deno.serve(async (req) => {
                 d.invoiceUrl ? `\n📄 *Boleto (PDF):* ${d.invoiceUrl}` : null,
               ].filter(Boolean).join('\n');
               await enviarTexto(supabase, contato, txt.slice(0, 3500));
+              reservado = false; // enviado: mantém a reserva do dia
               await supabase.from('ume_boleto_log').insert({
                 user_id: null, cpf: cpfBol, borrower_id: consulta.borrowerId, invoice_id: String(d.id ?? '') || null,
                 valor, vencimento: vencIso, invoice_url: String(d.invoiceUrl ?? '') || null, origem: 'iago_boleto_imediato', ambiente,
@@ -208,6 +222,7 @@ Deno.serve(async (req) => {
             console.error('[IAGO] boleto imediato recusado', r.status, JSON.stringify(r.data).slice(0, 300));
           }
         }
+        } finally { await liberar(); }
       } catch (e) {
         console.error('[IAGO] falha no boleto imediato', String((e as Error)?.message || e));
       }

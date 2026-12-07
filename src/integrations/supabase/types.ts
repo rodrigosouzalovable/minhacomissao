@@ -4510,6 +4510,25 @@ export type Database = {
         }
         Relationships: []
       }
+      iago_boleto_envio_diario: {
+        Row: {
+          cpf: string
+          criado_em: string
+          dia: string
+        }
+        ComputedFields: never
+        Insert: {
+          cpf: string
+          criado_em?: string
+          dia: string
+        }
+        Update: {
+          cpf?: string
+          criado_em?: string
+          dia?: string
+        }
+        Relationships: []
+      }
       iago_config: {
         Row: {
           aprendizado_auto: boolean
@@ -15085,6 +15104,11 @@ export type Database = {
         Args: { p_contato_id: string; p_entrada_id: string }
         Returns: undefined
       }
+      iago_liberar_boleto_diario: {
+        Args: { p_cpf: string }
+        Returns: undefined
+      }
+      iago_reservar_boleto_diario: { Args: { p_cpf: string }; Returns: boolean }
       identificar_credor_por_cpf: { Args: { p_cpf: string }; Returns: string[] }
       importar_contatos_novo_mundo: {
         Args: {
