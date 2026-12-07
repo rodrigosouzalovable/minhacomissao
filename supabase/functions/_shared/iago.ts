@@ -440,10 +440,13 @@ export async function temAtendenteHumanoNoTelefone(
 
     const { data: contatos } = await supabase
       .from('meta_whatsapp_contatos')
-      .select('id, telefone')
+      .select('id, telefone, folder_id')
       .ilike('telefone', `%${sufixo}`);
+    // Só atendente humano da MESMA caixa cala o robô: etiquetas de outras caixas
+    // (ex.: equipe de parceiro) não podem deixar o cliente sem resposta aqui.
     const ids = ((contatos || []) as any[])
       .filter((r) => String(r.telefone || '').replace(/\D/g, '').endsWith(sufixo))
+      .filter((r) => (r.folder_id ?? null) === (folderId ?? null))
       .map((r) => r.id);
     if (!ids.length) return null;
 

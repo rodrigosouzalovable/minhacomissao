@@ -41,3 +41,4 @@
 - On Saturdays and Sundays (BRT) IAGO takes every PADRÃO conversation all day, replacing existing attendant tags unless a human sent a manual message in the last 12h, so weekend clients never wait for staff.
 - Weekend (BRT) Odres portal confirmations go only through the 0202 UAZAPI number with no Meta fallback (user choice); weekdays keep the 50/50 CPF split.
 - IAGO's "Quero o boleto" auto-send reserves one send per CPF per BRT day (iago_reservar_boleto_diario) before calling UME and releases it on failure, because parallel repeated clicks bypassed the per-message claim.
+- The 'human attendant silences the bot' check only counts attendant tags in the same inbox box as the conversation, so partner-box tags never leave PADRÃO clients unanswered; bare-number replies are matched against the last proposal's options, and unmatched numbers get a confirmation question.

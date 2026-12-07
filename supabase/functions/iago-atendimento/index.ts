@@ -1,3 +1,4 @@
+import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
 import { deveIagoAssumirForaHorario } from '../_shared/iago-plantao-noturno.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { decidirParada } from '../_shared/vendas-encerramento.ts';
@@ -866,6 +867,23 @@ Deno.serve(async (req) => {
           .filter(Boolean);
         propostaPrevia = detectarPropostaPreviaNoHistorico(historico);
         respostaAutomatica = ehRespostaAutomatica(textoAtual);
+      }
+    }
+
+    // ===== Resposta só com número após a proposta ("14") =====
+    {
+      const ultimaSaida = [...historico].reverse().find((m: any) => m.direcao === 'saida' && opcoesDaProposta(String(m.conteudo || '')).length);
+      const opcoes = ultimaSaida ? opcoesDaProposta(String((ultimaSaida as any).conteudo || '')) : [];
+      const r = escolhaPorNumeroDaProposta(textoAtual, opcoes);
+      if (r.tipo === 'escolha') {
+        console.log('[IAGO] número interpretado como parcelamento', { contato_id, parcelas: r.parcelas });
+        textoAtual = `Quero parcelar em ${r.parcelas}x`;
+      } else if (r.tipo === 'duvida') {
+        const lista = opcoes.map((n) => `${n}x`).join(', ');
+        await enviarTexto(supabase, contato, `Só pra confirmar: você quer parcelar em ${r.numero}x? As opções que tenho são à vista ou ${lista}. Qual prefere?`);
+        await finalizarEntrada();
+        console.log('[IAGO] número fora das opções — pedindo confirmação', { contato_id, numero: r.numero });
+        return json({ success: true, enviadas: 1, motivo: 'confirmar_numero' });
       }
     }
 
@@ -1854,6 +1872,7 @@ async function gerarResposta(args: {
 
     'Você NUNCA fecha ou registra acordo.',
     'FLUXO OBRIGATÓRIO APÓS A ESCOLHA:',
+    'Se a resposta do cliente for curta ou ambígua (só um número, "sim", "esse") e você não tiver certeza da opção, NUNCA fique sem responder: pergunte em uma frase curta qual opção ele quer, citando as opções (escalar=false).',
     '1) O cliente escolheu à vista ou um parcelamento: confirme a escolha em uma frase curta e pergunte "Você consegue realizar o pagamento hoje?". NÃO fale de especialista/transferência nesta etapa (escalar=false).',
     '2) Se o cliente disser que NÃO consegue hoje: pergunte "Que dia você consegue realizar o pagamento?" (escalar=false).',
     '3) Se o cliente informar um dia AINDA DENTRO do mês atual (ou "hoje"): confirme a data e escale (escalar=true).',
