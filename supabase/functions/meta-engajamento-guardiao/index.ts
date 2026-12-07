@@ -48,6 +48,15 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const forcar = body?.forcar === true;
+    // Rede de segurança do IAGO (PADRÃO): reenvia mensagens de cliente sem resposta. Sem cron próprio.
+    try {
+      const pr = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/iago-followup-tick`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
+        body: "{}",
+      }).then((r) => r.text()).catch(() => "");
+      (globalThis as any).EdgeRuntime?.waitUntil?.(pr);
+    } catch (_) { /* nunca derruba o guardião */ }
 
     const { data: cfg } = await supabase
       .from("meta_envio_pool_config").select("*").eq("id", 1).maybeSingle();

@@ -9,6 +9,7 @@
 // O texto é sempre coerente com o que já foi conversado: só fala de "proposta" se
 // uma proposta com valores realmente foi enviada antes.
 import { requireCaller } from '../_shared/auth-guard.ts';
+import { elegivelVarredura } from '../_shared/iago-varredura.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   corsHeaders, json, agoraSP, primeiroNome, carregarConfig, perfilIago, iagoAtendeCaixa,
@@ -103,6 +104,44 @@ async function textoRetomada(args: {
   }
 }
 
+async function varrerSemResposta(supabase: any): Promise<number> {
+  const agora = Date.now();
+  const { data: contatos } = await supabase.from('meta_whatsapp_contatos')
+    .select('id, instancia_id, telefone, ultima_msg_entrada_em, ultima_msg_saida_em')
+    .is('folder_id', null).eq('arquivado', false).not('ultima_msg_entrada_em', 'is', null)
+    .gte('ultima_mensagem_em', new Date(agora - 23 * HORA).toISOString())
+    .lte('ultima_mensagem_em', new Date(agora - 3 * 60_000).toISOString())
+    .order('ultima_mensagem_em', { ascending: false }).limit(300);
+  const alvos = ((contatos || []) as any[]).filter((c) =>
+    !c.ultima_msg_saida_em || new Date(c.ultima_msg_entrada_em) > new Date(c.ultima_msg_saida_em)).slice(0, 30);
+  let n = 0;
+  for (const c of alvos) {
+    const { data: est } = await supabase.from('iago_conversa_estado').select('id, contexto, optout').eq('contato_id', c.id).maybeSingle();
+    if ((est as any)?.optout) continue;
+    const { data: ult } = await supabase.from('meta_whatsapp_mensagens')
+      .select('wa_message_id, conteudo, transcricao, criado_em, direcao')
+      .eq('instancia_id', c.instancia_id).eq('telefone', c.telefone || '')
+      .order('criado_em', { ascending: false }).limit(1).maybeSingle();
+    if (!ult || (ult as any).direcao !== 'entrada' || !(ult as any).wa_message_id) continue;
+    const ctx = ((est as any)?.contexto || {}) as any;
+    const ok = elegivelVarredura({
+      entradaId: String((ult as any).wa_message_id), texto: String((ult as any).transcricao || (ult as any).conteudo || ''),
+      entradaEm: new Date((ult as any).criado_em).getTime(), ultimaSaidaEm: c.ultima_msg_saida_em ? new Date(c.ultima_msg_saida_em).getTime() : null,
+      processadas: Array.isArray(ctx.entradas_processadas) ? ctx.entradas_processadas : [], jaVarrida: ctx.varredura_entrada || null, agora,
+    });
+    if (!ok) continue;
+    if (est) await supabase.from('iago_conversa_estado').update({ contexto: { ...ctx, varredura_entrada: (ult as any).wa_message_id } }).eq('id', (est as any).id);
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/iago-atendimento`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
+      body: JSON.stringify({ contato_id: c.id, entrada_id: (ult as any).wa_message_id, texto: (ult as any).conteudo }),
+    });
+    console.log('[IAGO varredura]', { contato_id: c.id, r: (await r.text()).slice(0, 160) });
+    n++;
+  }
+  return n;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   const __caller = await requireCaller(req, { scheduler: true, user: 'admin' });
@@ -112,7 +151,17 @@ Deno.serve(async (req) => {
 
   try {
     const cfg = await carregarConfig(supabase);
-    if (!cfg?.ativo || !cfg?.followup_ativo) return json({ success: true, skipped: 'follow-up desligado' });
+    // Rede de segurança (PADRÃO, 24/7): mensagem do cliente sem resposta há 3+ min é reenviada ao IAGO 1x.
+    let varridas = 0;
+    if (cfg?.ativo) {
+      // Em segundo plano: cada reenvio espera o IAGO responder, então não segura a resposta.
+      const pv = varrerSemResposta(supabase).then((n) => console.log('[IAGO varredura] total', n))
+        .catch((e: any) => console.error('[IAGO varredura] erro', e?.message || e));
+      (globalThis as any).EdgeRuntime?.waitUntil?.(pv);
+      varridas = -1;
+    }
+
+    if (!cfg?.ativo || !cfg?.followup_ativo) return json({ success: true, skipped: 'follow-up desligado', varridas });
 
     const spNow = agoraSP();
     const hora = spNow.getHours();
@@ -417,7 +466,7 @@ Deno.serve(async (req) => {
     }
 
     console.log('[IAGO followup]', { candidatos: candidatos.size, enviados, pulados });
-    return json({ success: true, candidatos: candidatos.size, enviados, pulados });
+    return json({ success: true, candidatos: candidatos.size, enviados, pulados, varridas });
   } catch (e: any) {
     console.error('[IAGO followup] erro', e?.message || e);
     return json({ success: false, error: String(e?.message || e) }, 500);
