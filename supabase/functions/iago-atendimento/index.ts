@@ -1,3 +1,4 @@
+import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
 import { deveIagoAssumirForaHorario } from '../_shared/iago-plantao-noturno.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
@@ -1471,6 +1472,27 @@ Deno.serve(async (req) => {
     if (escalouPorDuvida && !escolha && !ehComprovante && (estado.contexto as any)?.saudacao_botao_atendente && !(estado.contexto as any)?.proposta_pos_saudacao && mensagens.length) {
       escalar = false; escalouPorDuvida = false;
       if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
+    }
+    // Regras do dono: desbloqueio do aparelho e recusa da condição máxima (18x).
+    if (modoCaixaPadrao && !escolha && !ehComprovante) {
+      const txtCli = String(ultimaEntrada?.conteudo || '');
+      const saidas = historico.filter((m: any) => m.direcao === 'saida');
+      const ultSaida = String(saidas[saidas.length - 1]?.conteudo || '');
+      const jaEncerrou = saidas.slice(-3).some((m: any) => String(m.conteudo || '').includes(MARCA_ENCERRAMENTO));
+      const ofereceuTeto = saidas.slice(-4).some((m: any) => ofereceuCondicaoMaxima(String(m.conteudo || '')));
+      if (ehPerguntaDesbloqueio(txtCli)) {
+        escalar = false; escalouPorDuvida = false;
+        if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
+        if (!mensagens.some((m) => /wi-?fi/i.test(m))) mensagens = [RESPOSTA_DESBLOQUEIO, ...mensagens.filter((m) => !/informação incorreta/i.test(m))].slice(0, 2);
+      } else if (jaEncerrou && ehRespostaCurtaNeutra(txtCli)) {
+        escalar = false; escalouPorDuvida = false; mensagens = [];
+        console.log('[IAGO] silêncio após encerramento de recusa', { contato_id });
+      } else if (ofereceuTeto && ehRecusaProposta(txtCli) && !jaEncerrou) {
+        escalar = false; escalouPorDuvida = false;
+        if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
+        mensagens = [textoEncerramentoRecusa(primeiroNome(nomeCliente))];
+      }
+      void ultSaida;
     }
     if (escalouPorDuvida && !escolha && !ehComprovante) {
       mensagens = modoCaixaPadrao
