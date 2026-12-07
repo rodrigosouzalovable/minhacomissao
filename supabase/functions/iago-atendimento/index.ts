@@ -54,6 +54,28 @@ Deno.serve(async (req) => {
 
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
+  // Resgate manual (admin): reprocessa uma lista de entradas pendentes, uma por vez.
+  try {
+    const corpo = await req.clone().json().catch(() => ({}));
+    const lote = Array.isArray((corpo as any)?.reprocessar) ? (corpo as any).reprocessar.slice(0, 60) : null;
+    if (lote) {
+      const out: unknown[] = [];
+      const tarefa = (async () => { for (const it of lote) {
+        const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/iago-atendimento`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
+          body: JSON.stringify({ contato_id: it.contato_id, entrada_id: it.entrada_id, texto: it.texto }),
+        });
+        out.push({ c: it.contato_id, r: (await r.text()).slice(0, 160) });
+        await sleep(1000 + Math.floor(Math.random() * 2000));
+      }
+      console.log('[IAGO] resgate concluído', JSON.stringify(out)); })();
+      // @ts-ignore EdgeRuntime existe no runtime
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(tarefa); else await tarefa;
+      return json({ success: true, agendados: lote.length });
+    }
+  } catch (_) { /* segue fluxo normal */ }
+
   // Trava adquirida nesta execução — liberada mesmo se algo falhar no meio (ver catch final).
   let travaContatoId: string | null = null;
   let travaEntradaId: string | null = null;
@@ -156,7 +178,7 @@ Deno.serve(async (req) => {
 
 
     // ===== Pedido de boleto/PIX (UME/Odres Cred): responde na hora, mesmo com atendente humano =====
-    if (!modoAquecimento && (ehBotaoQueroBoleto(String(texto || '')) || (ehBotaoSegundaVia(String(texto || '')) && deveIagoAssumirForaHorario())) && credorBoletoAutomatico(credorCaixa || '')) {
+    if (!modoAquecimento && (ehBotaoQueroBoleto(String(texto || '')) || (ehBotaoSegundaVia(String(texto || '')) && deveIagoAssumirForaHorario()) || ((contato as any).folder_id == null && ehPedidoBoleto(String(texto || '')))) && credorBoletoAutomatico(credorCaixa || '') && !/novo\s*mundo/i.test(credorCaixa || '')) {
       try {
         let cpfBol = soDigitos(String((contato as any).cpf || ''));
         if (cpfBol.length !== 11 && cpfBol.length !== 14) {
@@ -230,6 +252,30 @@ Deno.serve(async (req) => {
       // Falha => segue o fluxo normal (atendente humano continua responsável)
     }
 
+    // ===== Novo Mundo: IAGO não emite boleto => avisa o admin (1x/dia por contato) e acolhe o cliente =====
+    if (!modoAquecimento && /novo\s*mundo/i.test(credorCaixa || '') &&
+      (ehBotaoQueroBoleto(String(texto || '')) || ehBotaoSegundaVia(String(texto || '')) || ehPedidoBoleto(String(texto || '')))) {
+      try {
+        const tel = String((contato as any).telefone || '');
+        const nomeNm = String((contato as any).nome || (contato as any).nome_perfil || 'Cliente').trim();
+        const cpfNm = soDigitos(String((contato as any).cpf || ''));
+        const r = await notificarAdmin(supabase, {
+          tipo: 'novo_mundo_boleto',
+          chaveIdempotencia: `nm_boleto_${contato_id}_${hojeSP()}`,
+          umaVezPorChave: true,
+          mensagem: `🧾 BOLETO NOVO MUNDO PENDENTE\n\n👤 ${nomeNm}\n${cpfNm ? `🪪 CPF ${cpfFormatado(cpfNm)}\n` : ''}📱 ${tel}\n💬 "${String(texto || '').slice(0, 200)}"\n\n👉 O cliente pediu o boleto e ele precisa ser enviado manualmente pelo Inbox Meta.`,
+        } as any);
+        if ((r as any)?.skipped !== 'ja_enviado') {
+          await enviarTexto(supabase, contato, `Perfeito${nomeNm && nomeNm !== 'Cliente' ? `, ${primeiroNome(nomeNm)}` : ''}! Já estamos gerando seu boleto atualizado da Novo Mundo e enviamos aqui em instantes 🙏`);
+        }
+        await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+        console.log('[IAGO] pedido de boleto Novo Mundo avisado ao admin', { contato_id });
+        return json({ success: true, etapa: 'boleto_novo_mundo_avisado' });
+      } catch (e) {
+        console.error('[IAGO] falha aviso boleto Novo Mundo', String((e as Error)?.message || e));
+      }
+    }
+
     // Conversa livre do IAGO só nas caixas em que ele é membro (o boleto acima vale sempre).
     // Caixas de vendas (BLACK FRIDAY / USA B2B) são sempre atendidas pelo IAGO.
     if (!modoAquecimento && !modoVendas) {
@@ -242,7 +288,18 @@ Deno.serve(async (req) => {
     const tags = await etiquetasAtendente(supabase, contato_id);
     const nomeIago = String(iago.nome || '').trim().toLowerCase();
     const ehDoIago = tags.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() === nomeIago);
-    if (!ehDoIago && !modoVendas) {
+    // PADRÃO: o IAGO atende toda conversa, mesmo etiquetada com operador humano;
+    // só se cala quando um humano escreveu manualmente nos últimos 10 minutos.
+    const atendimentoTotal = folderId === null && !modoAquecimento && !modoVendas;
+    if (atendimentoTotal) {
+      const desde = new Date(Date.now() - 10 * 60_000).toISOString();
+      const { data: humanoRecente } = await supabase.from('meta_whatsapp_mensagens')
+        .select('id').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
+        .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
+        .gte('criado_em', desde).limit(1);
+      if ((humanoRecente || []).length) return json({ success: true, skipped: 'humano respondeu nos últimos 10 min' });
+    }
+    if (!ehDoIago && !modoVendas && !atendimentoTotal) {
       return json({ success: false, skipped: tags.length ? 'conversa de outro atendente' : 'conversa sem atendente' });
     }
 
@@ -250,7 +307,7 @@ Deno.serve(async (req) => {
     const humanoVinculado = await temAtendenteHumanoNoTelefone(supabase, contato_id, iago.nome || '', {
       folderId: (contato as any).folder_id ?? null,
     });
-    if (humanoVinculado) {
+    if (humanoVinculado && !atendimentoTotal) {
       await supabase.from('iago_conversa_estado')
         .update({ followup_em: null, followup_feito: true })
         .eq('contato_id', contato_id);
@@ -357,7 +414,7 @@ Deno.serve(async (req) => {
       }
     }
     if (estado.aguardando_humano) {
-      if (!modoAquecimento) return json({ success: true, skipped: 'aguardando humano' });
+      if (!modoAquecimento && !atendimentoTotal) return json({ success: true, skipped: 'aguardando humano' });
       // Aquecimento: destrava e segue respondendo.
       await supabase.from('iago_conversa_estado')
         .update({ aguardando_humano: false }).eq('id', estado.id);
@@ -773,7 +830,7 @@ Deno.serve(async (req) => {
       );
       const idadeMs = Date.now() - new Date(String(ultimaHumana.criado_em)).getTime();
       const JANELA_HUMANA_MS = 10 * 60 * 1000;
-      if (modoCaixaPadrao) {
+      if (modoCaixaPadrao && !atendimentoTotal) {
         await supabase.from('iago_conversa_estado').update({
           aguardando_humano: true,
           followup_em: null,
@@ -1191,7 +1248,7 @@ Deno.serve(async (req) => {
 
 
     // ===== Cliente já tem acordo => humano assume (no aquecimento, o IAGO segue conversando) =====
-    if (temAcordo && !modoAquecimento) {
+    if (temAcordo && !modoAquecimento && !atendimentoTotal) {
       await supabase.from('iago_conversa_estado')
         .update({ cpf, aguardando_humano: travaHumano(), etapa: 'ja_tem_acordo', followup_em: null })
         .eq('id', estado.id);
@@ -1213,7 +1270,7 @@ Deno.serve(async (req) => {
     const etapaAnterior = String(estado.etapa || 'inicio');
 
     const resultado = await gerarResposta({
-      cfg, itens, historico, texto: textoAtual, proposta, temAcordo: false, credorCaixa, credorAmbiguo,
+      cfg, itens: temAcordo && atendimentoTotal ? [...itens, { tipo: 'regra', gatilho: 'acordo ativo', conteudo: 'Este cliente JÁ TEM ACORDO ATIVO. Não ofereça nova proposta nem desconto. Ajude com o que ele pedir: se quiser alterar a data, pergunte para qual dia (até 7 dias) e confirme; se pedir boleto/PIX, diga que vai enviar a parcela atualizada; tire dúvidas sobre parcelas com educação. Sempre responda, nunca deixe sem retorno.', ativo: true }] : itens, historico, texto: textoAtual, proposta: temAcordo && atendimentoTotal ? null : proposta, temAcordo: false, credorCaixa, credorAmbiguo,
       nomeCliente, primeiroToque: estado.etapa === 'inicio' && !historico.some((m) => m.direcao === 'saida'),
       cpfIdentificado: !!cpf, cpfPorTelefone, multiplosCandidatos,
       etapaNegociacao: etapaAnterior, escolhaAnterior, imagemCtx,
