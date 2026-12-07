@@ -1,5 +1,5 @@
 // Fechamento automático de acordo pelo IAGO (somente UME e Odres Cred).
-// Mesma régua do portal: à vista = principal; parcelado = principal +10%, 2–10x,
+// Mesma régua do portal: à vista = principal; parcelado = principal +10%, 2–18x,
 // parcela mínima R$100, 1º vencimento entre hoje e +10 dias (BRT).
 // Qualquer recusa devolve ok:false e o IAGO transfere para um humano.
 import { umeApi, type UmeAmbiente } from './ume-api.ts';
@@ -36,7 +36,7 @@ export function planoAcordoIago(escolha: string, principal: number, vencimento: 
   if (/vista/.test(e)) n = 1;
   else { const m = e.match(/^(\d{1,2})x$/); if (m) n = Number(m[1]); }
   if (!n) return { ok: false, motivo: 'escolha_indefinida' };
-  if (n > 10) return { ok: false, motivo: 'parcelas_acima_10' };
+  if (n > 18) return { ok: false, motivo: 'parcelas_acima_18' };
   const total = n === 1 ? r2(principal) : r2(principal * 1.1);
   const cents = Math.round(total * 100), each = Math.floor(cents / n);
   if (n > 1 && each < 10000) return { ok: false, motivo: 'parcela_minima' };

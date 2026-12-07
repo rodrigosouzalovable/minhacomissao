@@ -1,8 +1,8 @@
 // Texto da oferta da campanha diária da carteira SFTP (UME / Odres Cred).
 // Regra comercial: à vista = principal (soma das parcelas em aberto, sem juros/multa);
-// parcelado = principal + 10%, parcela mínima R$ 100, no máximo 10x.
+// parcelado = principal + 10%, parcela mínima R$ 100, no máximo 18x.
 export const PARCELA_MINIMA = 100;
-export const MAX_PARCELAS = 10;
+export const MAX_PARCELAS = 18;
 export const ACRESCIMO_PARCELADO = 0.10;
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

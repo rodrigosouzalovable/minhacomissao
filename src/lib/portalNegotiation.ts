@@ -70,7 +70,7 @@ export function portalTerms(principal: number, credor: PortalCredor, dias = 0, f
   const parceladoPct = credor === 'novo_mundo' ? getDescontoComFaixas(dias, 'parcelado', faixas) : 0;
   const avista = Math.round(cents * (1 - avistaPct / 100)) / 100;
   const total = Math.round(credor === 'novo_mundo' ? cents * (1 - parceladoPct / 100) : cents * 1.1) / 100;
-  return { principal: cents / 100, avista, total, acrescimo: credor === 'novo_mundo' ? 0 : Math.round((total - cents / 100) * 100) / 100, avistaPct, parceladoPct, maxParcelas: Math.min(credor === 'novo_mundo' ? 24 : 10, Math.floor(Math.round(total * 100) / 10000)) };
+  return { principal: cents / 100, avista, total, acrescimo: credor === 'novo_mundo' ? 0 : Math.round((total - cents / 100) * 100) / 100, avistaPct, parceladoPct, maxParcelas: Math.min(credor === 'novo_mundo' ? 24 : 18, Math.floor(Math.round(total * 100) / 10000)) };
 }
 
 export function portalInstallments(total: number, quantity: number, cap = 18): number[] {
