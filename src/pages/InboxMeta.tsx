@@ -1406,13 +1406,15 @@ export default function InboxMeta() {
           return tb - ta;
         }
 
+        const isNM = (c: MetaContato) => /novo[\s_]*mundo/i.test(String((c as any).credor || ''));
+        const prio = (c: MetaContato) => (c.prioridade_pagamento_em ? (isNM(c) ? 2 : 1) : 0);
+        if (prio(a) !== prio(b)) return prio(b) - prio(a);
+        if (prio(a)) return new Date(a.prioridade_pagamento_em!).getTime() - new Date(b.prioridade_pagamento_em!).getTime();
         if (currentFolderId === null) {
           const ua = janelaUrgente(a, nowTick) ? 1 : 0, ub = janelaUrgente(b, nowTick) ? 1 : 0;
           if (ua !== ub) return ub - ua;
           if (ua) return new Date(a.ultima_msg_entrada_em!).getTime() - new Date(b.ultima_msg_entrada_em!).getTime();
         }
-        const prio = (c: MetaContato) => (currentFolderId === null && c.prioridade_pagamento_em ? 1 : 0);
-        if (prio(a) !== prio(b)) return prio(b) - prio(a);
         const rank = (c: MetaContato) => (c.fixado ? 0 : 1);
         const ra = rank(a), rb = rank(b);
         if (ra !== rb) return ra - rb;
@@ -2601,8 +2603,10 @@ export default function InboxMeta() {
                         {urgente && (
                           <Badge variant="destructive" className="text-[9px] py-0 h-4 px-1 shrink-0 animate-pulse">⏰ JANELA FECHA EM {Math.max(1, Math.ceil(jan.msRestante / 60_000))}MIN</Badge>
                         )}
-                        {currentFolderId === null && c.prioridade_pagamento_em && (
-                          <Badge className="text-[9px] py-0 h-4 px-1 shrink-0">⚡ PIX/BOLETO</Badge>
+                        {c.prioridade_pagamento_em && (
+                          /novo[\s_]*mundo/i.test(String((c as any).credor || ''))
+                            ? <Badge className="text-[9px] py-0 h-4 px-1 shrink-0 bg-amber-500 hover:bg-amber-500 text-white animate-pulse">🔥 QUER PAGAR • NOVO MUNDO</Badge>
+                            : <Badge className="text-[9px] py-0 h-4 px-1 shrink-0 bg-orange-600 hover:bg-orange-600 text-white">🔥 QUER PAGAR</Badge>
                         )}
                         <span className="truncate">{nomeExibido(c) || (c.telefone ? formatTelefone(c.telefone) : (c.whatsapp_username ? `@${c.whatsapp_username}` : 'Sem telefone'))}</span>
                         {!c.telefone && c.bsuid && <Badge variant="outline" className="text-[9px] py-0 h-3.5 px-1 shrink-0">BSUID</Badge>}

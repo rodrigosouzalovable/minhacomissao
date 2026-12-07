@@ -2031,6 +2031,13 @@
       "when": 1796588257314,
       "tag": "0289_loterias_repeticoes",
       "breakpoints": true
+    },
+    {
+      "idx": 290,
+      "version": "7",
+      "when": 1796667586838,
+      "tag": "0290_prioridade_intencao_pagamento",
+      "breakpoints": true
     }
   ]
 }
