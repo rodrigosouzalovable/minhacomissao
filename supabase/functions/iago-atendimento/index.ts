@@ -485,7 +485,7 @@ Deno.serve(async (req) => {
     let acordoIagoTurno = false;
     const transferirParaHumano = async (motivo: string) => {
       let etiquetaAtendenteId: string | null = null;
-      if (modoCaixaPadrao && (acordoIagoTurno || (estado as any)?.etapa === 'acordo_fechado_iago')) {
+      if (modoCaixaPadrao && (acordoIagoTurno || acordoFechado || (estado as any)?.etapa === 'acordo_fechado_iago' || (estado as any)?.contexto?.negociacao_fechada_iago)) {
         // Acordo fechado pelo IAGO: a conversa fica com o dono (Rodrigo), nunca com o rodízio.
         await etiquetarAguardandoHumano(supabase, contato_id);
         await aplicarEtiquetaRodrigo(supabase, contato_id);
@@ -1505,7 +1505,10 @@ Deno.serve(async (req) => {
 
     if (escalar) {
       const etiquetaAtendenteId = await transferirParaHumano(motivo || 'dúvida fora do que foi ensinado');
-      if (acordoFechado) await etiquetarAcordoFechado(supabase, contato_id);
+      if (acordoFechado) {
+        await etiquetarAcordoFechado(supabase, contato_id);
+        await supabase.from('iago_conversa_estado').update({ contexto: { ...((estado.contexto || {}) as any), negociacao_fechada_iago: true } }).eq('id', estado.id);
+      }
 
 
 
