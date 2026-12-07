@@ -852,6 +852,7 @@ export default function InboxMeta() {
   const lastRefreshRef = useRef(0);
   const contatoLinkDiretoRef = useRef<MetaContato | null>(null);
   const [limiteContatos, setLimiteContatos] = useState(PAGE_CONTATOS);
+  const [totalContatos, setTotalContatos] = useState<number | null>(null);
 
   const [carregandoMais, setCarregandoMais] = useState(false);
 
@@ -1008,6 +1009,20 @@ export default function InboxMeta() {
     }
     if (currentFolderId === null) q = q.is('folder_id', null);
     else q = q.eq('folder_id', currentFolderId);
+    // Total da visualização: contagem leve só no primeiro lote (sem polling).
+    if (limiteContatos === PAGE_CONTATOS) {
+      setTotalContatos(null);
+      let qc = supabase.from('meta_whatsapp_contatos').select('id', { count: 'exact', head: true })
+        .eq('arquivado', abaAtiva === 'arquivados');
+      if (filtroInstancia !== 'todas') qc = qc.eq('instancia_id', filtroInstancia);
+      if (filtroLeitura === 'nao_lidas') qc = qc.gt('nao_lido', 0);
+      if (separarCampanhas) {
+        if (filtroLeitura === 'campanha') qc = qc.is('ultima_msg_entrada_em', null).eq('fixado', false);
+        else qc = qc.or('ultima_msg_entrada_em.not.is.null,fixado.eq.true');
+      }
+      qc = currentFolderId === null ? qc.is('folder_id', null) : qc.eq('folder_id', currentFolderId);
+      void qc.then(({ count }) => { if (request === contatosRequestRef.current) setTotalContatos(count ?? null); });
+    }
     const { data: base } = await q;
     if (request !== contatosRequestRef.current) return;
     let combinados: MetaContato[] = (base as MetaContato[]) ?? [];
@@ -2686,6 +2701,11 @@ export default function InboxMeta() {
                 >
                   {carregandoMais ? 'Carregando...' : 'Carregar mais conversas'}
                 </Button>
+                <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
+                  {!buscaTelefoneGlobal && !(modoMeusClientes || filtroEtiqueta.size > 0) && totalContatos != null && totalContatos >= contatos.length
+                    ? `${contatos.length} de ${totalContatos} conversas carregadas`
+                    : `${contatos.length} conversas carregadas`}
+                </p>
               </div>
             )}
             </div>
