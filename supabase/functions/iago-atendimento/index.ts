@@ -1485,7 +1485,7 @@ Deno.serve(async (req) => {
       if (ehPerguntaDesbloqueio(txtCli)) {
         escalar = false; escalouPorDuvida = false;
         if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
-        if (!mensagens.some((m) => /wi-?fi/i.test(m))) mensagens = [RESPOSTA_DESBLOQUEIO, ...mensagens.filter((m) => !/informação incorreta/i.test(m))].slice(0, 2);
+        if (!mensagens.some((m) => /wi-?fi/i.test(m))) mensagens = [RESPOSTA_DESBLOQUEIO, ...mensagens].slice(0, 2);
       } else if (jaEncerrou && ehRespostaCurtaNeutra(txtCli)) {
         escalar = false; escalouPorDuvida = false; mensagens = [];
         console.log('[IAGO] silêncio após encerramento de recusa', { contato_id });
@@ -1497,9 +1497,8 @@ Deno.serve(async (req) => {
       void ultSaida;
     }
     if (escalouPorDuvida && !escolha && !ehComprovante) {
-      mensagens = modoCaixaPadrao
-        ? ['Não quero te passar uma informação incorreta. Vou chamar uma pessoa da nossa equipe para continuar com você.']
-        : [];
+      // Sem aviso ao cliente: só etiqueta Aguardando Humano + atendente do rodízio.
+      mensagens = [];
       console.log('[IAGO] escalada por dúvida', { contato_id, motivo, avisouCliente: mensagens.length > 0 });
     }
 
