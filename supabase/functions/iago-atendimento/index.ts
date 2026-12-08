@@ -1,3 +1,4 @@
+import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
 import { deveIagoAssumirForaHorario } from '../_shared/iago-plantao-noturno.ts';
@@ -1352,8 +1353,9 @@ Deno.serve(async (req) => {
     let dataAcordada: string | null = ctxAnterior.data_pagamento || null;
     let reperguntouData = !!ctxAnterior.reperguntou_data;
 
-    const escolhaIA = String((resultado as any)?.escolha || '').trim();
-    const escolha = escolhaIA || detectarEscolha(textoAtual) || escolhaAnterior;
+    const escolhaTextoOk = escolhaConfiavel(textoAtual, !!respostaAutomatica);
+    const escolhaIA = escolhaTextoOk ? String((resultado as any)?.escolha || '').trim() : '';
+    const escolha = escolhaIA || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior;
 
     const hojeIA = String((resultado as any)?.pagamento_hoje || '').toLowerCase();
     let pagamentoHoje: 'sim' | 'nao' | 'indefinido' =
