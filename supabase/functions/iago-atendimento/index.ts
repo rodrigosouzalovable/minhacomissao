@@ -1,3 +1,4 @@
+import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
@@ -300,6 +301,15 @@ Deno.serve(async (req) => {
         .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
         .gte('criado_em', desde).limit(1);
       if ((humanoRecente || []).length) return json({ success: true, skipped: 'humano respondeu nos últimos 10 min' });
+      // Atendente já finalizou (boleto/PDF/PIX) nas últimas 24h: a conversa é dele.
+      const { data: humano24h } = await supabase.from('meta_whatsapp_mensagens')
+        .select('tipo_conteudo, conteudo').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
+        .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
+        .gte('criado_em', new Date(Date.now() - 24 * 3600_000).toISOString()).order('criado_em', { ascending: false }).limit(30);
+      if ((humano24h || []).some(finalizaNegociacaoHumana)) {
+        await etiquetarAguardandoHumano(supabase, contato_id);
+        return json({ success: true, skipped: 'atendente finalizou negociação' });
+      }
     }
     if (!ehDoIago && !modoVendas && !atendimentoTotal) {
       return json({ success: false, skipped: tags.length ? 'conversa de outro atendente' : 'conversa sem atendente' });
