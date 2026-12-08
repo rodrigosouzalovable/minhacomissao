@@ -2,7 +2,7 @@ import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
-import { deveIagoAssumirForaHorario } from '../_shared/iago-plantao-noturno.ts';
+import { deveIagoAssumirForaHorario, iagoAtendeEtiquetaFuncionario } from '../_shared/iago-plantao-noturno.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { decidirParada } from '../_shared/vendas-encerramento.ts';
 import { estadoAtendimentoIcred } from '../_shared/icred-atendimento.ts';
@@ -180,8 +180,16 @@ Deno.serve(async (req) => {
     let credorAmbiguo = credorResolvido.ambiguo;
 
 
+    // Expediente (seg–sex 08h–17h BRT): conversa com etiqueta de funcionário fica só com o funcionário.
+    let conversaDeFuncionario = false;
+    if (!iagoAtendeEtiquetaFuncionario()) {
+      const tg = await etiquetasAtendente(supabase, contato_id);
+      const nm = String(iago.nome || '').trim().toLowerCase();
+      conversaDeFuncionario = tg.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() !== nm);
+    }
+
     // ===== Pedido de boleto/PIX (UME/Odres Cred): responde na hora, mesmo com atendente humano =====
-    if (!modoAquecimento && (ehBotaoQueroBoleto(String(texto || '')) || (ehBotaoSegundaVia(String(texto || '')) && deveIagoAssumirForaHorario()) || ((contato as any).folder_id == null && ehPedidoBoleto(String(texto || '')))) && credorBoletoAutomatico(credorCaixa || '') && !/novo\s*mundo/i.test(credorCaixa || '')) {
+    if (!modoAquecimento && !conversaDeFuncionario && (ehBotaoQueroBoleto(String(texto || '')) || (ehBotaoSegundaVia(String(texto || '')) && deveIagoAssumirForaHorario()) || ((contato as any).folder_id == null && ehPedidoBoleto(String(texto || '')))) && credorBoletoAutomatico(credorCaixa || '') && !/novo\s*mundo/i.test(credorCaixa || '')) {
       try {
         let cpfBol = soDigitos(String((contato as any).cpf || ''));
         if (cpfBol.length !== 11 && cpfBol.length !== 14) {
@@ -293,7 +301,7 @@ Deno.serve(async (req) => {
     const ehDoIago = tags.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() === nomeIago);
     // PADRÃO: o IAGO atende toda conversa, mesmo etiquetada com operador humano;
     // só se cala quando um humano escreveu manualmente nos últimos 10 minutos.
-    const atendimentoTotal = folderId === null && !modoAquecimento && !modoVendas;
+    const atendimentoTotal = folderId === null && !modoAquecimento && !modoVendas && iagoAtendeEtiquetaFuncionario();
     if (atendimentoTotal) {
       const desde = new Date(Date.now() - 10 * 60_000).toISOString();
       const { data: humanoRecente } = await supabase.from('meta_whatsapp_mensagens')

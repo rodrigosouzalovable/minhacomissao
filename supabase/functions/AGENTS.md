@@ -47,3 +47,4 @@
 - IAGO only formalizes a payment choice from short, non-automatic, non-promotional client text (_shared/escolha-segura.ts), because client ads like 'em até 18x' once created a false agreement.
 - IAGO escalations by doubt send no message to the client; they only tag Aguardando Humano plus the box queue attendant, because the canned handoff text created false expectations.
 - IAGO stays silent for 24h in a PADRÃO conversation after a human attendant sent a boleto/PDF/PIX (_shared/negociacao-humana.ts), because re-offering proposals undoes the attendant's closed negotiation.
+- In PADRÃO, IAGO answers attendant-tagged conversations only off-hours (Mon–Fri 17h–08h BRT, weekends, via iagoAtendeEtiquetaFuncionario); during business hours it answers only its own tag, so it never talks over staff.

@@ -22,3 +22,9 @@ export function deveIagoAssumirForaHorario(agora: Date = new Date()): boolean {
   const h = horaBRT(agora);
   return h >= PLANTAO_INICIO_HORA || h < PLANTAO_FIM_HORA;
 }
+
+// PADRÃO: no expediente (seg–sex 08h–17h BRT) o IAGO só atende as conversas dele;
+// das 17h às 08h e no fim de semana atende também as etiquetadas com funcionários.
+export function iagoAtendeEtiquetaFuncionario(agora: Date = new Date()): boolean {
+  return deveIagoAssumirForaHorario(agora);
+}
