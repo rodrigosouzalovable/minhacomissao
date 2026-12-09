@@ -1236,7 +1236,7 @@ export default function InboxMeta() {
             setMensagens(prev => prev.some(m => m.id === row.id) ? prev : [...prev, row]);
             const ajustarNaoLido = (c: MetaContato) => {
               if (c.id !== contatoAtivo.id) return c;
-              if (row.direcao === 'saida' && row.status_envio !== 'erro') return { ...c, nao_lido: 0 };
+              if (row.direcao === 'saida' && row.status_envio !== 'erro' && (row as any).origem_envio !== 'iago') return { ...c, nao_lido: 0 };
               if (row.direcao === 'entrada') {
                 return {
                   ...c,
