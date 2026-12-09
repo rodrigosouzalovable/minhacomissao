@@ -15151,6 +15151,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      higienizacao_classificar_resposta: {
+        Args: { p_texto: string }
+        Returns: string[]
+      }
       iago_claim_message: {
         Args: { p_contato_id: string; p_entrada_id: string }
         Returns: boolean
