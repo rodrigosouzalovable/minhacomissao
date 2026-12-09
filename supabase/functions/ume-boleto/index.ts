@@ -1,5 +1,5 @@
 import { requireCaller, callerCanAccessUmeCpf } from '../_shared/auth-guard.ts';
-import { sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
+import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'https://esm.sh/zod@3.23.8';
 import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
     const ambiente: UmeAmbiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
     const conta = await contaUmeDoUsuario(service, u.user.id);
     const sessao = origem === 'atendente' ? await sessaoUme(service, u.user.id, ambiente) : null;
-    if (origem === 'atendente' && !sessao) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME });
+    if (origem === 'atendente' && !sessao && await loginIndividualObrigatorio(service)) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME });
 
     const t0 = Date.now();
     const r = sessao

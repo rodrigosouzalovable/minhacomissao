@@ -2,7 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { z } from 'https://esm.sh/zod@3.23.8';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { type UmeAmbiente } from '../_shared/ume-api.ts';
-import { entrarUme, sairUme, sessaoUme } from '../_shared/ume-sessao.ts';
+import { entrarUme, loginIndividualObrigatorio, sairUme, sessaoUme } from '../_shared/ume-sessao.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -30,7 +30,9 @@ Deno.serve(async (req) => {
     if (b.acao === 'sair') { await sairUme(db, caller.userId, amb); return json({ ativo: false }); }
     if (b.acao === 'status') {
       const s = await sessaoUme(db, caller.userId, amb);
-      return json(s ? { ativo: true, usuario: s.username, expiraEm: s.expiraEm, ambiente: amb } : { ativo: false, ambiente: amb });
+      if (s) return json({ ativo: true, usuario: s.username, expiraEm: s.expiraEm, ambiente: amb });
+      const obrigatorio = await loginIndividualObrigatorio(db);
+      return json(obrigatorio ? { ativo: false, ambiente: amb } : { ativo: true, empresa: true, usuario: 'Conta da empresa', ambiente: amb });
     }
     const r = await entrarUme(db, caller.userId, amb, b.usuario, b.senha);
     if (!r.ok) {

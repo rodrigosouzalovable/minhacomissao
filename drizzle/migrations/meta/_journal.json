@@ -2073,6 +2073,20 @@
       "when": 1796828467694,
       "tag": "0295_higienizacao_captura_resposta_automatica",
       "breakpoints": true
+    },
+    {
+      "idx": 296,
+      "version": "7",
+      "when": 1796850681634,
+      "tag": "0296_ume_config_login_individual",
+      "breakpoints": true
+    },
+    {
+      "idx": 297,
+      "version": "7",
+      "when": 1796850693593,
+      "tag": "0297_ume_config_rls_select",
+      "breakpoints": true
     }
   ]
 }

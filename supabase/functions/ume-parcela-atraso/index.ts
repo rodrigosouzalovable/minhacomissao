@@ -7,7 +7,7 @@ import { z } from 'https://esm.sh/zod@3.23.8';
 import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { traduzirErroUme } from '../_shared/ume-erros.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
-import { sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
+import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -40,10 +40,11 @@ Deno.serve(async (req) => {
     if (escolhido && escolhido < hoje) return json({ success: false, message: 'A data de vencimento não pode ser anterior a hoje.' });
     const ambiente: UmeAmbiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
     const sessao = caller.userId ? await sessaoUme(db, caller.userId, ambiente) : null;
-    if (!sessao) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME });
+    if (!sessao && await loginIndividualObrigatorio(db)) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME });
     const conta = await contaUmeDoUsuario(db, caller.userId);
-    const alvo = alvoUme(ambiente, conta, sessao.token); // boleto sai no login do atendente, na conta dele
-    const operador = operadorDoToken(sessao.token, sessao.username);
+    // Com login: sai no nome do atendente. Sem login (modo provisório): conta da empresa.
+    const alvo = alvoUme(ambiente, conta, sessao?.token);
+    const operador = sessao ? operadorDoToken(sessao.token, sessao.username) : undefined;
     const { data: cliSftp } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira').eq('cpf', cpf).maybeSingle();
     let cli: { borrower_id: string; nome: string | null; carteira: string | null } | null = cliSftp?.borrower_id ? cliSftp as any : null;
     let online = false;
@@ -93,7 +94,7 @@ Deno.serve(async (req) => {
           tetoValor = Number(p0.valor || 0) > 0 ? Number(p0.valor) * 1.5 : null;
         }
       }
-      console.log('[ume-parcela-atraso] data divergente', { pedida: desejada, devolvida: b.vencimento, invoiceId: b.invoiceId, ids, usuario: sessao.username });
+      console.log('[ume-parcela-atraso] data divergente', { pedida: desejada, devolvida: b.vencimento, invoiceId: b.invoiceId, ids, usuario: sessao?.username ?? "empresa" });
       if (!ids.length) return b;
       const r2 = await umeApi.gerarBoletos(alvo, ids, desejada, operador);
       const b2 = r2.ok ? lerBoleto(r2.data, desejada) : null;
@@ -109,7 +110,7 @@ Deno.serve(async (req) => {
       }
       return (b2 && (b2.pixCode || b2.invoiceUrl) && valorOk(b2)) ? b2 : b;
     };
-    const registrar = (b: ReturnType<typeof lerBoleto>) => db.from('ume_boleto_log').insert({ user_id: caller.userId, cpf, borrower_id: String(cli!.borrower_id), invoice_id: b.invoiceId || null, valor: b.valor, vencimento: b.vencimento, invoice_url: b.invoiceUrl || null, origem: 'atendente', ambiente, ume_username: sessao.username });
+    const registrar = (b: ReturnType<typeof lerBoleto>) => db.from('ume_boleto_log').insert({ user_id: caller.userId, cpf, borrower_id: String(cli!.borrower_id), invoice_id: b.invoiceId || null, valor: b.valor, vencimento: b.vencimento, invoice_url: b.invoiceUrl || null, origem: 'atendente', ambiente, ume_username: sessao?.username ?? null });
 
     if (!acordo) {
       // Sem acordo nosso: usa a compra original (parcelas em aberto do SFTP) sem renegociar.

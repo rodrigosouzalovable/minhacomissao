@@ -11659,6 +11659,25 @@ export type Database = {
         }
         Relationships: []
       }
+      ume_config_global: {
+        Row: {
+          atualizado_em: string
+          id: boolean
+          login_individual_obrigatorio: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          id?: boolean
+          login_individual_obrigatorio?: boolean
+        }
+        Update: {
+          atualizado_em?: string
+          id?: boolean
+          login_individual_obrigatorio?: boolean
+        }
+        Relationships: []
+      }
       ume_consultas_cache: {
         Row: {
           atualizado_em: string

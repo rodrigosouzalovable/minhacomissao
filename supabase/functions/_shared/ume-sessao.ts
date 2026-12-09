@@ -86,6 +86,12 @@ export async function sessaoUme(db: Db, userId: string, amb: UmeAmbiente): Promi
   return null;
 }
 
+/** Provisório: com o login individual desligado pelo admin, ações sem sessão usam a conta da empresa. */
+export async function loginIndividualObrigatorio(db: Db): Promise<boolean> {
+  const { data } = await db.from('ume_config_global').select('login_individual_obrigatorio').eq('id', true).maybeSingle();
+  return data ? data.login_individual_obrigatorio === true : true;
+}
+
 export const MSG_LOGIN_UME = 'Faça login na UME (quadro "Login UME" da calculadora) para enviar.';
 
 /** Nome e ID de operador gravados no token do backoffice (para registrar o acordo no nome do atendente). */

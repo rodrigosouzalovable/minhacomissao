@@ -6,7 +6,7 @@ import { z } from 'https://esm.sh/zod@3.23.8';
 import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { traduzirErroUme } from '../_shared/ume-erros.ts';
-import { sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
+import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -103,9 +103,12 @@ Deno.serve(async (req) => {
     let tokenAtendente: string | null = null;
     if (b.acao === 'efetivar') {
       const sessao = await sessaoUme(db, u.user.id, ambiente);
-      if (!sessao) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME.replace('enviar', 'efetivar o acordo no seu nome') });
-      operador = operadorDoToken(sessao.token, sessao.username);
-      tokenAtendente = sessao.token;
+      if (sessao) {
+        operador = operadorDoToken(sessao.token, sessao.username);
+        tokenAtendente = sessao.token;
+      } else if (await loginIndividualObrigatorio(db)) {
+        return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME.replace('enviar', 'efetivar o acordo no seu nome') });
+      }
     }
     const ids = parcelas.map((p) => String(p.installment_id));
     const corpo = {
@@ -141,8 +144,10 @@ Deno.serve(async (req) => {
     }
     const r = b.acao === 'simular'
       ? await umeApi.simularRenegociacao(alvoUme(ambiente, conta), corpo)
-      : await umeApi.fecharAcordoComoAtendente(ambiente, tokenAtendente!, corpo);
-    if (b.acao === 'efetivar' && (r.status === 401 || r.status === 403)) {
+      : tokenAtendente
+        ? await umeApi.fecharAcordoComoAtendente(ambiente, tokenAtendente, corpo)
+        : await umeApi.fecharAcordo(alvoUme(ambiente, conta), { ...corpo, operador: undefined }); // modo provisório: conta da empresa
+    if (b.acao === 'efetivar' && tokenAtendente && (r.status === 401 || r.status === 403)) {
       return json({ success: false, error: 'login_ume', message: 'A UME recusou seu login. Entre de novo no quadro "Login UME" para o acordo sair no seu nome.' });
     }
     if (r.data && typeof r.data === 'object') (r.data as Record<string, unknown>).lancadoPor = { umeLogin: operador?.nome, operatorId: operador?.operatorId ?? null };
