@@ -5,7 +5,7 @@ import { aplicarEtiquetaRodrigo } from './etiqueta-portal-avista.ts';
 import { ordenarCandidatasConfirmacao, MAX_TENTATIVAS_CONFIRMACAO, TEMPLATES_CONFIRMACAO, TEMPLATE_CONFIRMACAO_NOVO, preferirTemplateNovo, credorComArtigo, condicaoAcordo, cpfFormatado } from './portal-confirmacao-rules.ts';
 import { notificarAdmin } from './notificar-admin.ts';
 
-export const PORTAL_CONFIRMACAO_INSTANCIA_ID = 'b103ac3e-5781-47c4-8e11-24a323f5f0ee';
+export const PORTAL_CONFIRMACAO_INSTANCIA_ID = '8b708203-4d4e-48d1-84fd-62d07946571f';
 export const PORTAL_CONFIRMACAO_TEMPLATE = 'confirmacao_acordo_portal';
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const ODRES_EXCLUSIVO_SUFIXO = '81810202';

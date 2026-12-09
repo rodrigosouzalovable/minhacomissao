@@ -7,6 +7,8 @@ import { carregarParcelasPagas, parcelaJaPaga } from "../_shared/parcela-ja-paga
 import { CREDOR_PREVENTIVO, datasAlvoPreventivo, montarClientesPreventivo } from "../_shared/lembrete-preventivo.ts";
 import { REPESCAGEM_NOME, REPESCAGEM_TEMPLATE, datasRepescagem, montarClientesRepescagem } from "../_shared/repescagem-primeira-parcela.ts";
 import { CREDOR_POR_EMPRESA, ROTULO_CREDOR } from "../_shared/credor-acordo.ts";
+import { NOVO_MUNDO_3144_INSTANCE_ID } from "../_shared/novo-mundo-3144.ts";
+const principalPrimeiro = (ids: string[]) => ids.includes(NOVO_MUNDO_3144_INSTANCE_ID) ? [NOVO_MUNDO_3144_INSTANCE_ID, ...ids.filter((i) => i !== NOVO_MUNDO_3144_INSTANCE_ID)] : ids;
 
 const DONO = "ee649720-b8ce-47a2-859e-100a3a9ae6bb";
 const TEMPLATE = "abertura_para_reagendamento_de_pagamento";
@@ -187,7 +189,7 @@ Deno.serve(async (req) => {
     .eq("nome_template", TEMPLATE).eq("status", "approved").ilike("categoria", "utility");
   const byInst: Record<string, string> = {};
   for (const t of tpls || []) byInst[t.instancia_id] = t.id;
-  const instIds = Object.keys(byInst);
+  const instIds = principalPrimeiro(Object.keys(byInst));
   if (!instIds.length) return json({ success: false, error: "nenhum número GREEN com o modelo" }, 400);
 
   const resp = await fetch(`${url}/functions/v1/envio-meta-massa-iniciar`, {
@@ -247,7 +249,7 @@ async function lancarRepescagem(db: any, url: string, key: string, hoje: string,
     .eq("nome_template", REPESCAGEM_TEMPLATE).eq("status", "approved").ilike("categoria", "utility");
   const byInst: Record<string, string> = {};
   for (const t of tpls || []) byInst[t.instancia_id] = t.id;
-  const instIds = Object.keys(byInst);
+  const instIds = principalPrimeiro(Object.keys(byInst));
   if (!instIds.length) return { success: false, clientes: clientes.length, error: "nenhum número GREEN com o modelo Utility", ...base, sufixos: [] };
 
   const resp = await fetch(`${url}/functions/v1/envio-meta-massa-iniciar`, {
@@ -313,7 +315,7 @@ async function lancarPreventivo(db: any, url: string, key: string, hoje: string,
       .eq("nome_template", tplNome).eq("status", "approved").ilike("categoria", "utility");
     const byInst: Record<string, string> = {};
     for (const t of tpls || []) byInst[t.instancia_id] = t.id;
-    const instIds = Object.keys(byInst);
+    const instIds = principalPrimeiro(Object.keys(byInst));
     if (!instIds.length) { resultados.push({ template: tplNome, clientes: lista.length, error: "nenhum número GREEN com o modelo Utility" }); continue; }
     const resp = await fetch(`${url}/functions/v1/envio-meta-massa-iniciar`, {
       method: "POST",
