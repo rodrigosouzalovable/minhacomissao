@@ -143,3 +143,8 @@
 ## Academia de investimentos
 - [x] Criar 16 aulas com exercícios, glossário, fontes oficiais, três calculadoras e carteira fictícia manual; sem armazenamento, cotações automáticas ou operações reais.
 - [x] Restringir ao administrador Rodrigo; nove testes de cálculo/acesso passaram e oito verificações no navegador confirmaram aulas, calculadoras, glossário, treino e celular. Compilação OK; nenhum investimento real.
+
+## Higienização de contatos errados
+- [x] Analisar 114.108 respostas próprias; Excel com 1.030 vínculos confirmados (1.017 CPFs) e 181 casos para revisão, sem evidência interna no arquivo.
+- [x] Armazenar 1.211 vínculos com evidências, acesso owner-admin e captura de marcações manuais; 9 testes passaram, histórico real e paginação conferidos no Inbox.
+- [ ] Captura automática de novas respostas: aguarda autorização do impacto de custo.

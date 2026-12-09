@@ -4510,6 +4510,61 @@ export type Database = {
         }
         Relationships: []
       }
+      higienizacao_contatos_inbox: {
+        Row: {
+          contato_id: string | null
+          cpf: string
+          credor: string
+          criado_em: string
+          evidencia: string
+          id: string
+          identificado_em: string
+          instancia_id: string | null
+          mensagem_id: string | null
+          motivo: string
+          origem: string
+          status: string
+          telefone: string
+          telefone_sufixo: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          contato_id?: string | null
+          cpf: string
+          credor: string
+          criado_em?: string
+          evidencia?: string
+          id?: string
+          identificado_em?: string
+          instancia_id?: string | null
+          mensagem_id?: string | null
+          motivo: string
+          origem: string
+          status: string
+          telefone: string
+          telefone_sufixo: string
+          user_id: string
+        }
+        Update: {
+          contato_id?: string | null
+          cpf?: string
+          credor?: string
+          criado_em?: string
+          evidencia?: string
+          id?: string
+          identificado_em?: string
+          instancia_id?: string | null
+          mensagem_id?: string | null
+          motivo?: string
+          origem?: string
+          status?: string
+          telefone?: string
+          telefone_sufixo?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       iago_boleto_envio_diario: {
         Row: {
           cpf: string

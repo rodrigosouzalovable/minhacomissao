@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { exportarParaExcel } from "@/lib/exportExcel";
 import { toast } from "sonner";
+import { HigienizacaoContatosDialog } from "./HigienizacaoContatosDialog";
 
 interface Linha {
   telefone_sufixo: string;
@@ -102,6 +103,7 @@ export function NaoClienteBell() {
           <Button variant="outline" onClick={exportar} disabled={!filtradas.length}>
             <Download className="mr-2 h-4 w-4" /> Baixar Excel ({filtradas.length})
           </Button>
+          <HigienizacaoContatosDialog />
         </div>
         <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,.8fr)_minmax(0,.8fr)_auto] gap-3 border-b bg-muted/40 px-4 py-2 text-xs font-semibold text-muted-foreground">
           <span>Contato</span><span>Caixa</span><span>Marcação</span><span>Ação</span>
