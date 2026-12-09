@@ -19,7 +19,7 @@ import {
   Search, Send, Loader2, ShieldCheck, AlertCircle, Clock, Tag, X, Pin,
   Archive, Trash2, Paperclip, Reply, CheckSquare, Square, ChevronDown,
   Mic, AudioLines, FileText, Zap, Sun, Moon, Plus, Pencil, Users, Settings2,
-  Bot, Download, ChevronUp, ArrowLeft, Smartphone, Phone, PhoneOff, Bookmark, Calculator, Lightbulb, Handshake, Eye, EyeOff,
+  Bot, Download, ChevronUp, ArrowLeft, Smartphone, Phone, PhoneOff, Bookmark, Calculator, Handshake, Eye, EyeOff,
 } from 'lucide-react';
 
 const CORES_ETIQUETA = ['#25D366', '#FF6B6B', '#4ECDC4', '#FFD93D', '#6C5CE7', '#FF8A5C', '#EA4C89', '#00B4D8'];
@@ -50,7 +50,6 @@ import { ConsultaUmeDialog } from '@/components/inbox/meta/ConsultaUmeDialog';
 import { AcordoUmeApiDialog, type AcordoEfetivado } from '@/components/inbox/meta/AcordoUmeApiDialog';
 import { LancarAcordoDialog } from '@/components/inbox/meta/LancarAcordoDialog';
 import { ultimaPropostaPortal } from '@/lib/umePropostaPortal';
-import { SugestoesObjecaoPanel, detectarObjecaoLocal } from '@/components/inbox/meta/SugestoesObjecaoPanel';
 import { AgendarRetornoDialog } from '@/components/inbox/meta/AgendarRetornoDialog';
 import { useMetaCall } from '@/contexts/MetaCallContext';
 
@@ -399,29 +398,6 @@ export default function InboxMeta() {
       toast({ title: 'Tradução', description: e?.message || 'Não foi possível traduzir a conversa.', variant: 'destructive' });
     } finally { setTraduzindoConversa(false); }
   };
-  // Copiloto de objeções (sugestões de resposta)
-  const [sugestoesFechadas, setSugestoesFechadas] = useState<Set<string>>(new Set());
-  const [sugestaoManualId, setSugestaoManualId] = useState<string | null>(null);
-  // Alvo do copiloto: última mensagem do cliente com objeção detectada (ou aberta manualmente)
-  const sugestaoAlvo = useMemo(() => {
-    if (!mensagens.length) return null;
-    // Abertura manual pelo botão: usa a mensagem escolhida, mesmo que o atendente já tenha respondido.
-    const manual = sugestaoManualId ? mensagens.find((m) => m.id === sugestaoManualId) : null;
-    const ultima = mensagens[mensagens.length - 1];
-    const alvo = manual || (ultima && ultima.direcao === 'entrada' ? ultima : null);
-    if (!alvo || alvo.direcao !== 'entrada') return null;
-    const texto = String(alvo.conteudo || alvo.transcricao || '').trim();
-    if (!texto) return null;
-    const objecao = detectarObjecaoLocal(texto);
-    if (!objecao && sugestaoManualId !== alvo.id) return null;
-    return {
-      instanciaId: alvo.instancia_id,
-      telefone: alvo.telefone,
-      mensagemId: alvo.id,
-      texto,
-      objecao,
-    };
-  }, [mensagens, sugestaoManualId]);
   const [modoGravacao, setModoGravacao] = useState<'audio' | 'transcrito'>('audio');
   const [atendenteNome, setAtendenteNome] = useState<string>('');
   const [pendingTranscricao, setPendingTranscricao] = useState<string>('');
@@ -2900,32 +2876,6 @@ export default function InboxMeta() {
                      <Plus className="h-3.5 w-3.5" />
                    </Button>
 
-                  {(() => {
-                    const ultimaEntrada = [...mensagens].reverse().find((m) => m.direcao === 'entrada');
-                    if (!ultimaEntrada) return null;
-                    const aberto = !!sugestaoAlvo && !sugestoesFechadas.has(sugestaoAlvo.mensagemId);
-                    return (
-                      <Button
-                        size="sm"
-                        variant={aberto ? 'secondary' : 'outline'}
-                        className="h-7 w-7 p-0"
-                        onClick={() => {
-                          if (aberto) {
-                            setSugestoesFechadas((prev) => new Set(prev).add(sugestaoAlvo!.mensagemId));
-                          } else {
-                            setSugestoesFechadas((prev) => {
-                              const n = new Set(prev); n.delete(ultimaEntrada.id); return n;
-                            });
-                            setSugestaoManualId(ultimaEntrada.id);
-                          }
-                        }}
-                        title={tr('Sugestões de resposta (copiloto de objeções)')}
-                        aria-label={tr('Sugestões de resposta')}
-                      >
-                        <Lightbulb className="h-3.5 w-3.5" />
-                      </Button>
-                    );
-                  })()}
                   {contatoAtivo.telefone && (() => {
                     const instId = (contatoAtivo as any).instancia_id ?? instAtiva?.id ?? '';
                     const perm = instId ? permissaoDe(instId, contatoAtivo.telefone) : 'none';
@@ -3160,19 +3110,6 @@ export default function InboxMeta() {
               </div>
 
               <div className="border-t bg-card relative">
-                {sugestaoAlvo && !sugestoesFechadas.has(sugestaoAlvo.mensagemId) && (
-                  <SugestoesObjecaoPanel
-                    key={sugestaoAlvo.mensagemId}
-                    instanciaId={sugestaoAlvo.instanciaId}
-                    telefone={sugestaoAlvo.telefone}
-                    mensagemId={sugestaoAlvo.mensagemId}
-                    textoCliente={sugestaoAlvo.texto}
-                    credor={contatoAtivo.credor ?? null}
-                    objecaoLocal={sugestaoAlvo.objecao}
-                    onUsar={(t) => { composerRef.current?.appendText(t); composerRef.current?.focus(); }}
-                    onFechar={() => setSugestoesFechadas((prev) => new Set(prev).add(sugestaoAlvo.mensagemId))}
-                  />
-                )}
                 {janelaInfo.status === 'fechada' && (
                   <div className="m-3 text-xs bg-red-500/10 border-2 border-red-500/40 rounded p-3 text-red-700 dark:text-red-400 space-y-1">
                     <div className="flex items-center gap-2 font-semibold">
