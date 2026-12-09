@@ -1,26 +1,37 @@
 // Sessão UME por atendente: login no backoffice com usuário/senha dele.
 // A senha nunca é salva; guardamos só os tokens, acessíveis apenas pelo servidor.
-import { UME_BASES, UME_UA, type UmeAmbiente } from './ume-api.ts';
+import { UME_BASES, UME_UA, umeClient, type UmeAmbiente } from './ume-api.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 // Login do atendente usa o mesmo acesso do site do backoffice (realm "analysts", cliente público "backoffice").
 // Esse token só prova a identidade; a API de cobrança continua usando a conta da empresa.
-const URL_TOKEN = (amb: UmeAmbiente) => `${UME_BASES[amb]}/keycloak/realms/analysts/protocol/openid-connect/token`;
+// A UME bloqueou login por senha no realm "analysts" (09/12); tentamos primeiro o realm das
+// assessorias ("consultancy", com o client da assessoria) e só depois o backoffice antigo.
+const PORTAS = (amb: UmeAmbiente) => [
+  { url: `${UME_BASES[amb]}/keycloak/realms/consultancy/protocol/openid-connect/token`, client: umeClient(amb) as Record<string, string> },
+  { url: `${UME_BASES[amb]}/keycloak/realms/analysts/protocol/openid-connect/token`, client: { client_id: 'backoffice' } as Record<string, string> },
+];
 
 export interface SessaoUme { token: string; username: string; expiraEm: string }
 
 async function pedirToken(amb: UmeAmbiente, extra: Record<string, string>) {
-  const resp = await fetch(URL_TOKEN(amb), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UME_UA },
-    body: new URLSearchParams({ client_id: 'backoffice', ...extra }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  const txt = await resp.text();
-  let j: Record<string, unknown> = {};
-  try { j = JSON.parse(txt); } catch { /* ignore */ }
-  return { ok: resp.ok, status: resp.status, j };
+  let ultimo = { ok: false, status: 0, j: {} as Record<string, unknown> };
+  for (const p of PORTAS(amb)) {
+    const resp = await fetch(p.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UME_UA },
+      body: new URLSearchParams({ ...p.client, ...extra }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const txt = await resp.text();
+    let j: Record<string, unknown> = {};
+    try { j = JSON.parse(txt); } catch { /* ignore */ }
+    if (resp.ok && j.access_token) return { ok: true, status: resp.status, j };
+    // guarda o erro mais útil: senha errada vale mais que "porta bloqueada"
+    if (!ultimo.status || String(j.error) === 'invalid_grant') ultimo = { ok: false, status: resp.status, j };
+  }
+  return ultimo;
 }
 
 async function salvar(db: Db, userId: string, amb: UmeAmbiente, username: string, j: Record<string, unknown>) {

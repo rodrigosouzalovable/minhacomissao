@@ -37,7 +37,9 @@ Deno.serve(async (req) => {
       console.warn('[ume-login] recusado', { status: r.status, motivo: r.motivo });
       const msg = r.status === 401 || /invalid_grant|credentials/i.test(r.motivo)
         ? 'Usuário ou senha da UME incorretos.'
-        : `A UME recusou o login (${r.motivo}).`;
+        : /direct access|unauthorized_client/i.test(r.motivo)
+          ? 'A UME bloqueou o login individual dos atendentes. Peça à UME para liberar seu usuário no acesso das assessorias (consultancy).'
+          : `A UME recusou o login (${r.motivo}).`;
       return json({ ativo: false, error: msg });
     }
     return json({ ativo: true, usuario: r.username, expiraEm: r.expiraEm, ambiente: amb });
