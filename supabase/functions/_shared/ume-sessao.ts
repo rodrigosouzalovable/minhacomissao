@@ -17,6 +17,7 @@ export interface SessaoUme { token: string; username: string; expiraEm: string }
 
 async function pedirToken(amb: UmeAmbiente, extra: Record<string, string>) {
   let ultimo = { ok: false, status: 0, j: {} as Record<string, unknown> };
+  let senhaRecusada = false, bloqueada = false;
   for (const p of PORTAS(amb)) {
     const resp = await fetch(p.url, {
       method: 'POST',
@@ -29,8 +30,12 @@ async function pedirToken(amb: UmeAmbiente, extra: Record<string, string>) {
     try { j = JSON.parse(txt); } catch { /* ignore */ }
     if (resp.ok && j.access_token) return { ok: true, status: resp.status, j };
     // guarda o erro mais útil: senha errada vale mais que "porta bloqueada"
+    if (String(j.error) === 'invalid_grant') senhaRecusada = true;
+    if (/unauthorized_client|direct access/i.test(`${j.error} ${j.error_description}`)) bloqueada = true;
     if (!ultimo.status || String(j.error) === 'invalid_grant') ultimo = { ok: false, status: resp.status, j };
   }
+  // consultancy recusou a senha e analysts está bloqueada: usuário provavelmente não existe na assessoria
+  if (senhaRecusada && bloqueada) return { ok: false, status: 403, j: { error: 'usuario_nao_liberado_consultancy' } as Record<string, unknown> };
   return ultimo;
 }
 

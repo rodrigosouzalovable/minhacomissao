@@ -35,7 +35,9 @@ Deno.serve(async (req) => {
     const r = await entrarUme(db, caller.userId, amb, b.usuario, b.senha);
     if (!r.ok) {
       console.warn('[ume-login] recusado', { status: r.status, motivo: r.motivo });
-      const msg = r.status === 401 || /invalid_grant|credentials/i.test(r.motivo)
+      const msg = r.motivo === 'usuario_nao_liberado_consultancy'
+        ? 'A UME não aceitou este usuário no acesso das assessorias e bloqueou o acesso antigo. Se a senha está certa, peça à UME para liberar seu usuário no realm consultancy.'
+        : r.status === 401 || /invalid_grant|credentials/i.test(r.motivo)
         ? 'Usuário ou senha da UME incorretos.'
         : /direct access|unauthorized_client/i.test(r.motivo)
           ? 'A UME bloqueou o login individual dos atendentes. Peça à UME para liberar seu usuário no acesso das assessorias (consultancy).'
