@@ -36,7 +36,7 @@
 - Template completion shares owner-scoped approved sources, pagination and atomic tier reservations.
 - Clara logs automatic replies without closing; consecutive messages resolve offer, validity, scheduling and documents before AI.
 - Campaign results use indexed suffix/CPF and time windows, without polling.
-- “Não é o cliente” preserves suppression; the owner-admin hygiene register keeps CPF+suffix evidence after undo, excludes partners, separates merchant suspicions and uses event-driven manual capture with paginated reads.
+- “Não é o cliente” preserves suppression; the owner-admin hygiene register captures manual marks and conservatively classified incoming replies through triggers with indexed instance/suffix and CPF lookups, excludes partners, preserves manual evidence and confirmations, and never blocks message ingestion or sends messages.
 - Navigation uses explicitly granted tabs; `parceiro_meta` scopes instances, never grants extra screens.
 - Route role checks wait for the current session's user to be resolved before redirecting; stale roles never authorize another user.
 - National leads have separate locks/scheduling and daily/monthly Google-account limits; no message sends or dollar caps.

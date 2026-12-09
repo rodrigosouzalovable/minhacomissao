@@ -147,4 +147,4 @@
 ## Higienização de contatos errados
 - [x] Analisar 114.108 respostas próprias; Excel com 1.030 vínculos confirmados (1.017 CPFs) e 181 casos para revisão, sem evidência interna no arquivo.
 - [x] Armazenar 1.211 vínculos com evidências, acesso owner-admin e captura de marcações manuais; 9 testes passaram, histórico real e paginação conferidos no Inbox.
-- [ ] Captura automática de novas respostas: aguarda autorização do impacto de custo.
+- [x] Captura automática autorizada ativa em novas respostas, sem IA/agendamento; 20 testes passaram, gatilho e permissões conferidos no ambiente ativo. Preserva marcações manuais, confirmações e ingestão de mensagens; exclui parceiros. Nenhuma mensagem de teste foi enviada a clientes.

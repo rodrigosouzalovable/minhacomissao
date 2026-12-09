@@ -2066,6 +2066,13 @@
       "when": 1796828241166,
       "tag": "0294_higienizacao_captura_marcacao_manual",
       "breakpoints": true
+    },
+    {
+      "idx": 295,
+      "version": "7",
+      "when": 1796828467694,
+      "tag": "0295_higienizacao_captura_resposta_automatica",
+      "breakpoints": true
     }
   ]
 }
