@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
     // Lote de higienização da tarde substitui o lote extra das 17h30 no mesmo dia.
     if (extraCredor) {
       const { data: hig } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
-        .ilike('nome_campanha', `Higienização Limit ${hoje} tarde%`).limit(1);
+        .or(`nome_campanha.ilike.Higienização Limit ${hoje} tarde%,nome_campanha.ilike.Enriquecimento UME ${hoje} tarde%`).limit(1);
       if (hig?.length) return json({ success: true, pulado: 'substituído pelo lote de higienização da tarde', job_id: hig[0].id });
     }
     if (hoje < INICIO) return json({ success: true, pulado: `começa em ${INICIO}` });
@@ -85,14 +85,18 @@ Deno.serve(async (req) => {
   // Lote nomeado (ex.: 'tarde'): só os telefones carregados desde `desde`, um lote com esse nome por dia.
   const lote = typeof body?.lote === 'string' ? body.lote.replace(/[^\w-]/g, '').slice(0, 20) : '';
   const desde = typeof body?.desde === 'string' && !isNaN(Date.parse(body.desde)) ? body.desde : undefined;
+  // Origem dos telefones: Limit (padrão) ou base enriquecida pela UME (onda 1: só o telefone principal de cada CPF).
+  const origem: 'limit' | 'enriquecimento_ume' = body?.origem === 'enriquecimento_ume' ? 'enriquecimento_ume' : 'limit';
+  const limiteHig = Math.min(10000, Math.max(1, Number(body?.limite) || 10000));
+  const nomeHig = origem === 'enriquecimento_ume' ? 'Enriquecimento UME' : 'Higienização Limit';
   if (higienizacao && !simular) {
     const { data: ja } = lote
-      ? await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', `Higienização Limit ${hoje} ${lote}%`).limit(1)
-      : await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', 'Higienização Limit%')
+      ? await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', `${nomeHig} ${hoje} ${lote}%`).limit(1)
+      : await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', `${nomeHig}%`)
         .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(1);
     if (ja?.length) return json({ success: true, pulado: 'campanha de higienização já criada', job_id: ja[0].id });
   }
-  const { data: cand, error } = higienizacao ? { data: await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
+  const { data: cand, error } = higienizacao ? { data: origem === 'enriquecimento_ume' ? await candidatosEnriquecimento(db, limiteHig) : await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
     p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,
     p_limite_ume: extraCredor ? (extraCredor === 'ume' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.ume * fator) - jaHoje.ume),
     p_limite_odres: extraCredor ? (extraCredor === 'odres_cred' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.odres_cred * fator) - jaHoje.odres_cred),
@@ -173,7 +177,7 @@ Deno.serve(async (req) => {
         instanciaIds: nums, templateIdByInstance: byInst,
         templateVariantes: [{ credor: cr, nome_template: tplNome(cr), template_id: byInst[nums[0]], template_id_by_instance: byInst }],
         clientes: cli, minSec: 2, maxSec: 4, diasAntirrepeticao: Math.min(DIAS_FADIGA.ume, DIAS_FADIGA.odres_cred),
-        nomeCampanha: higienizacao ? `Higienização Limit ${hoje}${lote ? ` ${lote}` : ''} ${cr === 'ume' ? 'UME' : 'Odres'}` : `${prefixo}${sufixo} ${cr === 'ume' ? 'UME' : 'Odres'}`,
+        nomeCampanha: higienizacao ? `${nomeHig} ${hoje}${lote ? ` ${lote}` : ''} ${cr === 'ume' ? 'UME' : 'Odres'}` : `${prefixo}${sufixo} ${cr === 'ume' ? 'UME' : 'Odres'}`,
         folderId: ult?.[0]?.folder_id ?? null, credor: cr, agendarPara,
       }),
     });
@@ -226,4 +230,76 @@ async function candidatosHigienizacao(db: any, desde?: string) {
     .map((e) => ({ cpf: e.cpf, nome: cli[e.cpf].nome, telefone: e.telefone,
       credor: cli[e.cpf].carteira === '201845262' ? 'ume' : 'odres_cred', avista: Math.round(par[e.cpf].soma * 100) / 100,
       atraso: Math.floor((hoje - Date.parse(par[e.cpf].venc)) / 86400000), novo: false, score: 0 }));
+}
+
+// Base enriquecida pela UME, onda 1: o telefone principal de cada CPF (secundários ficam para a onda 2),
+// nunca repetindo telefone já acionado numa campanha "Enriquecimento UME"; prioriza Score Alto e atraso recente.
+// deno-lint-ignore no-explicit-any
+async function candidatosEnriquecimento(db: any, limite: number) {
+  const { data: arq } = await db.storage.from('config-privada').download('enriquecimento-ume/rank2.txt');
+  const secundarios = new Set(arq ? (await arq.text()).split('\n').filter(Boolean) : []);
+  if (!secundarios.size) throw new Error('lista de telefones secundários indisponível');
+  const extras: Array<{ cpf: string; telefone: string }> = [];
+  for (let de = 0; ; de += 1000) {
+    const { data } = await db.from('carteira_telefones_extra').select('cpf, telefone').eq('origem', 'enriquecimento_ume')
+      .order('cpf').order('telefone').range(de, de + 999);
+    extras.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  // Telefones (e CPFs) já acionados nesta base.
+  const jaSuf = new Set<string>();
+  const jaCpf = new Set<string>();
+  const { data: jobs } = await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', 'Enriquecimento UME%');
+  for (const j of jobs || []) {
+    for (let de = 0; ; de += 1000) {
+      const { data } = await db.from('envio_meta_job_item').select('telefone, cpf').eq('job_id', j.id).order('id').range(de, de + 999);
+      for (const r of data || []) { jaSuf.add(String(r.telefone || '').replace(/\D/g, '').slice(-8)); if (r.cpf) jaCpf.add(String(r.cpf).replace(/\D/g, '')); }
+      if (!data || data.length < 1000) break;
+    }
+  }
+  const escolhidos = extras.filter((e) => !secundarios.has(e.cpf + e.telefone.slice(-8)) && !jaCpf.has(e.cpf) && !jaSuf.has(e.telefone.slice(-8)));
+  // Um telefone por CPF; Score Alto primeiro.
+  const porCpf = new Map<string, string>();
+  for (const e of escolhidos) if (!porCpf.has(e.cpf)) porCpf.set(e.cpf, e.telefone);
+  const score: Record<string, number> = {};
+  for (let de = 0; ; de += 1000) {
+    const { data } = await db.from('ume_score_propensao').select('cpf, score').order('cpf').range(de, de + 999);
+    for (const r of data || []) score[r.cpf] = Number(r.score || 0);
+    if (!data || data.length < 1000) break;
+  }
+  const cpfs = [...porCpf.keys()].sort((a, b) => (score[b] || 0) - (score[a] || 0));
+  const saida: Array<Record<string, unknown>> = [];
+  const hoje = Date.now();
+  for (let i = 0; i < cpfs.length && saida.length < limite; i += 200) {
+    const lote = cpfs.slice(i, i + 200);
+    const [{ data: c }, { data: a }] = await Promise.all([
+      db.from('ume_carteira_clientes').select('cpf, nome, carteira').in('cpf', lote),
+      db.from('acordos').select('cliente_cpf').eq('status', 'ativo').in('cliente_cpf', lote),
+    ]);
+    const cli: Record<string, { nome: string; carteira: string }> = {};
+    for (const r of c || []) cli[r.cpf] = r;
+    const ativos = new Set((a || []).map((r: any) => String(r.cliente_cpf).replace(/\D/g, '')));
+    const par: Record<string, { soma: number; venc: string }> = {};
+    for (let de = 0; ; de += 1000) {
+      const { data: p } = await db.from('ume_carteira_parcelas').select('cpf, valor, vencimento').in('cpf', lote).order('installment_id').range(de, de + 999);
+      for (const r of p || []) {
+        const x = par[r.cpf] ||= { soma: 0, venc: r.vencimento };
+        x.soma += Number(r.valor || 0); if (r.vencimento < x.venc) x.venc = r.vencimento;
+      }
+      if (!p || p.length < 1000) break;
+    }
+    const sufs = lote.map((cpf) => porCpf.get(cpf)!.slice(-8));
+    const { data: sp } = await db.from('meta_destinatario_supressao').select('telefone_sufixo').in('telefone_sufixo', sufs);
+    const sup = new Set((sp || []).map((r: any) => r.telefone_sufixo));
+    for (const cpf of lote) {
+      const tel = porCpf.get(cpf)!;
+      if (!cli[cpf] || !(par[cpf]?.soma > 0) || ativos.has(cpf) || sup.has(tel.slice(-8))) continue;
+      if (!/^55[1-9][0-9]9[0-9]{8}$/.test(tel)) continue;
+      saida.push({ cpf, nome: cli[cpf].nome, telefone: tel, credor: cli[cpf].carteira === '201845262' ? 'ume' : 'odres_cred',
+        avista: Math.round(par[cpf].soma * 100) / 100, atraso: Math.floor((hoje - Date.parse(par[cpf].venc)) / 86400000),
+        novo: false, score: score[cpf] || 0 });
+      if (saida.length >= limite) break;
+    }
+  }
+  return saida;
 }
