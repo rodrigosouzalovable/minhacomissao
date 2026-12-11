@@ -21,6 +21,7 @@ const ODRES_NOVO = ODRES_TEMPLATE_NOVO;
 const UME_NOVO = UME_TEMPLATE_NOVO;
 const LIMITE = { ume: 4000, odres_cred: 6000 };
 // Dias sem repetir por credor. Odres em 5 dias para preencher o lote (com 7 dias a base livre não chega a 4.000).
+const FOCO_ENRIQUECIMENTO = true;
 const DIAS_FADIGA = { ume: 7, odres_cred: 5 };
 
 const json = (p: unknown, status = 200) =>
@@ -96,7 +97,14 @@ Deno.serve(async (req) => {
         .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(1);
     if (ja?.length) return json({ success: true, pulado: 'campanha de higienização já criada', job_id: ja[0].id });
   }
-  const { data: cand, error } = higienizacao ? { data: origem === 'enriquecimento_ume' ? await candidatosEnriquecimento(db, limiteHig) : await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
+  // Foco na base enriquecida pela UME: os lotes diários (08h e 12h30) usam só essa base, dentro do mesmo limite; ao esgotar, volta à carteira.
+  let candFoco: unknown[] | null = null;
+  if (FOCO_ENRIQUECIMENTO && !higienizacao && !extraCredor) {
+    const lim = Math.max(0, Math.round((LIMITE.ume + LIMITE.odres_cred) * fator) - jaHoje.ume - jaHoje.odres_cred);
+    const r = lim ? await candidatosEnriquecimento(db, lim) : [];
+    if (r.length) candFoco = r;
+  }
+  const { data: cand, error } = candFoco ? { data: candFoco, error: null } : higienizacao ? { data: origem === 'enriquecimento_ume' ? await candidatosEnriquecimento(db, limiteHig) : await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
     p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,
     p_limite_ume: extraCredor ? (extraCredor === 'ume' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.ume * fator) - jaHoje.ume),
     p_limite_odres: extraCredor ? (extraCredor === 'odres_cred' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.odres_cred * fator) - jaHoje.odres_cred),
@@ -249,7 +257,7 @@ async function candidatosEnriquecimento(db: any, limite: number) {
   // Telefones (e CPFs) já acionados nesta base.
   const jaSuf = new Set<string>();
   const jaCpf = new Set<string>();
-  const { data: jobs } = await db.from('envio_meta_job').select('id').eq('user_id', DONO).ilike('nome_campanha', 'Enriquecimento UME%');
+  const { data: jobs } = await db.from('envio_meta_job').select('id').eq('user_id', DONO).or('nome_campanha.ilike.Enriquecimento UME%,and(nome_campanha.ilike.Carteira SFTP auto%,created_at.gte.2026-12-11T00:00:00Z)');
   for (const j of jobs || []) {
     for (let de = 0; ; de += 1000) {
       const { data } = await db.from('envio_meta_job_item').select('telefone, cpf').eq('job_id', j.id).order('id').range(de, de + 999);
