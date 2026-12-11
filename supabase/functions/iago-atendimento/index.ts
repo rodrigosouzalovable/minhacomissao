@@ -4,6 +4,7 @@ import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
 import { deveIagoAssumirForaHorario, iagoAtendeEtiquetaFuncionario } from '../_shared/iago-plantao-noturno.ts';
+import { iagoPodeResponder } from '../_shared/iago-pode-responder.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { decidirParada } from '../_shared/vendas-encerramento.ts';
 import { estadoAtendimentoIcred } from '../_shared/icred-atendimento.ts';
@@ -181,6 +182,27 @@ Deno.serve(async (req) => {
     let credorAmbiguo = credorResolvido.ambiguo;
 
 
+    // ===== Trava geral: IAGO só responde conversa com a etiqueta dele e sem operador nos últimos 10 min =====
+    if (!modoAquecimento && !modoVendas) {
+      const tagsGate = await etiquetasAtendente(supabase, contato_id);
+      const { data: ultHumana } = await supabase.from('meta_whatsapp_mensagens')
+        .select('criado_em').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
+        .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
+        .order('criado_em', { ascending: false }).limit(1);
+      if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null })) {
+        if (/novo\s*mundo/i.test(credorCaixa || '') && (ehBotaoQueroBoleto(String(texto || '')) || ehBotaoSegundaVia(String(texto || '')) || ehPedidoBoleto(String(texto || '')))) {
+          try {
+            const cpfNm = soDigitos(String((contato as any).cpf || ''));
+            await notificarAdmin(supabase, {
+              tipo: 'novo_mundo_boleto', chaveIdempotencia: `nm_boleto_${contato_id}_${hojeSP()}`, umaVezPorChave: true,
+              mensagem: `🧾 BOLETO NOVO MUNDO PENDENTE\n\n👤 ${String((contato as any).nome || 'Cliente')}\n${cpfNm ? `🪪 CPF ${cpfFormatado(cpfNm)}\n` : ''}📱 ${String((contato as any).telefone || '')}\n💬 "${String(texto || '').slice(0, 200)}"\n\n👉 O cliente pediu o boleto e ele precisa ser enviado manualmente pelo Inbox Meta.`,
+            } as any);
+          } catch (e) { console.error('[IAGO] aviso NM sem resposta', String((e as Error)?.message || e)); }
+        }
+        return json({ success: true, skipped: 'IAGO sem etiqueta ou operador ativo nos últimos 10 min' });
+      }
+    }
+
     // Expediente (seg–sex 08h–17h BRT): conversa com etiqueta de funcionário fica só com o funcionário.
     let conversaDeFuncionario = false;
     if (!iagoAtendeEtiquetaFuncionario()) {
@@ -302,7 +324,7 @@ Deno.serve(async (req) => {
     const ehDoIago = tags.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() === nomeIago);
     // PADRÃO: o IAGO atende toda conversa, mesmo etiquetada com operador humano;
     // só se cala quando um humano escreveu manualmente nos últimos 10 minutos.
-    const atendimentoTotal = folderId === null && !modoAquecimento && !modoVendas && iagoAtendeEtiquetaFuncionario();
+    const atendimentoTotal = false; // substituído pela trava geral (etiqueta do IAGO + 10 min)
     if (atendimentoTotal) {
       const desde = new Date(Date.now() - 10 * 60_000).toISOString();
       const { data: humanoRecente } = await supabase.from('meta_whatsapp_mensagens')

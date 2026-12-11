@@ -1,0 +1,9 @@
+// IAGO só fala com o cliente quando a conversa tem a etiqueta dele e nenhum operador escreveu nos últimos 10 min.
+export const IAGO_JANELA_HUMANO_MS = 10 * 60_000;
+export function iagoPodeResponder(args: { tags: string[]; nomeIago: string; ultimaHumanaEm?: string | null; agora?: number }): boolean {
+  const nome = String(args.nomeIago || '').trim().toLowerCase();
+  const ehDoIago = !!nome && args.tags.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() === nome);
+  if (!ehDoIago) return false;
+  if (!args.ultimaHumanaEm) return true;
+  return (args.agora ?? Date.now()) - new Date(args.ultimaHumanaEm).getTime() >= IAGO_JANELA_HUMANO_MS;
+}
