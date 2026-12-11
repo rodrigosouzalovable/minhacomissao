@@ -1,3 +1,4 @@
+import { ehCredorNovoMundo, aplicarPrazoNovoMundo, novoMundoPrazoEncerrado, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
@@ -277,7 +278,7 @@ Deno.serve(async (req) => {
           mensagem: `🧾 BOLETO NOVO MUNDO PENDENTE\n\n👤 ${nomeNm}\n${cpfNm ? `🪪 CPF ${cpfFormatado(cpfNm)}\n` : ''}📱 ${tel}\n💬 "${String(texto || '').slice(0, 200)}"\n\n👉 O cliente pediu o boleto e ele precisa ser enviado manualmente pelo Inbox Meta.`,
         } as any);
         if ((r as any)?.skipped !== 'ja_enviado') {
-          await enviarTexto(supabase, contato, `Perfeito${nomeNm && nomeNm !== 'Cliente' ? `, ${primeiroNome(nomeNm)}` : ''}! Já estamos gerando seu boleto atualizado da Novo Mundo e enviamos aqui em instantes 🙏`);
+          await enviarTexto(supabase, contato, novoMundoPrazoEncerrado(hojeSP()) ? RESPOSTA_NOVO_MUNDO_ENCERRADO : `Perfeito${nomeNm && nomeNm !== 'Cliente' ? `, ${primeiroNome(nomeNm)}` : ''}! Já estamos gerando seu boleto atualizado da Novo Mundo, com vencimento até segunda-feira, 14/12, e enviamos aqui em instantes 🙏`);
         }
         await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
         console.log('[IAGO] pedido de boleto Novo Mundo avisado ao admin', { contato_id });
@@ -1705,7 +1706,17 @@ Deno.serve(async (req) => {
 
 });
 
-async function gerarResposta(args: {
+async function gerarResposta(args: Parameters<typeof gerarRespostaBase>[0]) {
+  const r = await gerarRespostaBase(args);
+  if (!args.modoAquecimento && ehCredorNovoMundo(args.credorCaixa) && Array.isArray(r?.mensagens) && r.mensagens.length) {
+    const novas = aplicarPrazoNovoMundo(r.mensagens, hojeSP());
+    if (novas !== r.mensagens) console.log('[IAGO] resposta Novo Mundo ajustada ao prazo de 14/12');
+    return { ...r, mensagens: novas };
+  }
+  return r;
+}
+
+async function gerarRespostaBase(args: {
   cfg: any;
   itens: any[];
   historico: any[];
@@ -1971,6 +1982,7 @@ async function gerarResposta(args: {
         : 'ABRANGÊNCIA DA EMPRESA: nossa equipe trabalha com débitos da UME, da Novo Mundo e da Odres Cred. Nunca diga que atendemos exclusivamente, somente ou apenas um desses credores. Para confirmar o credor de um débito específico, consulte o CPF.',
 
 
+    ehCredorNovoMundo(credorFinal) ? REGRA_PROMPT_NOVO_MUNDO : '',
     'Você NUNCA fecha ou registra acordo.',
     'FLUXO OBRIGATÓRIO APÓS A ESCOLHA:',
     'Se a resposta do cliente for curta ou ambígua (só um número, "sim", "esse") e você não tiver certeza da opção, NUNCA fique sem responder: pergunte em uma frase curta qual opção ele quer, citando as opções (escalar=false).',
