@@ -26,3 +26,9 @@ Deno.test('operador marcado na Equipe Thiago usa a conta Amaral; os demais a da 
   assertEquals(await contaUmeDoUsuario(fakeDb(false, 'amaral'), op), 'amaral');
   assertEquals(await contaUmeDoUsuario(fakeDb(false, 'padrao'), op), 'padrao');
 });
+
+Deno.test('equipe do parceiro usa conta única, sem login individual', async () => {
+  const { usaContaUnica } = await import('./ume-conta.ts');
+  assertEquals(usaContaUnica('amaral'), true);
+  assertEquals(usaContaUnica('padrao'), false);
+});

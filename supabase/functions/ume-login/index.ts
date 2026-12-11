@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { z } from 'https://esm.sh/zod@3.23.8';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { type UmeAmbiente } from '../_shared/ume-api.ts';
+import { contaUmeDoUsuario, usaContaUnica } from '../_shared/ume-conta.ts';
 import { entrarUme, loginIndividualObrigatorio, sairUme, sessaoUme } from '../_shared/ume-sessao.ts';
 
 const corsHeaders = {
@@ -28,6 +29,13 @@ Deno.serve(async (req) => {
   try {
     const b = parsed.data;
     if (b.acao === 'sair') { await sairUme(db, caller.userId, amb); return json({ ativo: false }); }
+    const conta = await contaUmeDoUsuario(db, caller.userId);
+    if (usaContaUnica(conta)) {
+      // Equipe do Thiago: login único da conta Amaral; encerra sessões individuais antigas.
+      await db.from('ume_sessoes_usuario').delete().eq('user_id', caller.userId);
+      if (b.acao === 'sair') return json({ ativo: false });
+      return json({ ativo: true, empresa: true, conta, usuario: 'Conta UME do Thiago (Amaral)', ambiente: amb });
+    }
     if (b.acao === 'status') {
       const s = await sessaoUme(db, caller.userId, amb);
       if (s) return json({ ativo: true, usuario: s.username, expiraEm: s.expiraEm, ambiente: amb });

@@ -34,7 +34,7 @@ const Body = z.discriminatedUnion('acao', [
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
-import { contaUmeDoUsuario, alvoUme } from '../_shared/ume-conta.ts';
+import { contaUmeDoUsuario, alvoUme, usaContaUnica } from '../_shared/ume-conta.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
     // Acordo real sai no nome do atendente: exige o login UME dele.
     let operador: { nome: string; operatorId?: string } | undefined;
     let tokenAtendente: string | null = null;
-    if (b.acao === 'efetivar') {
+    if (b.acao === 'efetivar' && !usaContaUnica(conta)) {
       const sessao = await sessaoUme(db, u.user.id, ambiente);
       if (sessao) {
         operador = operadorDoToken(sessao.token, sessao.username);

@@ -30,5 +30,8 @@ export async function contaUmeDaInstancia(db: Db, instanciaId: string | null | u
   return dono ? contaUmeDoUsuario(db, dono) : 'padrao';
 }
 
+/** Equipe do parceiro usa só a conta única dele: sem login individual, mesmo se a exigência for religada. */
+export const usaContaUnica = (conta: UmeConta): boolean => conta !== 'padrao';
+
 export const alvoUme = (amb: UmeAmbiente, conta: UmeConta, token?: string | null): UmeAlvo =>
   token ? { amb, token, conta } : alvoConta(amb, conta);

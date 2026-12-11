@@ -21,7 +21,7 @@ const Body = z.object({
   origem: z.enum(['atendente', 'iago']).default('atendente'),
 });
 
-import { contaUmeDoUsuario, alvoUme } from '../_shared/ume-conta.ts';
+import { contaUmeDoUsuario, alvoUme, usaContaUnica } from '../_shared/ume-conta.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -59,8 +59,9 @@ Deno.serve(async (req) => {
     // Fase de homologação: somente DEV. Produção só quando liberada explicitamente.
     const ambiente: UmeAmbiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
     const conta = await contaUmeDoUsuario(service, u.user.id);
-    const sessao = origem === 'atendente' ? await sessaoUme(service, u.user.id, ambiente) : null;
-    if (origem === 'atendente' && !sessao && await loginIndividualObrigatorio(service)) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME });
+    const unica = usaContaUnica(conta);
+    const sessao = origem === 'atendente' && !unica ? await sessaoUme(service, u.user.id, ambiente) : null;
+    if (origem === 'atendente' && !unica && !sessao && await loginIndividualObrigatorio(service)) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME });
 
     const t0 = Date.now();
     const r = sessao

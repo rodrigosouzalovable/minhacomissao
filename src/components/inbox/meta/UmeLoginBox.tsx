@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Loader2, LogIn, LogOut, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 
-export interface SessaoUmeAtendente { usuario: string; expiraEm?: string | null; empresa?: boolean }
+export interface SessaoUmeAtendente { usuario: string; expiraEm?: string | null; empresa?: boolean; conta?: string }
 
 /** Login do atendente no backoffice UME. A senha vai direto para a UME e não fica salva. */
 export function UmeLoginBox({ open, sessao, onSessao }: { open: boolean; sessao: SessaoUmeAtendente | null; onSessao: (s: SessaoUmeAtendente | null) => void }) {
@@ -19,7 +19,7 @@ export function UmeLoginBox({ open, sessao, onSessao }: { open: boolean; sessao:
     let ativo = true;
     setVerificando(true);
     supabase.functions.invoke('ume-login', { body: { acao: 'status' } })
-      .then(({ data }) => { if (ativo) onSessao((data as any)?.ativo ? { usuario: (data as any).usuario, expiraEm: (data as any).expiraEm, empresa: !!(data as any).empresa } : null); })
+      .then(({ data }) => { if (ativo) onSessao((data as any)?.ativo ? { usuario: (data as any).usuario, expiraEm: (data as any).expiraEm, empresa: !!(data as any).empresa, conta: (data as any).conta } : null); })
       .finally(() => { if (ativo) setVerificando(false); });
     return () => { ativo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,7 +55,7 @@ export function UmeLoginBox({ open, sessao, onSessao }: { open: boolean; sessao:
   if (sessao?.empresa) {
     return (
       <div className="flex items-center gap-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
-        <ShieldCheck className="h-4 w-4 text-amber-600" /> Usando a conta da empresa até a UME liberar o login individual.
+        <ShieldCheck className="h-4 w-4 text-amber-600" /> {sessao.conta === 'amaral' ? 'Usando a conta UME do Thiago (Amaral).' : 'Usando a conta da empresa até a UME liberar o login individual.'}
       </div>
     );
   }

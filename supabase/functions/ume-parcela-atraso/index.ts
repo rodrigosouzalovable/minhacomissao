@@ -16,7 +16,7 @@ const corsHeaders = {
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const Body = z.object({ cpf: z.string().min(11).max(14), vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
 
-import { contaUmeDoUsuario, alvoUme } from '../_shared/ume-conta.ts';
+import { contaUmeDoUsuario, alvoUme, usaContaUnica } from '../_shared/ume-conta.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -39,9 +39,10 @@ Deno.serve(async (req) => {
     const escolhido = parsed.data.vencimento;
     if (escolhido && escolhido < hoje) return json({ success: false, message: 'A data de vencimento não pode ser anterior a hoje.' });
     const ambiente: UmeAmbiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
-    const sessao = caller.userId ? await sessaoUme(db, caller.userId, ambiente) : null;
-    if (!sessao && await loginIndividualObrigatorio(db)) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME });
     const conta = await contaUmeDoUsuario(db, caller.userId);
+    const unica = usaContaUnica(conta);
+    const sessao = caller.userId && !unica ? await sessaoUme(db, caller.userId, ambiente) : null;
+    if (!sessao && !unica && await loginIndividualObrigatorio(db)) return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME });
     // Com login: sai no nome do atendente. Sem login (modo provisório): conta da empresa.
     const alvo = alvoUme(ambiente, conta, sessao?.token);
     const operador = sessao ? operadorDoToken(sessao.token, sessao.username) : undefined;
