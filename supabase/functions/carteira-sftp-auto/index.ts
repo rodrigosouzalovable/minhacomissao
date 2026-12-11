@@ -22,6 +22,7 @@ const UME_NOVO = UME_TEMPLATE_NOVO;
 const LIMITE = { ume: 4000, odres_cred: 6000 };
 // Dias sem repetir por credor. Odres em 5 dias para preencher o lote (com 7 dias a base livre não chega a 4.000).
 const FOCO_ENRIQUECIMENTO = true;
+const PAUSA_FOCO_NOVO_MUNDO = ['2026-12-11', '2026-12-12'];
 const DIAS_FADIGA = { ume: 7, odres_cred: 5 };
 
 const json = (p: unknown, status = 200) =>
@@ -55,6 +56,8 @@ Deno.serve(async (req) => {
       if (hig?.length) return json({ success: true, pulado: 'substituído pelo lote de higienização da tarde', job_id: hig[0].id });
     }
     if (hoje < INICIO) return json({ success: true, pulado: `começa em ${INICIO}` });
+    // 11 e 12/12/2026: dias 100% dedicados à campanha final da Novo Mundo (sem UME/Odres).
+    if (PAUSA_FOCO_NOVO_MUNDO.includes(hoje)) return json({ success: true, pulado: 'foco Novo Mundo' });
     if (brt.getUTCDay() === 0) return json({ success: true, pulado: 'domingo' });
     if (!complemento && !extraCredor && body?.higienizacao !== true) {
       const { data: ja } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
