@@ -26,7 +26,7 @@ export const CREDORES: Record<string, CredorConfig> = {
     slug: 'grupoaltum',
     nome: 'Grupo Altum',
     phone: '5562982690775',
-    phoneDisplay: '(62) 8269-0775',
+    phoneDisplay: '(62) 98269-0775',
     logos: {
       principal: logoGrupoAltum,
       negociacao: logoGrupoAltumNegociacao,
@@ -42,7 +42,7 @@ export const CREDORES: Record<string, CredorConfig> = {
     slug: 'novomundo',
     nome: 'Novo Mundo',
     phone: '5562982690775',
-    phoneDisplay: '(62) 8269-0775',
+    phoneDisplay: '(62) 98269-0775',
     logos: {
       principal: logoNovoMundoPortal.url,
       negociacao: logoNovoMundoPortal.url,

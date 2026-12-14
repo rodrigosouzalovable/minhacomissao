@@ -4,7 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { canAccessInvestments } from "@/lib/investmentMath";
@@ -268,7 +268,9 @@ const App = () => (
           <Suspense fallback={<PageFallback />}>
 
           <Routes>
-            <Route path="/" element={<Navigate to="/novomundo" replace />} />
+            <Route path="/" element={<Navigate to="/ume" replace />} />
+            <Route path="/novomundo" element={<Navigate to="/ume" replace />} />
+            <Route path="/consulta/novomundo/:cpf" element={<ConsultaNovoMundoRedirect />} />
             <Route path="/ir/boleto" element={<RedirectBoleto />} />
             <Route path="/app-ume" element={<RedirectAppUme />} />
             <Route path="/ir/verificar-proposta-odres" element={<RedirectVerificarProposta />} />
@@ -365,6 +367,11 @@ const App = () => (
     </TooltipProvider>
   </QueryClientProvider>
 );
+
+function ConsultaNovoMundoRedirect() {
+  const { cpf } = useParams();
+  return <Navigate to={`/consulta/ume/${cpf ?? ''}`} replace />;
+}
 
 export default App;
 

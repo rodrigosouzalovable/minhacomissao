@@ -23,7 +23,7 @@ export const DNS_A_VALUE = '185.158.133.1';
 
 const CONTATO_PADRAO: ContatoPortal = {
   phone: '5562982690775',
-  phoneDisplay: '(62) 8269-0775',
+  phoneDisplay: '(62) 98269-0775',
   email: 'meusacordos@souzaeribeiro.com.br',
   noindex: false,
 };
