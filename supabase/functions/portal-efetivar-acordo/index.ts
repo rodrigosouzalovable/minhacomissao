@@ -10,7 +10,7 @@ import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { notificarAdmin } from '../_shared/notificar-admin.ts';
 import { enviarConfirmacaoPortal } from '../_shared/portal-confirmacao-cliente.ts';
-import { usaOdres0202, ehFimDeSemanaBRT, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
+import { usaOdres0202, ehFimDeSemanaBRT, ehDepoisDas17BRT, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
 
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const CARTEIRA: Record<'ume' | 'odres_cred', string> = { ume: '201845262', odres_cred: '217490215' };
@@ -127,11 +127,15 @@ Deno.serve(async (req) => {
       ...(credorReal !== 'ume' ? ['', 'Pagando via PIX, o desbloqueio do telefone ocorre em até 2 horas.'] : []),
       '', 'Qualquer dúvida, é só responder esta mensagem.',
     ].join('\n');
-    void textoCliente;
     let conf: { ok: boolean; motivo: string } = { ok: false, motivo: 'nao_tentado' };
-    const soPor0202 = credorReal !== 'ume' && ehFimDeSemanaBRT();
-    if (credorReal !== 'ume' && usaOdres0202(b.cpf)) {
-      conf = await enviarPeloOdres0202(db, b.telefone, textoConfirmacaoOdres({ nome, parcelas: n, valorParcela: valores[0], total, vencimento: b.primeiroVencimento, pixCode: boleto?.pixCode, invoiceUrl: boleto?.invoiceUrl })).catch((e) => ({ ok: false, motivo: String(e) }));
+    // Após 17h (BRT) toda confirmação do portal (UME e Odres) sai pelo 0202, sem reserva Meta.
+    const apos17 = ehDepoisDas17BRT();
+    const soPor0202 = apos17 || (credorReal !== 'ume' && ehFimDeSemanaBRT());
+    if (apos17 || (credorReal !== 'ume' && usaOdres0202(b.cpf))) {
+      const textos = credorReal !== 'ume'
+        ? textoConfirmacaoOdres({ nome, parcelas: n, valorParcela: valores[0], total, vencimento: b.primeiroVencimento, pixCode: boleto?.pixCode, invoiceUrl: boleto?.invoiceUrl })
+        : (boleto?.pixCode ? [textoCliente.replace(/\n\n\*PIX copia e cola da 1ª parcela:\*\n[^\n]*/, ''), String(boleto.pixCode).trim()] : [textoCliente]);
+      conf = await enviarPeloOdres0202(db, b.telefone, textos).catch((e) => ({ ok: false, motivo: String(e) }));
       console.log('[portal-efetivar] confirmação 0202', conf);
     }
     if (!conf.ok && !soPor0202) conf = await enviarConfirmacaoPortal(db, b.telefone, { nome, parcelas: n, valorParcela: valores[0], vencimento: b.primeiroVencimento, credor: String(credorReal || label), cpf: b.cpf }).catch((e) => ({ ok: false, motivo: String(e) }));
@@ -147,7 +151,7 @@ Deno.serve(async (req) => {
         `💰 Negociação: ${n === 1 ? `À vista ${money(total)}` : `${n}x de ${money(valores[0])}${valores[n - 1] !== valores[0] ? ` (última ${money(valores[n - 1])})` : ''} — total ${money(total)}`}`,
         `📌 Principal: ${money(r2(principal))}`, `📅 1º vencimento: ${br(b.primeiroVencimento)}`, `⏱️ Atraso: ${dias} dias (comissão ${pct}%)`,
         `⚡ ${boleto ? 'PIX/boleto da 1ª parcela emitido e exibido ao cliente.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.'}`,
-        conf.ok ? (conf.motivo === 'odres_0202' ? '📲 Confirmação enviada pelo número Odres 62 98181-0202.' : '📲 Confirmação enviada à Meta (se não for entregue, o sistema tenta outro número e avisa).') : `⚠️ Confirmação NÃO enviada ao cliente (${conf.motivo}) — enviar manualmente.`,
+        conf.ok ? (conf.motivo === 'odres_0202' ? '📲 Confirmação enviada pelo número 62 98181-0202.' : '📲 Confirmação enviada à Meta (se não for entregue, o sistema tenta outro número e avisa).') : `⚠️ Confirmação NÃO enviada ao cliente (${conf.motivo}) — enviar manualmente.`,
         acordoId ? '✅ Lançado no seu login em Meus Acordos.' : '⚠️ Falha ao lançar em Meus Acordos — lançar manualmente.',
       ].join('\n'),
     }).catch((e) => console.error('[portal-efetivar] aviso', String(e)));

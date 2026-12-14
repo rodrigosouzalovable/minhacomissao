@@ -10,6 +10,11 @@ export function ehFimDeSemanaBRT(agora: Date = new Date()): boolean {
   return dia === 0 || dia === 6;
 }
 
+/** A partir das 17h (BRT) toda confirmação do portal sai pelo 0202. */
+export function ehDepoisDas17BRT(agora: Date = new Date()): boolean {
+  return new Date(agora.getTime() - 3 * 3600_000).getUTCHours() >= 17;
+}
+
 /** Fim de semana: 100% pelo 0202 (sem reserva Meta). Dias úteis: divisão 50/50 por CPF. */
 export function usaOdres0202(cpf: string, agora: Date = new Date()): boolean {
   if (ehFimDeSemanaBRT(agora)) return true;
