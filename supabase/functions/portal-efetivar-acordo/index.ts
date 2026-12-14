@@ -92,6 +92,7 @@ Deno.serve(async (req) => {
     // PIX/boleto da 1ª parcela
     const bol = await umeApi.gerarBoletoUnico(ambiente, corpo.borrowerId, b.primeiroVencimento);
     const d = (bol.data ?? {}) as Record<string, unknown>;
+    if (!bol.ok) console.warn('[portal-efetivar] boleto recusado pela UME', bol.status, JSON.stringify(bol.data).slice(0, 300));
     const boleto = bol.ok ? { valor: Number(d.invoiceTotalValue ?? 0) || null, vencimento: String(d.invoiceDueDate ?? b.primeiroVencimento), pixCode: String(d.pixCode ?? ''), invoiceUrl: String(d.invoiceUrl ?? ''), pixQrCodeUrl: String(d.pixQrCodeUrl ?? ''), barcode: String(d.barcode ?? '') } : null;
     if (bol.ok) await db.from('ume_boleto_log').insert({ user_id: ADMIN_USER_ID, cpf: b.cpf, borrower_id: corpo.borrowerId, invoice_id: String(d.id ?? '') || null, valor: boleto!.valor, vencimento: boleto!.vencimento, invoice_url: boleto!.invoiceUrl || null, origem: 'atendente', ambiente });
 
