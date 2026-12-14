@@ -85,6 +85,8 @@ const Blacklist = lazy(() => retryImport(() => import("./pages/Blacklist")));
 const AdminDominios = lazy(() => retryImport(() => import("./pages/AdminDominios")));
 const AlertaPromo = lazy(() => retryImport(() => import("./pages/AlertaPromo")));
 const Loterias = lazy(() => retryImport(() => import("./pages/Loterias")));
+const BenchmarkPublico = lazy(() => retryImport(() => import("./pages/BenchmarkPublico")));
+const BenchmarkLinks = lazy(() => retryImport(() => import("./pages/BenchmarkLinks")));
 const Investimentos = lazy(() => retryImport(() => import("./pages/Investimentos")));
 const CalculadoraAtendimento = lazy(() => retryImport(() => import("./pages/CalculadoraAtendimento")));
 const Cobmais = lazy(() => retryImport(() => import("./pages/Cobmais")));
@@ -287,6 +289,7 @@ const App = () => (
             <Route path="/politica-de-privacidade" element={<PoliticaPrivacidade />} />
             <Route path="/antifraude" element={<AntifraudePage />} />
             <Route path="/credor/:slug/dashboard" element={<CredorDashboard />} />
+            <Route path="/benchmark/:token" element={<BenchmarkPublico />} />
             <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
             <Route path="/dashboard" element={<DashboardRoute><Dashboard /></DashboardRoute>} />
             <Route path="/acordos" element={<ProtectedRoute><Acordos /></ProtectedRoute>} />
@@ -340,6 +343,7 @@ const App = () => (
               <Route path="/admin/dominios" element={<AdminRoute><AdminDominios /></AdminRoute>} />
               <Route path="/admin/alerta-promo" element={<AdminRoute><AlertaPromo /></AdminRoute>} />
               <Route path="/admin/loterias" element={<AdminRoute><Loterias /></AdminRoute>} />
+              <Route path="/admin/benchmark" element={<AdminRoute><BenchmarkLinks /></AdminRoute>} />
               <Route path="/investimentos" element={<InvestmentRoute><Investimentos /></InvestmentRoute>} />
               <Route path="/cobmais" element={<PermissionRoute><Cobmais /></PermissionRoute>} />
               <Route path="/calculadora-ume" element={<ProtectedRoute><CalculadoraAtendimento /></ProtectedRoute>} />

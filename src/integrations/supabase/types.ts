@@ -1369,6 +1369,59 @@ export type Database = {
           },
         ]
       }
+      benchmark_links: {
+        Row: {
+          acessos: number
+          ativo: boolean
+          criado_em: string
+          criado_por: string | null
+          id: string
+          titulo: string
+          token: string
+          ultimo_acesso: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          acessos?: number
+          ativo?: boolean
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          titulo?: string
+          token?: string
+          ultimo_acesso?: string | null
+        }
+        Update: {
+          acessos?: number
+          ativo?: boolean
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          titulo?: string
+          token?: string
+          ultimo_acesso?: string | null
+        }
+        Relationships: []
+      }
+      benchmark_respostas_mensal: {
+        Row: {
+          atualizado_em: string
+          mes: string
+          responderam: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          mes: string
+          responderam?: number
+        }
+        Update: {
+          atualizado_em?: string
+          mes?: string
+          responderam?: number
+        }
+        Relationships: []
+      }
       carteira_telefones_extra: {
         Row: {
           cpf: string
@@ -14304,6 +14357,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      benchmark_publico: { Args: { p_token: string }; Returns: Json }
       blacklist_aquecimento_auto_respondedor: {
         Args: { _respondedor_id: string }
         Returns: {

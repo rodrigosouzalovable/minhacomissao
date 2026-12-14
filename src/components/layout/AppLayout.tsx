@@ -50,6 +50,7 @@ import {
   PanelLeftOpen,
   Search,
   Dices,
+  PresentationIcon,
   GraduationCap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -143,6 +144,7 @@ export const navItems: NavItem[] = [
   { href: '/admin/fabrica-videos', label: 'Fábrica de Vídeos', icon: Clapperboard, adminOnly: true },
   { href: '/admin/alerta-promo', label: 'Alerta de Promo', icon: Megaphone, adminOnly: true },
   { href: '/admin/loterias', label: 'Loterias', icon: Dices, adminOnly: true },
+  { href: '/admin/benchmark', label: 'Benchmark Credores', icon: PresentationIcon, adminOnly: true },
   { href: '/investimentos', label: 'Investimentos', icon: GraduationCap, adminOnly: true },
   { href: '/admin/prospeccao-b2b', label: 'LinkedIn (B2B)', icon: Linkedin, adminOnly: true },
   { href: '/admin/certificado-digital', label: 'Certificado Digital', icon: FileKey2, adminOnly: true },

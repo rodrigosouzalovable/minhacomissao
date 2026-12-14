@@ -341,3 +341,24 @@ All colors MUST be HSL.
   --proposta-cream: 40 33% 97%;
   --proposta-ink: 220 20% 20%;
 }
+
+@layer components {
+  .benchmark-theme {
+    --bm-bg: 222 47% 7%;
+    --bm-card: 222 40% 11%;
+    --bm-border: 220 30% 20%;
+    --bm-fg: 210 40% 96%;
+    --bm-muted: 215 20% 65%;
+    --bm-ume: 199 89% 56%;
+    --bm-odres: 158 64% 48%;
+    --bm-gold: 42 92% 60%;
+    background: radial-gradient(1200px 600px at 10% -10%, hsl(var(--bm-ume) / 0.18), transparent),
+      radial-gradient(900px 500px at 100% 10%, hsl(var(--bm-odres) / 0.14), transparent), hsl(var(--bm-bg));
+    color: hsl(var(--bm-fg));
+  }
+  .bm-card { background: hsl(var(--bm-card) / 0.75); border: 1px solid hsl(var(--bm-border)); border-radius: 1.25rem; backdrop-filter: blur(8px); }
+  .bm-muted { color: hsl(var(--bm-muted)); }
+  .bm-grad-text { background: linear-gradient(90deg, hsl(var(--bm-ume)), hsl(var(--bm-odres)), hsl(var(--bm-gold))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .bm-fade { animation: bm-fade 0.7s ease-out both; }
+  @keyframes bm-fade { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+}

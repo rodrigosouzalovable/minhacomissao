@@ -1,0 +1,64 @@
+create table public.benchmark_respostas_mensal (
+  mes date primary key,
+  responderam integer not null default 0,
+  atualizado_em timestamptz not null default now()
+);
+alter table public.benchmark_respostas_mensal enable row level security;
+create policy "admin le respostas benchmark" on public.benchmark_respostas_mensal for all to authenticated
+  using ((select public.has_role((select auth.uid()),'admin')))
+  with check ((select public.has_role((select auth.uid()),'admin')));
+insert into public.benchmark_respostas_mensal(mes,responderam) values
+ ('2026-07-01',215),('2026-08-01',1711),('2026-09-01',11739),('2026-10-01',26431),('2026-11-01',35485),('2026-12-01',22433);
+
+create or replace function public.benchmark_publico(p_token text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r jsonb;
+begin
+  if p_token is null or not exists (select 1 from benchmark_links where token=p_token and ativo) then
+    raise exception 'link_invalido';
+  end if;
+  update benchmark_links set ultimo_acesso=now(), acessos=acessos+1 where token=p_token;
+  with a as (
+    select id, case empresa when 'mundo_da_moda' then 'UME' else 'ODRES' end credor,
+      date_trunc('month', criado_em at time zone 'America/Sao_Paulo')::date mes,
+      coalesce(valor_total,0) valor, coalesce(parcelas,1) parcelas
+    from acordos where empresa in ('mundo_da_moda','odres_cred')
+  ), p as (
+    select a.credor, date_trunc('month', pg.data_paga)::date mes, pg.acordo_id, coalesce(pg.valor_parcela,0) v
+    from pagamentos pg join a on a.id=pg.acordo_id
+    where pg.data_paga is not null and pg.status = 'pago'
+  ), j as (
+    select case when coalesce(credor,'')||coalesce(nome_campanha,'') ~* 'odres' then 'ODRES'
+                when coalesce(credor,'')||coalesce(nome_campanha,'') ~* '(ume|mundo_da_moda|enriquec)' then 'UME' end credor,
+      date_trunc('month', coalesce(iniciado_em, created_at) at time zone 'America/Sao_Paulo')::date mes,
+      coalesce(total,0) total, coalesce(enviados,0) enviados
+    from envio_meta_job where coalesce(iniciado_em, created_at) >= '2026-05-01'
+  )
+  select jsonb_build_object(
+    'atualizado_em', now(),
+    'por_credor', (select jsonb_agg(x) from (
+       select c.credor,
+        (select min(mes) from a where a.credor=c.credor) inicio,
+        (select count(*) from a where a.credor=c.credor) acordos,
+        (select coalesce(sum(valor),0) from a where a.credor=c.credor) negociado,
+        (select count(*) from a where a.credor=c.credor and parcelas<=1) a_vista,
+        (select count(distinct acordo_id) from p where p.credor=c.credor) acordos_com_pagamento,
+        (select count(*) from p where p.credor=c.credor) parcelas_pagas,
+        (select coalesce(sum(v),0) from p where p.credor=c.credor) recebido,
+        (select coalesce(sum(total),0) from j where j.credor=c.credor) acionamentos,
+        (select coalesce(sum(enviados),0) from j where j.credor=c.credor) entregues
+       from (values ('UME'),('ODRES')) c(credor)) x),
+    'mensal', (select jsonb_agg(m order by m.mes, m.credor) from (
+       select coalesce(x.mes,y.mes) mes, coalesce(x.credor,y.credor) credor,
+         coalesce(x.acordos,0) acordos, coalesce(x.negociado,0) negociado, coalesce(y.recebido,0) recebido
+       from (select mes, credor, count(*) acordos, sum(valor) negociado from a group by 1,2) x
+       full join (select mes, credor, sum(v) recebido from p group by 1,2) y on x.mes=y.mes and x.credor=y.credor) m),
+    'envios_mensal', (select jsonb_agg(e order by e.mes) from (
+       select j.mes, sum(j.total) acionamentos, sum(j.enviados) entregues,
+         coalesce(max(b.responderam),0) responderam
+       from j left join benchmark_respostas_mensal b on b.mes=j.mes where j.credor is not null group by j.mes) e)
+  ) into r;
+  return r;
+end $$;
+revoke all on function public.benchmark_publico(text) from public;
+grant execute on function public.benchmark_publico(text) to anon, authenticated;
