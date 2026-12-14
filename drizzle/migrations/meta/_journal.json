@@ -2101,6 +2101,13 @@
       "when": 1796918179794,
       "tag": "0299_cobmais_busca_telefones_extra",
       "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1797264230428,
+      "tag": "0300_migration",
+      "breakpoints": true
     }
   ]
 }

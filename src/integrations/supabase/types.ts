@@ -14541,6 +14541,24 @@ export type Database = {
         Args: { p_contato_id: string; p_entrada_id: string }
         Returns: undefined
       }
+      cobmais_blacklist_status: {
+        Args: { p_sufixos: string[] }
+        Returns: {
+          categoria: string
+          motivo: string
+          telefone_sufixo: string
+        }[]
+      }
+      cobmais_blacklist_telefone: {
+        Args: {
+          p_bloquear: boolean
+          p_cpf: string
+          p_credor: string
+          p_nome: string
+          p_telefone: string
+        }
+        Returns: undefined
+      }
       cobmais_ficha: { Args: { p_cpf: string }; Returns: Json }
       cobmais_pesquisar: {
         Args: {

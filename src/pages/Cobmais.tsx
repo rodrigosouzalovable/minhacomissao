@@ -1,6 +1,7 @@
 import { useState, FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { ArrowLeft, Search, Phone, MapPin, Mail, FileText, Clock } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/integrations/supabase/client';
@@ -181,14 +182,48 @@ function Ficha({ cpf }: { cpf: string }) {
   });
   const voltar = () => { const p = new URLSearchParams(params); p.delete('ficha'); setParams(p); };
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Carregando ficha...</p>;
-  if (error) return <p className="text-sm text-destructive">{(error as any).message}</p>;
   const c = data?.cliente;
   const parcelas: any[] = data?.parcelas ?? [];
   const pagamentos: any[] = data?.pagamentos ?? [];
   const acordos: any[] = data?.acordos ?? [];
   const telefones: string[] = Array.from(new Set([...(c?.telefones ?? []), ...(c?.telefone ? [c.telefone] : [])]));
   const telefonesExtra: string[] = ((data?.telefones_extra ?? []) as any[]).map((e) => String(e.telefone)).filter((t) => !telefones.some((x) => x.slice(-8) === t.slice(-8)));
+  const todosTel = [...telefones, ...telefonesExtra];
+  const sufixos = todosTel.map((t) => t.replace(/\D/g, '').slice(-8));
+  const qc = useQueryClient();
+  const { data: bloqueados } = useQuery({
+    queryKey: ['cobmais-blacklist', cpf, sufixos.join(',')],
+    enabled: sufixos.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('cobmais_blacklist_status' as any, { p_sufixos: sufixos });
+      if (error) throw error;
+      return new Map(((data as any[]) ?? []).map((r) => [r.telefone_sufixo, r]));
+    },
+  });
+  const marcar = useMutation({
+    mutationFn: async ({ tel, bloquear }: { tel: string; bloquear: boolean }) => {
+      const { error } = await supabase.rpc('cobmais_blacklist_telefone' as any, {
+        p_telefone: tel, p_cpf: cpf, p_credor: credLabel(c?.carteira), p_nome: c?.nome ?? null, p_bloquear: bloquear,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_d, v) => { toast.success(v.bloquear ? 'Número enviado para a blacklist' : 'Número retirado da blacklist'); qc.invalidateQueries({ queryKey: ['cobmais-blacklist', cpf] }); },
+    onError: (e: any) => toast.error(e.message),
+  });
+  const acaoTel = (t: string) => {
+    const b = bloqueados?.get(t.replace(/\D/g, '').slice(-8));
+    if (b) {
+      const meu = b.motivo === 'Marcado manualmente no COBMAIS';
+      return <>
+        <Badge variant="destructive">{b.categoria === 'sem_whatsapp' ? 'Sem WhatsApp' : 'Blacklist'}</Badge>
+        {meu && <Button size="sm" variant="ghost" className="h-7" disabled={marcar.isPending} onClick={() => marcar.mutate({ tel: t, bloquear: false })}>Desfazer</Button>}
+      </>;
+    }
+    return <Button size="sm" variant="outline" className="h-7" disabled={marcar.isPending}
+      onClick={() => { if (window.confirm(`O número ${fmtTel(t)} não receberá mais mensagens. Confirmar?`)) marcar.mutate({ tel: t, bloquear: true }); }}>Blacklist</Button>;
+  };
+  if (isLoading) return <p className="text-sm text-muted-foreground">Carregando ficha...</p>;
+  if (error) return <p className="text-sm text-destructive">{(error as any).message}</p>;
   const contratos = Object.entries(
     parcelas.reduce((acc: Record<string, any[]>, p) => { (acc[p.contrato || '-'] ||= []).push(p); return acc; }, {}),
   ) as [string, any[]][];
@@ -237,8 +272,8 @@ function Ficha({ cpf }: { cpf: string }) {
             <TabsContent value="telefones">
               <Card><CardContent className="pt-4">
                 {telefones.length || telefonesExtra.length ? <ul className="space-y-1">
-                  {telefones.map((t) => <li key={t}>{fmtTel(t)}</li>)}
-                  {telefonesExtra.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Badge variant="outline">Higienização</Badge></li>)}
+                  {telefones.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}{acaoTel(t)}</li>)}
+                  {telefonesExtra.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Badge variant="outline">Higienização</Badge>{acaoTel(t)}</li>)}
                 </ul>
                   : <p className="text-muted-foreground">-</p>}
               </CardContent></Card>
