@@ -28,9 +28,15 @@ describe('repescagem da 1ª parcela', () => {
     expect(r[0].telefone).toBe('5562999990001');
     expect(r[0].vars['1']).toBe('Maria');
   });
+  it('não inclui mais a Novo Mundo (encerrada em 14/12/2026)', () => {
+    const r = montarClientesRepescagem([
+      { ...base, empresa: 'ume_novo_mundo', numero_parcela: 1, data_prevista: '2026-11-30', cliente_telefone: '62999990001' },
+    ], '2026-12-01', new Set());
+    expect(r).toHaveLength(0);
+  });
+
   it.each([
     ['mundo_da_moda', 'UME'],
-    ['ume_novo_mundo', 'NOVO MUNDO'],
     ['odres_cred', 'ODRES CRED'],
   ])('inclui %s com o credor correto %s', (empresa, rotulo) => {
     expect(ROTULO_CREDOR[CREDOR_POR_EMPRESA[empresa]]).toBe(rotulo);

@@ -54,7 +54,7 @@ export function montarClientesPreventivo(rows: ParcelaAVencer[], hoje: string, e
   const ordenadas = [...rows].sort((a, b) => a.data_prevista.localeCompare(b.data_prevista));
   for (const r of ordenadas) {
     const credor = CREDOR_PREVENTIVO[r.empresa || ''];
-    if (!credor) continue;
+    if (!credor || r.empresa === 'ume_novo_mundo') continue; // Novo Mundo encerrada em 14/12/2026
     let tel = String(r.cliente_telefone || '').replace(/\D/g, '');
     if (tel.length < 10 || tel.length > 13) continue;
     if (!tel.startsWith('55')) tel = `55${tel}`;

@@ -1,3 +1,4 @@
+import { EMPRESAS_COBRANCA_ATIVA } from "../_shared/credor-acordo.ts";
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -75,7 +76,8 @@ serve(async (req) => {
     // Query 1: Parcelas de hoje e 3 dias
     const parcelasProximas = await fetchAll(supabase, 'pagamentos', (q: any) => {
       let query = q.select(`id, numero_parcela, data_prevista, valor_parcela, acordo_id,
-        acordos!inner ( id, user_id, cliente_nome, cliente_telefone, status )`)
+        acordos!inner ( id, user_id, cliente_nome, cliente_telefone, status, empresa )`)
+        .in('acordos.empresa', [...EMPRESAS_COBRANCA_ATIVA])
         .eq('status', 'pendente')
         .in('data_prevista', [hojeStr, tresDiasStr]);
       if (filterUserId) query = query.eq('acordos.user_id', filterUserId);
@@ -85,7 +87,8 @@ serve(async (req) => {
     // Query 2: TODAS as parcelas vencidas (antes de hoje)
     const parcelasVencidas = await fetchAll(supabase, 'pagamentos', (q: any) => {
       let query = q.select(`id, numero_parcela, data_prevista, valor_parcela, acordo_id,
-        acordos!inner ( id, user_id, cliente_nome, cliente_telefone, status )`)
+        acordos!inner ( id, user_id, cliente_nome, cliente_telefone, status, empresa )`)
+        .in('acordos.empresa', [...EMPRESAS_COBRANCA_ATIVA])
         .eq('status', 'pendente')
         .lt('data_prevista', hojeStr);
       if (filterUserId) query = query.eq('acordos.user_id', filterUserId);

@@ -6,13 +6,13 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { carregarParcelasPagas, parcelaJaPaga } from "../_shared/parcela-ja-paga.ts";
 import { CREDOR_PREVENTIVO, datasAlvoPreventivo, montarClientesPreventivo } from "../_shared/lembrete-preventivo.ts";
 import { REPESCAGEM_NOME, REPESCAGEM_TEMPLATE, datasRepescagem, montarClientesRepescagem } from "../_shared/repescagem-primeira-parcela.ts";
-import { CREDOR_POR_EMPRESA, ROTULO_CREDOR } from "../_shared/credor-acordo.ts";
+import { CREDOR_POR_EMPRESA, EMPRESAS_COBRANCA_ATIVA, ROTULO_CREDOR } from "../_shared/credor-acordo.ts";
 import { NOVO_MUNDO_3144_INSTANCE_ID } from "../_shared/novo-mundo-3144.ts";
 const principalPrimeiro = (ids: string[]) => ids.includes(NOVO_MUNDO_3144_INSTANCE_ID) ? [NOVO_MUNDO_3144_INSTANCE_ID, ...ids.filter((i) => i !== NOVO_MUNDO_3144_INSTANCE_ID)] : ids;
 
 const DONO = "ee649720-b8ce-47a2-859e-100a3a9ae6bb";
 const TEMPLATE = "abertura_para_reagendamento_de_pagamento";
-const EMPRESAS_RECUPERACAO = Object.keys(CREDOR_POR_EMPRESA);
+const EMPRESAS_RECUPERACAO: string[] = [...EMPRESAS_COBRANCA_ATIVA];
 const nomeCredor = (empresa: string) => ROTULO_CREDOR[CREDOR_POR_EMPRESA[empresa]] ?? empresa;
 const PREV_TEMPLATE = "novo_lembrete_envio_boleto_variavel";
 const PREV_NOME = "Lembrete preventivo auto";

@@ -9,6 +9,11 @@ export const CREDOR_POR_EMPRESA: Record<string, CredorCampanha> = {
   odres_cred: 'odres_cred',
 };
 
+// Novo Mundo encerrada em 14/12/2026: lembretes e cobranças automáticas só para UME e Odres Cred.
+export const EMPRESAS_COBRANCA_ATIVA = ['mundo_da_moda', 'odres_cred'] as const;
+export const empresaComCobrancaAtiva = (empresa: string | null | undefined) =>
+  !!empresa && (EMPRESAS_COBRANCA_ATIVA as readonly string[]).includes(empresa);
+
 export const ROTULO_CREDOR: Record<CredorCampanha, string> = {
   novo_mundo: 'NOVO MUNDO',
   ume: 'UME',
