@@ -11239,6 +11239,39 @@ export type Database = {
         }
         Relationships: []
       }
+      telefonia_3c_vinculos: {
+        Row: {
+          agente_id: number
+          agente_nome: string
+          atualizado_em: string
+          ramal: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agente_id: number
+          agente_nome: string
+          atualizado_em?: string
+          ramal: number
+          user_id: string
+        }
+        Update: {
+          agente_id?: number
+          agente_nome?: string
+          atualizado_em?: string
+          ramal?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "telefonia_3c_vinculos_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       template_favoritos: {
         Row: {
           criado_em: string

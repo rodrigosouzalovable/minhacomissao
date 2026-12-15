@@ -1,0 +1,1 @@
+ALTER POLICY telefonia_3c_leitura ON public.telefonia_3c_vinculos USING (user_id = (select auth.uid()) OR (select public.has_role((select auth.uid()), 'admin')));

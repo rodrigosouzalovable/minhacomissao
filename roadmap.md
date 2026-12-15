@@ -162,5 +162,6 @@
 - [x] Dez testes passaram, compilação OK e rotina disponibilizada. Nenhuma mensagem real enviada durante as verificações.
 
 ## Telefonia 3C Plus
-- [ ] Implementar ligações com um clique no Inbox Meta/CobMais; aguarda aprovação do custo adicional e conexão segura com a 3C Plus.
+- [x] Ligações individuais no Inbox/CobMais, configuração admin de ramais e conexão segura 3C Plus; 16 testes passaram, painel real e cliques simulados conferidos, bloqueio total e conversa não autorizada recusados pela função publicada. Nenhuma ligação real.
+- [ ] Vincular funcionários aos agentes corretos em “Ramais 3C Plus” e conferir primeira ligação real; aguarda configuração do administrador e operador disponível no ramal.
 - [ ] Tela de discagem automática UME/Odres por operador com abertura da ficha; etapa posterior, aguarda definição e aprovação próprias.

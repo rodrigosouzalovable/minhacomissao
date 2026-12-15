@@ -2150,6 +2150,20 @@
       "when": 1797340998221,
       "tag": "0306_amaral_acordo_instancias_vinculadas",
       "breakpoints": true
+    },
+    {
+      "idx": 307,
+      "version": "7",
+      "when": 1797362633037,
+      "tag": "0307_telefonia_3c_vinculos",
+      "breakpoints": true
+    },
+    {
+      "idx": 308,
+      "version": "7",
+      "when": 1797362745884,
+      "tag": "0308_telefonia_3c_politica_leitura",
+      "breakpoints": true
     }
   ]
 }

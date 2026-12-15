@@ -1,3 +1,4 @@
+import { Ligar3c, ConfigurarTelefonia3c } from '@/components/telefonia/Telefonia3c';
 import { ehEtiquetaAtendente } from '@/lib/etiquetaAtendente';
 import { useClienteUsaLang } from '@/hooks/useClienteUsaLang';
 import { cachedFetch } from "@/lib/rpcCache";
@@ -2805,6 +2806,8 @@ export default function InboxMeta() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:shrink-0">
+                  {contatoAtivo.telefone && <Ligar3c key={contatoAtivo.id} telefone={contatoAtivo.telefone} origem="inbox" contatoId={contatoAtivo.id} />}
+                  <ConfigurarTelefonia3c />
                   {equipeAmaral && (() => {
                     const marcado = (qualifPorContato[contatoAtivo.id] ?? []).includes(acordoQualificacaoId);
                     return <Button size="sm" variant={marcado ? 'default' : 'outline'} className="h-8"

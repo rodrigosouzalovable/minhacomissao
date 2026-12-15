@@ -1,3 +1,4 @@
+import { Ligar3c, ConfigurarTelefonia3c } from '@/components/telefonia/Telefonia3c';
 import { useState, FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -272,8 +273,8 @@ function Ficha({ cpf }: { cpf: string }) {
             <TabsContent value="telefones">
               <Card><CardContent className="pt-4">
                 {telefones.length || telefonesExtra.length ? <ul className="space-y-1">
-                  {telefones.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}{acaoTel(t)}</li>)}
-                  {telefonesExtra.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Badge variant="outline">Higienização</Badge>{acaoTel(t)}</li>)}
+                  {telefones.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Ligar3c telefone={t} origem="cobmais" cpf={cpf} bloqueado={bloqueados?.get(t.replace(/\D/g, '').slice(-8))?.categoria !== 'sem_whatsapp' && !!bloqueados?.get(t.replace(/\D/g, '').slice(-8))} />{acaoTel(t)}</li>)}
+                  {telefonesExtra.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Ligar3c telefone={t} origem="cobmais" cpf={cpf} bloqueado={bloqueados?.get(t.replace(/\D/g, '').slice(-8))?.categoria !== 'sem_whatsapp' && !!bloqueados?.get(t.replace(/\D/g, '').slice(-8))} /><Badge variant="outline">Higienização</Badge>{acaoTel(t)}</li>)}
                 </ul>
                   : <p className="text-muted-foreground">-</p>}
               </CardContent></Card>
@@ -413,7 +414,7 @@ export default function Cobmais() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
-        <h1 className="text-2xl font-semibold">COBMAIS</h1>
+        <div className="flex items-center justify-between gap-2"><h1 className="text-2xl font-semibold">COBMAIS</h1><ConfigurarTelefonia3c /></div>
         {ficha ? <Ficha cpf={ficha} /> : <><Resumo /><Pesquisa /></>}
       </div>
     </AppLayout>
