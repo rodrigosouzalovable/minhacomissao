@@ -2136,6 +2136,20 @@
       "when": 1797337882137,
       "tag": "0304_novo_mundo_lancamento_sem_trava_atraso",
       "breakpoints": true
+    },
+    {
+      "idx": 305,
+      "version": "7",
+      "when": 1797340913955,
+      "tag": "0305_amaral_marcar_acordo_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 306,
+      "version": "7",
+      "when": 1797340998221,
+      "tag": "0306_amaral_acordo_instancias_vinculadas",
+      "breakpoints": true
     }
   ]
 }

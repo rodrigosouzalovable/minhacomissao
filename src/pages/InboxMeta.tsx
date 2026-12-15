@@ -3,6 +3,7 @@ import { useClienteUsaLang } from '@/hooks/useClienteUsaLang';
 import { cachedFetch } from "@/lib/rpcCache";
 import { RefreshCw, Languages } from 'lucide-react';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/integrations/supabase/client';
@@ -172,7 +173,8 @@ export default function InboxMeta() {
   const { user } = useAuth();
   const { isAdmin, loading: roleLoading, refetch: refetchRole } = useUserRole();
   const [caixasCarregando, setCaixasCarregando] = useState(false);
-  const { parceiroMeta } = useUserPermissions();
+  const { parceiroMeta, equipeUme } = useUserPermissions();
+  const equipeAmaral = equipeUme === 'amaral' || (parceiroMeta && user?.id === 'a3e72fe9-5522-42ce-a0ce-fc1113a45f20');
   const { toast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
@@ -711,6 +713,21 @@ export default function InboxMeta() {
   }, []);
 
   const qualificacaoAtivaNaCaixa = qualifCaixas[currentFolderId ?? CAIXA_PADRAO_ID] ?? true;
+  const acordoQualificacaoId = 'cc1df1df-38b3-4be8-a020-b74ba2271388';
+  const marcarAcordoAmaral = useMutation({
+    mutationFn: async ({ contatoId, marcado }: { contatoId: string; marcado: boolean }) => {
+      const { error } = await supabase.rpc('amaral_marcar_acordo', { _contato: contatoId, _marcado: marcado });
+      if (error) throw error;
+    },
+    onSuccess: (_, { contatoId, marcado }) => {
+      setQualifPorContato(prev => ({ ...prev, [contatoId]: marcado
+        ? Array.from(new Set([...(prev[contatoId] ?? []), acordoQualificacaoId]))
+        : (prev[contatoId] ?? []).filter(id => id !== acordoQualificacaoId) }));
+      qualifVistosRef.current.delete(contatoId);
+      toast({ title: marcado ? 'Acordo marcado para o CPC-A da equipe Amaral' : 'Marcação de acordo removida' });
+    },
+    onError: (error: Error) => toast({ title: 'Não foi possível marcar o acordo', description: error.message, variant: 'destructive' }),
+  });
   const alertaEsperaAtivoNaCaixa = alertaEsperaCaixas[currentFolderId ?? CAIXA_PADRAO_ID] ?? true;
 
   // Caixas ocultas: preferência visual e pessoal (localStorage por usuário).
@@ -2788,6 +2805,19 @@ export default function InboxMeta() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:shrink-0">
+                  {equipeAmaral && (() => {
+                    const marcado = (qualifPorContato[contatoAtivo.id] ?? []).includes(acordoQualificacaoId);
+                    return <Button size="sm" variant={marcado ? 'default' : 'outline'} className="h-8"
+                      aria-pressed={marcado} disabled={marcarAcordoAmaral.isPending}
+                      title={marcado ? 'Desmarcar acordo fechado' : 'Registrar no CPC-A, sem criar acordo financeiro'}
+                      onClick={() => {
+                        if (marcado && !window.confirm('Remover a marcação de acordo fechado desta conversa?')) return;
+                        marcarAcordoAmaral.mutate({ contatoId: contatoAtivo.id, marcado: !marcado });
+                      }}>
+                      {marcarAcordoAmaral.isPending ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Handshake className="h-3.5 w-3.5 mr-1" />}
+                      {marcado ? 'Acordo fechado' : 'Marcar acordo'}
+                    </Button>;
+                  })()}
                   {ehCaixaUsa && (
                     <Button variant={traducaoVisivel ? 'default' : 'outline'} size="sm" className="h-8" onClick={alternarTraducao} disabled={traduzindoConversa}>
                       {traduzindoConversa ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Languages className="h-3.5 w-3.5 mr-1" />}

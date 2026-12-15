@@ -155,3 +155,8 @@
 ## Recuperação Novo Mundo
 - [x] Remover exigência de atraso do SFTP apenas no lançamento Novo Mundo; 12 testes passaram, exceção aplicada, tela de funcionário simulada conferida com UME/Odres protegidas.
 - [ ] Recuperar lançamentos ausentes com valores e vencimentos comprovados; aguarda boletos/CPFs dos funcionários, sem reativar acordos concluídos.
+
+## CPC-A Amaral
+- [x] Botão exclusivo com marcação autorizada e sem duplicação; marca/desmarca e reabertura validados no navegador com dados simulados.
+- [x] CPC-A total e por hora no relatório existente, por qualificação Acordo Fechado dos números próprios/vinculados ao Thiago; horários e destinatários preservados.
+- [x] Dez testes passaram, compilação OK e rotina disponibilizada. Nenhuma mensagem real enviada durante as verificações.

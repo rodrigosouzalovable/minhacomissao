@@ -1,0 +1,2 @@
+# Amaral reporting
+- Reuse active Acordo Fechado qualifications and their original timestamps for team CPC-A; filter by Thiago-owned/shared instances and keep the existing schedule, so duplicate clicks and other operations do not inflate it.

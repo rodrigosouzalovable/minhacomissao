@@ -14217,6 +14217,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      amaral_marcar_acordo: {
+        Args: { _contato: string; _marcado: boolean }
+        Returns: boolean
+      }
       apify_incrementar_uso: { Args: { _qtd?: number }; Returns: number }
       apify_status_uso: {
         Args: Record<PropertyKey, never>

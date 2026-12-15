@@ -3,6 +3,7 @@
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.88.0";
 import { notificarNumeros } from "../_shared/notificar-numeros.ts";
+import { resumoCpcaAmaral, type MarcacaoAcordo } from './amaral-cpca.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -389,6 +390,7 @@ Deno.serve(async (req) => {
     const linhasQualif: string[] = [];
     const linhasQualifParceiro: string[] = [];
     const contagemParceiro = new Map<string, number>();
+    const acordosParceiro: MarcacaoAcordo[] = [];
     try {
       const { data: quals } = await supabase
         .from("meta_qualificacoes")
@@ -414,6 +416,9 @@ Deno.serve(async (req) => {
       for (const r of (qualRows || []) as any[]) {
         const mapa = contatoParceiro.has(r.contato_id) ? contagemParceiro : contagem;
         mapa.set(r.qualificacao_id, (mapa.get(r.qualificacao_id) || 0) + 1);
+        if (contatoParceiro.has(r.contato_id) && r.qualificacao_id === 'cc1df1df-38b3-4be8-a020-b74ba2271388') {
+          acordosParceiro.push({ contato_id: r.contato_id, created_at: r.created_at });
+        }
       }
       const todas = ((quals || []) as any[]);
       const primarias = todas.filter((q) => !q.parent_id);
@@ -432,7 +437,7 @@ Deno.serve(async (req) => {
       };
       montar(contagem, linhasQualif);
       montar(contagemParceiro, linhasQualifParceiro);
-    } catch (_e) { /* qualificações opcionais */ }
+    } catch (e) { throw new Error(`Não foi possível calcular qualificações/CPC-A: ${e instanceof Error ? e.message : String(e)}`); }
 
     let enviado: any = { skipped: true };
     let enviadoParceiro: any = { skipped: true };
@@ -567,6 +572,7 @@ Deno.serve(async (req) => {
       try {
         enviadoParceiro = await enviarRelatorioParceiro(supabase, {
           titulo: `${titulo} • EQUIPE AMARAL`, msgs: msgsParceiro, linhasQualif: linhasQualifParceiro,
+          acordos: acordosParceiro,
           chave: reenviar ? `relat-amaral-${chaveBase}:reenvio-${Date.now()}` : `relat-amaral-${chaveBase}`,
         });
         if ((enviadoParceiro as any)?.enviados === 0 && !(enviadoParceiro as any)?.skipped) {
@@ -595,10 +601,10 @@ Deno.serve(async (req) => {
 });
 
 
-// Monta e envia o relatório do parceiro: só WhatsApp/CPC por WhatsApp e qualificações, sem acordos.
+// Relatório isolado: WhatsApp, CPC, CPC-A por marcação e qualificações, sem valores financeiros.
 async function enviarRelatorioParceiro(
   supabase: any,
-  p: { titulo: string; msgs: any[]; linhasQualif: string[]; chave: string },
+  p: { titulo: string; msgs: any[]; linhasQualif: string[]; chave: string; acordos: MarcacaoAcordo[] },
 ): Promise<{ enviados: number; erros: string[]; skipped?: string }> {
   const { data: ja } = await supabase.from("admin_notificacoes_log")
     .select("id").eq("chave_idempotencia", p.chave).limit(1);
@@ -614,14 +620,17 @@ async function enviarRelatorioParceiro(
     if (String(m.direcao) === "saida") b.envios++; else b.entrada.add(s);
   }
   const vistos = new Set<string>();
+  const cpca = resumoCpcaAmaral(p.acordos);
   let totEnv = 0, totCpc = 0;
   const linhasHora: string[] = [];
-  for (const h of HORAS) {
-    const b = porHora.get(h)!;
+  const faixas = [...new Set([...HORAS, ...Object.keys(cpca.porHora)])].sort((a, b) => parseInt(a) - parseInt(b));
+  for (const h of faixas) {
+    const b = porHora.get(h) ?? { envios: 0, entrada: new Set<string>() };
     let cpc = 0;
     for (const s of b.entrada) { if (!vistos.has(s)) { vistos.add(s); cpc++; } }
     totEnv += b.envios; totCpc += cpc;
-    if (b.envios + cpc > 0) linhasHora.push(`• ${h}: ${b.envios} / ${cpc}`);
+    const acordos = cpca.porHora[h] ?? 0;
+    if (b.envios + cpc + acordos > 0) linhasHora.push(`• ${h}: ${b.envios} / ${cpc} / ${acordos}`);
   }
   const texto = [
     p.titulo, "",
@@ -629,8 +638,9 @@ async function enviarRelatorioParceiro(
     `💬 WhatsApp (Meta): *${totEnv}*`,
     `🗣️ Interações/CPC: *${totCpc}*  (${pct(totCpc, totEnv)})`,
     `   ↳ WhatsApp: ${totCpc}`,
+    `🤝 CPC-A: *${cpca.total}*  (${pct(cpca.total, totCpc)} do CPC)`,
     ...p.linhasQualif,
-    "", "*Por hora (acion. / CPC):*", ...linhasHora,
+    "", "*Por hora (acion. / CPC / CPC-A):*", ...linhasHora,
   ].join("\n");
 
   const { data: inst } = await supabase.from("user_whatsapp_instances")

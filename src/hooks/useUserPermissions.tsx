@@ -30,6 +30,7 @@ export function useUserPermissions() {
     podeExcluirAcordos: (permissions as any)?.pode_excluir_acordos ?? false,
     atendeInboxMeta: (permissions as any)?.atende_inbox_meta ?? true,
     parceiroMeta: (permissions as any)?.parceiro_meta ?? false,
+    equipeUme: permissions?.equipe_ume ?? 'padrao',
     veCampanhas: (permissions as any)?.ve_campanhas ?? false,
     batePonto: (permissions as any)?.bate_ponto ?? false,
 
