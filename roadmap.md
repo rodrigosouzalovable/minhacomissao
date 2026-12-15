@@ -151,3 +151,7 @@
 
 ## Dias de atraso
 - [x] Restringir atraso ao admin no Novo Acordo/Inbox e na edição; proteção aplicada no lançamento e alterações, oito testes passaram e navegador validou admin real e funcionário simulado, sem salvar acordos.
+
+## Recuperação Novo Mundo
+- [x] Remover exigência de atraso do SFTP apenas no lançamento Novo Mundo; 12 testes passaram, exceção aplicada, tela de funcionário simulada conferida com UME/Odres protegidas.
+- [ ] Recuperar lançamentos ausentes com valores e vencimentos comprovados; aguarda boletos/CPFs dos funcionários, sem reativar acordos concluídos.
