@@ -7,7 +7,7 @@ Hoje o 3º passo diz "Após o pagamento, o desbloqueio sai em até 2h", que é u
 2. **Sem juros e multa à vista**: paga só o valor principal.
 3. **Parcelado em até 18x**: escolhe a data do 1º pagamento.
 4. **PIX na hora pelo WhatsApp**: sem precisar ir a uma loja.
-5. **Nome fora dos órgãos de proteção ao crédito** (só se você confirmar que a UME retira a restrição depois do acordo ou do pagamento).
+5. **Nome fora do Serasa/SPC**: a restrição é retirada depois que o cliente paga a 1ª parcela do acordo.
 
 ## Onde muda
 - **Passo 03**: o título passa de "Pague e libere" para "Pague e volte a comprar", com o texto "Pague pelo PIX que chega no WhatsApp e volte a ter crédito na UME para novas compras." Sai o desbloqueio em 2h.
