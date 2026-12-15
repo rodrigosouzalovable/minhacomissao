@@ -268,7 +268,20 @@ async function candidatosEnriquecimento(db: any, limite: number) {
       if (!data || data.length < 1000) break;
     }
   }
-  const escolhidos = extras.filter((e) => !secundarios.has(e.cpf + e.telefone.slice(-8)) && !jaCpf.has(e.cpf) && !jaSuf.has(e.telefone.slice(-8)));
+  const livres = extras.filter((e) => !secundarios.has(e.cpf + e.telefone.slice(-8)) && !jaCpf.has(e.cpf) && !jaSuf.has(e.telefone.slice(-8)));
+  // Pula já aqui quem a economia Meta cortaria no envio (4+ disparos sem resposta ou sem entrega),
+  // para o limite pedido ser preenchido com contatos que realmente saem.
+  const esgotados = new Set<string>();
+  const sufLivres = [...new Set(livres.map((e) => e.telefone.slice(-8)))];
+  const partes: string[][] = [];
+  for (let i = 0; i < sufLivres.length; i += 5000) partes.push(sufLivres.slice(i, i + 5000));
+  const cortes = await Promise.all(partes.map((p) => db.rpc('economia_meta_filtrar', { p_sufixos: p })));
+  for (const { data, error } of cortes) {
+    if (error) { console.error('[carteira-sftp-auto] economia falhou (segue sem pular)', error.message); continue; }
+    for (const x of [...(data?.respiro || []), ...(data?.inativos || [])] as string[]) esgotados.add(x);
+  }
+  const escolhidos = livres.filter((e) => !esgotados.has(e.telefone.slice(-8)));
+  console.log('[carteira-sftp-auto] enriquecimento', JSON.stringify({ livres: livres.length, esgotados: esgotados.size, restantes: escolhidos.length }));
   // Um telefone por CPF; Score Alto primeiro.
   const porCpf = new Map<string, string>();
   for (const e of escolhidos) if (!porCpf.has(e.cpf)) porCpf.set(e.cpf, e.telefone);
