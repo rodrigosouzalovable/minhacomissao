@@ -53,3 +53,4 @@
 - IAGO replies for Novo Mundo pass _shared/novo-mundo-prazo.ts: prompt forbids boleto/payment after 14/12/2026 or installments, and a pure output check replaces violating replies, because the creditor leaves after that date.
 - iago-atendimento starts with a general gate (_shared/iago-pode-responder.ts): outside AQUECIMENTO/sales boxes IAGO replies only when the conversation has IAGO's tag and no operator wrote in the last 10 min, before any boleto reply; Novo Mundo boleto requests still notify the admin silently.
 - UME: partner teams (conta 'amaral') always use their single partner account; individual sessions and the login-required switch never apply to them.
+- The 15:00 BRT afternoon lot (carteira-sftp-auto `tarde15`, managed schedule) takes its date window and owner-approved daily cap from _shared/carteira-lote-tarde.ts, enrichment base first then the portfolio RPC, so the schedule body can never raise volume or run outside the approved period.

@@ -177,3 +177,8 @@
 - [x] Conferir integralmente os dois anexos e registrar 9.679 baixas UME e 31.669 ODRES CRED no histórico SFTP, preservando dados e assinaturas dos arquivos.
 - [x] Aplicar 7 parcelas UME (R$744,10) e 37 ODRES CRED (R$5.422,21), com data efetiva e credor corretos; pagamentos repetidos não foram reaplicados e registros sem acordo permaneceram no histórico.
 - [x] Conferência de todas as linhas importadas igual aos anexos, dois testes de leitura passaram e auditoria final confirmou zero divergências de status/data/credor nas 44 parcelas baixadas.
+
+## Lote extra das 15h — reta final de dezembro/2026
+- [x] Lote diário às 15h BRT (16 a 31/12, seg–sáb, sem 25/12), até 2.000 contatos, base enriquecida primeiro e depois carteira UME/Odres; 3 testes da regra passaram e a função respondeu "fora do período" em 15/12.
+- [ ] Conferir a primeira execução real em 16/12 às 15h (campanha "... 15h" criada); só pode ser verificada nesse horário.
+- [ ] Remover o agendamento carteira-sftp-lote-15h-dez2026 depois de 31/12/2026 (fora do período ele não envia nada).

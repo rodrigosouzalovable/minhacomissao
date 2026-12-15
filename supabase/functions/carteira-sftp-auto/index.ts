@@ -6,6 +6,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { requireCaller } from '../_shared/auth-guard.ts';
+import { authenticateCronRequest } from '../_shared/cron-auth.ts';
+import { planoLoteTarde } from '../_shared/carteira-lote-tarde.ts';
 import { textoCondicaoOdres, textoCondicaoUme, textoOferta } from '../_shared/oferta-carteira.ts';
 import { dividirNumeros } from '../_shared/carteira-divisao.ts';
 import { semInstanciasSoLembrete } from '../_shared/instancias-so-lembrete.ts';
@@ -31,10 +33,13 @@ const agoraBRT = () => new Date(Date.now() - 3 * 3600_000);
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  const caller = await requireCaller(req, { user: 'admin', scheduler: true, corsHeaders });
-  if (caller instanceof Response) return caller;
   const url = Deno.env.get('SUPABASE_URL')!;
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  // Agendamento gerenciado (lote das 15h) autentica à parte; o guard compartilhado segue validando admin e crons antigos.
+  const gerenciado = authenticateCronRequest(req) === null;
+  const caller = await requireCaller(gerenciado ? new Request(req.url, { headers: { Authorization: `Bearer ${key}` } }) : req,
+    { user: 'admin', scheduler: true, corsHeaders });
+  if (caller instanceof Response) return caller;
   const db = createClient(url, key);
   const body = await req.json().catch(() => ({}));
   const simular = body?.simular === true;
@@ -43,6 +48,8 @@ Deno.serve(async (req) => {
   // Lote extra sob demanda (admin): nova campanha de um credor no mesmo dia, respeitando fadiga e trava diária.
   const extraCredor = body?.extra === true && (body?.credor === 'ume' || body?.credor === 'odres_cred') ? body.credor as 'ume' | 'odres_cred' : null;
   const extraLimite = Math.min(5000, Math.max(1, Number(body?.limite) || 0));
+  // Lote extra das 15h (16 a 31/12/2026): base enriquecida enquanto houver; depois, carteira UME + Odres.
+  const tarde15 = body?.tarde15 === true;
 
   const brt = agoraBRT();
   const hoje = brt.toISOString().slice(0, 10);
@@ -59,7 +66,7 @@ Deno.serve(async (req) => {
     // 11 e 12/12/2026: dias 100% dedicados à campanha final da Novo Mundo (sem UME/Odres).
     if (PAUSA_FOCO_NOVO_MUNDO.includes(hoje)) return json({ success: true, pulado: 'foco Novo Mundo' });
     if (brt.getUTCDay() === 0) return json({ success: true, pulado: 'domingo' });
-    if (!complemento && !extraCredor && body?.higienizacao !== true) {
+    if (!complemento && !extraCredor && !tarde15 && body?.higienizacao !== true) {
       const { data: ja } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
         .in('nome_campanha', [prefixo, `${prefixo} UME`, `${prefixo} Odres`]).limit(1);
       if (ja?.length) return json({ success: true, pulado: 'campanha de hoje já criada', job_id: ja[0].id });
@@ -102,12 +109,34 @@ Deno.serve(async (req) => {
   }
   // Foco na base enriquecida pela UME: os lotes diários (08h e 12h30) usam só essa base, dentro do mesmo limite; ao esgotar, volta à carteira.
   let candFoco: unknown[] | null = null;
-  if (FOCO_ENRIQUECIMENTO && !higienizacao && !extraCredor) {
+  if (FOCO_ENRIQUECIMENTO && !higienizacao && !extraCredor && !tarde15) {
     const lim = Math.max(0, Math.round((LIMITE.ume + LIMITE.odres_cred) * fator) - jaHoje.ume - jaHoje.odres_cred);
     const r = lim ? await candidatosEnriquecimento(db, lim) : [];
     if (r.length) candFoco = r;
   }
-  const { data: cand, error } = candFoco ? { data: candFoco, error: null } : higienizacao ? { data: origem === 'enriquecimento_ume' ? await candidatosEnriquecimento(db, limiteHig) : await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
+  let candTarde: unknown[] | null = null;
+  let nomeTarde = '';
+  if (tarde15) {
+    const plano = planoLoteTarde(hoje, Number(body?.limite));
+    if (!plano.ativo) return json({ success: true, pulado: plano.motivo });
+    if (!simular) {
+      const { data: ja } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
+        .or(`nome_campanha.ilike.Enriquecimento UME ${hoje} 15h%,nome_campanha.ilike.${prefixo} extra 15h%`).limit(1);
+      if (ja?.length) return json({ success: true, pulado: 'lote das 15h já criado', job_id: ja[0].id });
+    }
+    const enr = await candidatosEnriquecimento(db, plano.limite);
+    if (enr.length) { candTarde = enr; nomeTarde = `Enriquecimento UME ${hoje} 15h`; }
+    else {
+      const { data, error: e } = await db.rpc('carteira_sftp_candidatos_json', {
+        p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,
+        p_limite_ume: plano.carteira.ume, p_limite_odres: plano.carteira.odres_cred,
+      });
+      if (e) return json({ success: false, error: e.message }, 500);
+      candTarde = Array.isArray(data) ? data : [];
+      nomeTarde = `${prefixo} extra 15h`;
+    }
+  }
+  const { data: cand, error } = candTarde ? { data: candTarde, error: null } : candFoco ? { data: candFoco, error: null } : higienizacao ? { data: origem === 'enriquecimento_ume' ? await candidatosEnriquecimento(db, limiteHig) : await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
     p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,
     p_limite_ume: extraCredor ? (extraCredor === 'ume' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.ume * fator) - jaHoje.ume),
     p_limite_odres: extraCredor ? (extraCredor === 'odres_cred' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.odres_cred * fator) - jaHoje.odres_cred),
@@ -126,7 +155,7 @@ Deno.serve(async (req) => {
     odres_cred: lista.filter((c) => c.credor === 'odres_cred').length,
     novos: lista.filter((c) => c.novo).length,
   };
-  if (simular) return json({ success: true, simulado: true, resumo, amostra: clientes.slice(0, 5).map((c) => ({ ...c, telefone: `***${c.telefone.slice(-4)}`, cpf: undefined })) });
+  if (simular) return json({ success: true, simulado: true, resumo, campanha: nomeTarde || undefined, amostra: clientes.slice(0, 5).map((c) => ({ ...c, telefone: `***${c.telefone.slice(-4)}`, cpf: undefined })) });
   if (!clientes.length) return json({ success: true, clientes: 0, resumo });
 
   // Números GREEN ou de qualidade desconhecida do pool com os dois modelos Utility aprovados (nunca o modelo do outro credor).
@@ -188,7 +217,7 @@ Deno.serve(async (req) => {
         instanciaIds: nums, templateIdByInstance: byInst,
         templateVariantes: [{ credor: cr, nome_template: tplNome(cr), template_id: byInst[nums[0]], template_id_by_instance: byInst }],
         clientes: cli, minSec: 2, maxSec: 4, diasAntirrepeticao: Math.min(DIAS_FADIGA.ume, DIAS_FADIGA.odres_cred),
-        nomeCampanha: higienizacao ? `${nomeHig} ${hoje}${lote ? ` ${lote}` : ''} ${cr === 'ume' ? 'UME' : 'Odres'}` : `${prefixo}${sufixo} ${cr === 'ume' ? 'UME' : 'Odres'}`,
+        nomeCampanha: nomeTarde ? `${nomeTarde} ${cr === 'ume' ? 'UME' : 'Odres'}` : higienizacao ? `${nomeHig} ${hoje}${lote ? ` ${lote}` : ''} ${cr === 'ume' ? 'UME' : 'Odres'}` : `${prefixo}${sufixo} ${cr === 'ume' ? 'UME' : 'Odres'}`,
         folderId: ult?.[0]?.folder_id ?? null, credor: cr, agendarPara,
       }),
     });
