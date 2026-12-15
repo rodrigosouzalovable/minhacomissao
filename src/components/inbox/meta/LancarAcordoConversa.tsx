@@ -1,3 +1,4 @@
+import { useDiasAtrasoSftp } from '@/hooks/useDiasAtrasoSftp';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -79,7 +80,7 @@ export function LancarAcordoConversa({ cpf, nomeInicial, telefoneInicial, total,
       setTermo({ acordo: a, pagamentos: p || [] }); setTermoKey((k) => k + 1); setTermoOpen(true);
     } catch (e) { toast.error(String((e as Error)?.message || e)); } finally { setCarregandoTermo(false); }
   };
-  const [vencBase, setVencBase] = useState<string | null>(null);
+  const atrasoSftp = useDiasAtrasoSftp(cpf);
 
   useEffect(() => { setNome((nomeInicial || '').toUpperCase()); }, [nomeInicial]);
   useEffect(() => { setTelefone(formatarTelefoneBr(telefoneInicial)); }, [telefoneInicial]);
@@ -95,22 +96,11 @@ export function LancarAcordoConversa({ cpf, nomeInicial, telefoneInicial, total,
     return () => { ativo = false; };
   }, [cpf]);
   useEffect(() => { if (credorInicial) setEmpresa((e) => e ?? credorInicial); }, [credorInicial]);
-  // Dias de atraso: parcela em aberto mais antiga da carteira UME/Odres (SFTP).
   useEffect(() => {
-    const c = cpf.replace(/\D/g, '');
-    setVencBase(null);
-    if (c.length !== 11) return;
-    let ativo = true;
-    void (async () => {
-      const { data } = await (supabase.rpc as any)('ume_vencimento_mais_antigo', { p_cpf: c });
-      const v = data as string | null;
-      if (!ativo || !v) return;
-      const [y, m, d] = v.slice(0, 10).split('-').map(Number);
-      const hoje = new Date(); const diasCalc = Math.floor((Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
-      if (diasCalc > 0) { setVencBase(v.slice(0, 10)); setDias((atual) => atual || String(diasCalc)); }
-    })();
-    return () => { ativo = false; };
-  }, [cpf]);
+    if (atrasoSftp.isFetching) return;
+    setDias(atual => isAdmin ? atual || (atrasoSftp.data != null ? String(atrasoSftp.data) : '')
+      : atrasoSftp.data != null ? String(atrasoSftp.data) : '');
+  }, [cpf, atrasoSftp.data, atrasoSftp.isFetching, isAdmin]);
 
 
   useEffect(() => { onEstado?.({ nome, telefone, dias, empresa, operadorId }); }, [nome, telefone, dias, empresa, operadorId, onEstado]);
@@ -122,7 +112,7 @@ export function LancarAcordoConversa({ cpf, nomeInicial, telefoneInicial, total,
   const percentual = Number.isFinite(diasN) && diasN > 0 ? calcularPercentualComissaoMundoDaModa(diasN) : 0;
   const telDig = telefone.replace(/\D/g, '');
   const pode = nome.trim().length >= 3 && telDig.length >= 10 && Number.isFinite(diasN) && diasN > 0 && !!empresa
-    && telOk && parcelas >= 1 && total > 0 && /^\d{4}-\d{2}-\d{2}$/.test(primeiroVencimento) && !lancadoId;
+    && (isAdmin || (!atrasoSftp.isFetching && atrasoSftp.data != null && diasN === atrasoSftp.data)) && telOk && parcelas >= 1 && total > 0 && /^\d{4}-\d{2}-\d{2}$/.test(primeiroVencimento) && !lancadoId;
 
   const lancar = async () => {
     if (!pode || !empresa) return;
@@ -163,7 +153,7 @@ export function LancarAcordoConversa({ cpf, nomeInicial, telefoneInicial, total,
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Nome do cliente</Label><Input value={nome} onChange={(e) => setNome(e.target.value.toUpperCase())} /></div>
         <div className="space-y-1"><Label className="text-xs">Telefone</Label><Input value={telefone} placeholder="(00) 00000-0000" maxLength={15} onChange={(e) => setTelefone(formatarTelefoneBr(e.target.value))} /></div>
-        <div className="space-y-1"><Label className="text-xs">Dias de atraso</Label><Input value={dias} inputMode="numeric" onChange={(e) => setDias(e.target.value.replace(/\D/g, '').slice(0, 5))} /></div>
+        <div className="space-y-1"><Label className="text-xs">Dias de atraso</Label><Input value={dias} disabled={!isAdmin} inputMode="numeric" onChange={(e) => setDias(e.target.value.replace(/\D/g, '').slice(0, 5))} />{!isAdmin && <p className="text-xs text-muted-foreground">{atrasoSftp.isFetching ? 'Consultando carteira…' : atrasoSftp.data != null ? 'Somente o administrador pode alterar.' : 'Sem atraso localizado. Solicite ao administrador.'}</p>}</div>
         <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Credor</Label>
           <div className="flex gap-2">{credores.map(([k, l]) => (
             <Button key={k} type="button" size="sm" variant={empresa === k ? 'default' : 'outline'} onClick={() => setEmpresa(k)}>{l}</Button>

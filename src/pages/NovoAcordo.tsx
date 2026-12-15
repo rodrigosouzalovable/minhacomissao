@@ -1,3 +1,4 @@
+import { useDiasAtrasoSftp } from '@/hooks/useDiasAtrasoSftp';
 import { useCredorPorCpf } from '@/lib/credorPorCpf';
 import { dataDocumentoISO, normalizarDocumentoAcordo, pagamentosDocumento, totalParcelasDocumento, validarParcelasDocumento, type ParcelaDocumento } from '@/lib/acordoDocumento';
 import { ParcelasDocumentoEditor } from '@/components/acordos/ParcelasDocumentoEditor';
@@ -174,6 +175,16 @@ export default function NovoAcordo() {
     diasAtraso: '',
     observacoes: ''
   });
+  const atrasoSftp = useDiasAtrasoSftp(form.clienteCpf);
+  useEffect(() => {
+    if (atrasoSftp.isFetching) return;
+    setForm(prev => {
+      const dias = isAdmin ? prev.diasAtraso || (atrasoSftp.data != null ? String(atrasoSftp.data) : '')
+        : atrasoSftp.data != null ? String(atrasoSftp.data) : '';
+      return dias === prev.diasAtraso ? prev : { ...prev, diasAtraso: dias };
+    });
+  }, [atrasoSftp.data, atrasoSftp.isFetching, form.clienteCpf, form.diasAtraso, isAdmin]);
+
   useEffect(() => {
     if (!metaOrigem) return;
     setForm((current) => ({
@@ -255,7 +266,6 @@ export default function NovoAcordo() {
         const tel = d.telefone ? String(d.telefone).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '') : '';
         setForm(prev => ({ ...prev,
           clienteTelefone: prev.clienteTelefone || (tel ? formatPhone(tel) : ''),
-          diasAtraso: prev.diasAtraso || (d.dias_atraso != null ? String(d.dias_atraso) : ''),
         }));
         if (d.qtd_telefones > 1) toast({ title: 'Cliente com mais de um telefone', description: 'Preencha manualmente o telefone correto.' });
       });
@@ -500,6 +510,10 @@ export default function NovoAcordo() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (!isAdmin && (atrasoSftp.isFetching || atrasoSftp.data == null || Number(form.diasAtraso) !== atrasoSftp.data)) {
+      toast({ variant: 'destructive', title: 'Dias de atraso não confirmados', description: 'Aguarde a consulta da carteira. Se não houver informação, solicite ao administrador.' });
+      return;
+    }
     if (!empresa) {
       toast({
         variant: 'destructive',
@@ -990,10 +1004,11 @@ export default function NovoAcordo() {
 
                 <div className="space-y-2">
                   <Label htmlFor="diasAtraso">Dias em Atraso *</Label>
-                  <Input id="diasAtraso" type="number" min="0" placeholder="0" value={form.diasAtraso} onChange={e => setForm({
+                  <Input id="diasAtraso" type="number" min="0" placeholder="0" value={form.diasAtraso} disabled={!isAdmin} onChange={e => setForm({
                   ...form,
                   diasAtraso: e.target.value
                 })} required />
+                  {!isAdmin && <p className="text-xs text-muted-foreground">{atrasoSftp.isFetching ? 'Consultando dias de atraso na carteira…' : atrasoSftp.data != null ? 'Preenchido pela carteira. Somente o administrador pode alterar.' : 'Sem atraso localizado. Solicite ao administrador para concluir o lançamento.'}</p>}
                 </div>
               </div>
 
@@ -1148,7 +1163,7 @@ export default function NovoAcordo() {
             <Button type="button" variant="outline" className="flex-1" onClick={() => navigate(-1)}>
               Cancelar
             </Button>
-            <Button type="submit" className="flex-1" disabled={isLoading || !calculo || !isCpfCompleto(form.clienteCpf) || !isTelefoneCompleto(form.clienteTelefone) || parseInt(form.parcelas) > 1 && (!form.valorPrimeiraParcela || !form.valorDemaisParcelas) || !validacaoSomaParcelas.valido || !!cpfDuplicateError}>
+            <Button type="submit" className="flex-1" disabled={isLoading || (!isAdmin && (atrasoSftp.isFetching || atrasoSftp.data == null)) || !calculo || !isCpfCompleto(form.clienteCpf) || !isTelefoneCompleto(form.clienteTelefone) || parseInt(form.parcelas) > 1 && (!form.valorPrimeiraParcela || !form.valorDemaisParcelas) || !validacaoSomaParcelas.valido || !!cpfDuplicateError}>
               {isLoading ? 'Salvando...' : 'Criar Acordo'}
             </Button>
           </div>
