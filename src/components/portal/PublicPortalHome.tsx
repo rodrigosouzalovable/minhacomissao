@@ -8,6 +8,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { PortalBrands, PortalShell } from './PortalShell';
 import { portalEscopo } from '@/lib/portalEscopo';
 import { validPortalCpf } from '@/lib/portalNegotiation';
+import UmeHome from './UmeHome';
 
 const faqsPrincipal = [
   ['Quais dívidas posso consultar?', 'O portal reúne consultas da UME atendidas pela Souza e Ribeiro Advogados.'],
@@ -26,6 +27,10 @@ const faqsOdres = [
 ];
 
 export default function PublicPortalHome({ slug }: { slug?: string }) {
+  return portalEscopo(slug).slug === 'ume' ? <UmeHome /> : <OdresHome slug={slug} />;
+}
+
+function OdresHome({ slug }: { slug?: string }) {
   const escopo = portalEscopo(slug);
   const odres = escopo.slug === 'odrescred';
   const faqs = odres ? faqsOdres : faqsPrincipal;
