@@ -397,7 +397,8 @@ export default function NovoAcordoAdmin() {
           valor_parcela: p.valor_parcela,
           comissao_parcela: p.comissao_parcela,
           status: parcelaPaga?.pago ? 'pago' : 'pendente',
-          data_paga: parcelaPaga?.pago ? parcelaPaga.dataPagamento : null
+          data_paga: parcelaPaga?.pago ? parcelaPaga.dataPagamento : null,
+          ume_payment_id: null
         };
       });
 

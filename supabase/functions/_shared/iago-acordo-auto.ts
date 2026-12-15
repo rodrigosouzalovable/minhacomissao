@@ -6,6 +6,7 @@ import { umeApi, type UmeAmbiente } from './ume-api.ts';
 import { consultarUme } from './ume-desconto.ts';
 import { notificarAdmin } from './notificar-admin.ts';
 import { alvoUme, contaUmeDaInstancia } from './ume-conta.ts';
+import { pagamentoRenegociacao } from './ume-cobranca.ts';
 
 export const ADMIN_ACORDO_IAGO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 export const CARTEIRA_IAGO: Record<string, 'ume' | 'odres_cred'> = { '201845262': 'ume', '217490215': 'odres_cred' };
@@ -45,7 +46,7 @@ export function planoAcordoIago(escolha: string, principal: number, vencimento: 
 }
 
 export type ResultadoAcordoIago =
-  | { ok: true; credor: string; nome: string; parcelas: number; valores: number[]; total: number; vencimento: string; pixCode: string; invoiceUrl: string; acordoId: string | null }
+  | { ok: true; credor: string; nome: string; parcelas: number; valores: number[]; total: number; vencimento: string; pixCode: string; invoiceUrl: string; barcode?: string; acordoId: string | null }
   | { ok: false; motivo: string };
 
 export async function efetivarAcordoIago(db: any, p: {
@@ -85,12 +86,19 @@ export async function efetivarAcordoIago(db: any, p: {
   });
   if (!fechado.ok) return { ok: false, motivo: 'ume_fechamento' };
 
-  const bol = await umeApi.gerarBoletoUnico(alvo, corpo.borrowerId, plano.vencimento);
+  const renegotiationId = String((fechado.data as any)?.renegotiationId ?? '');
+  const pagamento1 = pagamentoRenegociacao(fechado.data, 1);
+  const paymentId = String(pagamento1?.paymentId ?? '');
+  const bol = renegotiationId && paymentId
+    ? await umeApi.gerarBoletoAcordo(alvo, corpo.borrowerId, renegotiationId, [paymentId], plano.vencimento)
+    : { status: 422, ok: false, data: { title: 'RENEGOTIATION_PAYMENT_NOT_FOUND', message: 'A UME não devolveu os identificadores da 1ª parcela.' } };
   const d = (bol.data ?? {}) as Record<string, unknown>;
   const pixCode = bol.ok ? String(d.pixCode ?? '') : '';
   const invoiceUrl = bol.ok ? String(d.invoiceUrl ?? '') : '';
-  if (bol.ok) await db.from('ume_boleto_log').insert({
-    user_id: ADMIN_ACORDO_IAGO, cpf, borrower_id: corpo.borrowerId, invoice_id: String(d.id ?? '') || null,
+  const barcode = bol.ok ? String(d.barcode ?? '') : '';
+  const pagamentoValido = !!(pixCode || invoiceUrl || barcode);
+  if (pagamentoValido) await db.from('ume_boleto_log').insert({
+    user_id: ADMIN_ACORDO_IAGO, cpf, borrower_id: corpo.borrowerId, invoice_id: String(d.invoiceId ?? d.id ?? '') || null,
     valor: Number(d.invoiceTotalValue ?? 0) || null, vencimento: String(d.invoiceDueDate ?? plano.vencimento).slice(0, 10),
     invoice_url: invoiceUrl || null, origem: 'iago_acordo', ambiente,
   });
@@ -104,8 +112,9 @@ export async function efetivarAcordoIago(db: any, p: {
     user_id: ADMIN_ACORDO_IAGO, cliente_nome: nome, cliente_cpf: cpf, cliente_telefone: String(p.telefone || '').replace(/\D/g, '').slice(-13),
     valor_total: plano.total, parcelas: plano.parcelas, valor_parcela: plano.valores[0], data_primeiro_pagamento: plano.vencimento,
     dias_atraso: dias, percentual_comissao: pct, comissao_total: r2(plano.valores.reduce((s, v) => s + v * pct / 100, 0)),
-    observacoes: `Acordo fechado pelo IAGO no WhatsApp (${label}) — ${ambiente.toUpperCase()}${pixCode || invoiceUrl ? ' — PIX/boleto enviado' : ' — boleto pendente'}`,
-    empresa: credor === 'ume' ? 'mundo_da_moda' : 'odres_cred', boleto_enviado: !!(pixCode || invoiceUrl), termo_formalizacao_status: 'pendente',
+    observacoes: `Acordo fechado pelo IAGO no WhatsApp (${label}) — ${ambiente.toUpperCase()}${pagamentoValido ? ' — PIX/boleto enviado' : ' — boleto pendente'}`,
+    empresa: credor === 'ume' ? 'mundo_da_moda' : 'odres_cred', boleto_enviado: pagamentoValido, termo_formalizacao_status: 'pendente',
+    ume_renegotiation_id: renegotiationId || null,
   }).select('id').single();
   if (error) console.error('[iago-acordo] lançamento', error.message);
   else {
@@ -113,6 +122,7 @@ export async function efetivarAcordoIago(db: any, p: {
     const { error: e2 } = await db.from('pagamentos').insert(plano.valores.map((v, i) => ({
       acordo_id: ac.id, numero_parcela: i + 1, data_prevista: addMeses(plano.vencimento, i), valor_parcela: v,
       comissao_parcela: r2(v * pct / 100), status: 'pendente',
+      ume_payment_id: String(pagamentoRenegociacao(fechado.data, i + 1)?.paymentId ?? '') || null,
     })));
     if (e2) console.error('[iago-acordo] parcelas', e2.message);
   }
@@ -127,12 +137,12 @@ export async function efetivarAcordoIago(db: any, p: {
       `👤 Cliente: ${nome}`, `📱 Telefone: ${p.telefone}`, `🏦 Credor: ${label}`,
       `💰 Negociação: ${n === 1 ? `À vista ${fmt(plano.total)}` : `${n}x de ${fmt(plano.valores[0])} — total ${fmt(plano.total)}`}`,
       `📅 1º vencimento: ${br(plano.vencimento)}`, `⏱️ Atraso: ${dias} dias (comissão ${pct}%)`,
-      pixCode || invoiceUrl ? '⚡ PIX/boleto enviado na conversa.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.',
+      pagamentoValido ? '⚡ PIX/boleto enviado na conversa.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.',
       acordoId ? '✅ Lançado no seu login em Meus Acordos.' : '⚠️ Falha ao lançar em Meus Acordos — lançar manualmente.',
     ].join('\n'),
   }).catch((e: unknown) => console.error('[iago-acordo] aviso', String(e)));
 
-  return { ok: true, credor: label, nome, parcelas: n, valores: plano.valores, total: plano.total, vencimento: plano.vencimento, pixCode, invoiceUrl, acordoId };
+  return { ok: true, credor: label, nome, parcelas: n, valores: plano.valores, total: plano.total, vencimento: plano.vencimento, pixCode, invoiceUrl, barcode, acordoId };
 }
 
 export function mensagemAcordoIago(r: Extract<ResultadoAcordoIago, { ok: true }>, primeiroNome: string): string {
@@ -142,13 +152,14 @@ export function mensagemAcordoIago(r: Extract<ResultadoAcordoIago, { ok: true }>
     `📅 *Vencimento da 1ª parcela:* ${br(r.vencimento)}`,
     r.pixCode ? `\n🔑 *PIX copia e cola:*\n${r.pixCode}` : null,
     r.invoiceUrl ? `\n📄 *Boleto (PDF):* ${r.invoiceUrl}` : null,
+    !r.invoiceUrl && r.barcode ? `\n📄 *Linha digitável do boleto:*\n${r.barcode}` : null,
     '\nAssim que pagar, me avise por aqui! 🙏',
   ].filter(Boolean).join('\n');
 }
 
 /** Mensagem enviada logo após o PIX/boleto, com o portal de cada credor. */
 export function mensagemPosPixIago(r: Extract<ResultadoAcordoIago, { ok: true }>): string | null {
-  if (!r.pixCode && !r.invoiceUrl) return null;
+  if (!r.pixCode && !r.invoiceUrl && !r.barcode) return null;
   if (r.credor === 'Odres Cred') return [
     'Assim que realizar o pagamento, me encaminhe o comprovante por gentileza para agilizarmos a liberação do seu telefone.',
     '', '✅ *Pagando via PIX, seu telefone é desbloqueado em até 2h!*',

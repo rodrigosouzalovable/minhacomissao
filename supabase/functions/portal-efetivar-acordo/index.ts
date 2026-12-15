@@ -11,6 +11,7 @@ import { consultarUme } from '../_shared/ume-desconto.ts';
 import { notificarAdmin } from '../_shared/notificar-admin.ts';
 import { enviarConfirmacaoPortal } from '../_shared/portal-confirmacao-cliente.ts';
 import { usaOdres0202, ehFimDeSemanaBRT, ehDepoisDas17BRT, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
+import { pagamentoRenegociacao } from '../_shared/ume-cobranca.ts';
 
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const CARTEIRA: Record<'ume' | 'odres_cred', string> = { ume: '201845262', odres_cred: '217490215' };
@@ -89,12 +90,20 @@ Deno.serve(async (req) => {
       return fallback('Identificamos uma negociação anterior para o seu CPF que precisa ser liberada pela nossa equipe. Fale conosco no WhatsApp para formalizar esta proposta.', 'ume_fechamento');
     }
 
-    // PIX/boleto da 1ª parcela
-    const bol = await umeApi.gerarBoletoUnico(ambiente, corpo.borrowerId, b.primeiroVencimento);
+    // PIX/boleto da 1ª parcela do acordo recém-criado. A API nova não permite
+    // mais pedir uma cobrança genérica só pelo cliente: exige acordo + pagamento.
+    const renegotiationId = String((fechado.data as Record<string, unknown> | null)?.renegotiationId ?? '');
+    const pagamento1 = pagamentoRenegociacao(fechado.data, 1);
+    const paymentId = String(pagamento1?.paymentId ?? '');
+    const bol = renegotiationId && paymentId
+      ? await umeApi.gerarBoletoAcordo(ambiente, corpo.borrowerId, renegotiationId, [paymentId], b.primeiroVencimento)
+      : { status: 422, ok: false, data: { title: 'RENEGOTIATION_PAYMENT_NOT_FOUND', message: 'A UME não devolveu os identificadores da 1ª parcela.' } };
     const d = (bol.data ?? {}) as Record<string, unknown>;
     if (!bol.ok) console.warn('[portal-efetivar] boleto recusado pela UME', bol.status, JSON.stringify(bol.data).slice(0, 300));
-    const boleto = bol.ok ? { valor: Number(d.invoiceTotalValue ?? 0) || null, vencimento: String(d.invoiceDueDate ?? b.primeiroVencimento), pixCode: String(d.pixCode ?? ''), invoiceUrl: String(d.invoiceUrl ?? ''), pixQrCodeUrl: String(d.pixQrCodeUrl ?? ''), barcode: String(d.barcode ?? '') } : null;
-    if (bol.ok) await db.from('ume_boleto_log').insert({ user_id: ADMIN_USER_ID, cpf: b.cpf, borrower_id: corpo.borrowerId, invoice_id: String(d.id ?? '') || null, valor: boleto!.valor, vencimento: boleto!.vencimento, invoice_url: boleto!.invoiceUrl || null, origem: 'atendente', ambiente });
+    const boletoBruto = bol.ok ? { valor: Number(d.invoiceTotalValue ?? d.amount ?? 0) || null, vencimento: String(d.invoiceDueDate ?? d.dueDate ?? b.primeiroVencimento), pixCode: String(d.pixCode ?? ''), invoiceUrl: String(d.invoiceUrl ?? ''), pixQrCodeUrl: String(d.pixQrCodeUrl ?? ''), barcode: String(d.barcode ?? '') } : null;
+    const boleto = boletoBruto && (boletoBruto.pixCode || boletoBruto.invoiceUrl || boletoBruto.barcode) ? boletoBruto : null;
+    if (bol.ok && !boleto) console.warn('[portal-efetivar] UME respondeu sem meio de pagamento');
+    if (boleto) await db.from('ume_boleto_log').insert({ user_id: ADMIN_USER_ID, cpf: b.cpf, borrower_id: corpo.borrowerId, invoice_id: String(d.invoiceId ?? d.id ?? '') || null, valor: boleto.valor, vencimento: boleto.vencimento, invoice_url: boleto.invoiceUrl || null, origem: 'atendente', ambiente });
 
     // Lançamento no login do administrador
     const dias = Math.max(1, Math.floor((Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${parc[0].vencimento}T00:00:00Z`)) / 86400000));
@@ -110,11 +119,20 @@ Deno.serve(async (req) => {
       dias_atraso: dias, percentual_comissao: pct, comissao_total: r2(valores.reduce((s, v) => s + v * pct / 100, 0)),
       observacoes: `Acordo fechado pelo cliente no portal (${label}) — ${ambiente.toUpperCase()}${boleto ? ' — PIX/boleto emitido' : ' — boleto pendente'}`,
       empresa: empresaDoPortal(credorReal), boleto_enviado: !!boleto, termo_formalizacao_status: 'pendente',
+      ume_renegotiation_id: renegotiationId || null,
     }).select('id').single();
     if (error) console.error('[portal-efetivar] lançamento', error.message);
     else {
       acordoId = acordo.id;
-      const { error: e2 } = await db.from('pagamentos').insert(valores.map((v, i) => ({ acordo_id: acordo.id, numero_parcela: i + 1, data_prevista: addMonths(b.primeiroVencimento, i), valor_parcela: v, comissao_parcela: r2(v * pct / 100), status: 'pendente' })));
+      const { error: e2 } = await db.from('pagamentos').insert(valores.map((v, i) => ({
+        acordo_id: acordo.id,
+        numero_parcela: i + 1,
+        data_prevista: addMonths(b.primeiroVencimento, i),
+        valor_parcela: v,
+        comissao_parcela: r2(v * pct / 100),
+        status: 'pendente',
+        ume_payment_id: String(pagamentoRenegociacao(fechado.data, i + 1)?.paymentId ?? '') || null,
+      })));
       if (e2) console.error('[portal-efetivar] parcelas', e2.message);
     }
 
@@ -124,6 +142,7 @@ Deno.serve(async (req) => {
       `💰 Negociação: ${negoc}`, `📅 1º vencimento: ${br(b.primeiroVencimento)}`,
       ...(boleto?.pixCode ? ['', '*PIX copia e cola da 1ª parcela:*', boleto.pixCode] : []),
       ...(boleto?.invoiceUrl ? ['', `📄 Boleto: ${boleto.invoiceUrl}`] : []),
+      ...(!boleto?.invoiceUrl && boleto?.barcode ? ['', '*Linha digitável do boleto:*', boleto.barcode] : []),
       ...(credorReal !== 'ume' ? ['', 'Pagando via PIX, o desbloqueio do telefone ocorre em até 2 horas.'] : []),
       '', 'Qualquer dúvida, é só responder esta mensagem.',
     ].join('\n');
@@ -136,6 +155,7 @@ Deno.serve(async (req) => {
         ? textoConfirmacaoOdres({ nome, parcelas: n, valorParcela: valores[0], total, vencimento: b.primeiroVencimento, pixCode: boleto?.pixCode, invoiceUrl: boleto?.invoiceUrl })
         : (boleto?.pixCode ? [textoCliente.replace(/\n\n\*PIX copia e cola da 1ª parcela:\*\n[^\n]*/, ''), String(boleto.pixCode).trim()] : [textoCliente]);
       conf = await enviarPeloOdres0202(db, b.telefone, textos).catch((e) => ({ ok: false, motivo: String(e) }));
+      if (conf.ok && !boleto?.pixCode && boleto?.barcode && !boleto?.invoiceUrl) conf = await enviarPeloOdres0202(db, b.telefone, [`Linha digitável do boleto: ${boleto.barcode}`]).catch((e) => ({ ok: false, motivo: String(e) }));
       console.log('[portal-efetivar] confirmação 0202', conf);
     }
     if (!conf.ok && !soPor0202) conf = await enviarConfirmacaoPortal(db, b.telefone, { nome, parcelas: n, valorParcela: valores[0], vencimento: b.primeiroVencimento, credor: String(credorReal || label), cpf: b.cpf }).catch((e) => ({ ok: false, motivo: String(e) }));
@@ -150,7 +170,7 @@ Deno.serve(async (req) => {
         `👤 Cliente: ${nome}`, `📄 CPF: ${cpfFmt}`, `📱 Telefone: ${b.telefone}`, `🏦 Credor: ${label}`,
         `💰 Negociação: ${n === 1 ? `À vista ${money(total)}` : `${n}x de ${money(valores[0])}${valores[n - 1] !== valores[0] ? ` (última ${money(valores[n - 1])})` : ''} — total ${money(total)}`}`,
         `📌 Principal: ${money(r2(principal))}`, `📅 1º vencimento: ${br(b.primeiroVencimento)}`, `⏱️ Atraso: ${dias} dias (comissão ${pct}%)`,
-        `⚡ ${boleto ? 'PIX/boleto da 1ª parcela emitido e exibido ao cliente.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.'}`,
+        `${boleto ? '⚡ PIX/boleto da 1ª parcela emitido e exibido ao cliente.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.'}`,
         conf.ok ? (conf.motivo === 'odres_0202' ? '📲 Confirmação enviada pelo número 62 98181-0202.' : '📲 Confirmação enviada à Meta (se não for entregue, o sistema tenta outro número e avisa).') : `⚠️ Confirmação NÃO enviada ao cliente (${conf.motivo}) — enviar manualmente.`,
         acordoId ? '✅ Lançado no seu login em Meus Acordos.' : '⚠️ Falha ao lançar em Meus Acordos — lançar manualmente.',
       ].join('\n'),

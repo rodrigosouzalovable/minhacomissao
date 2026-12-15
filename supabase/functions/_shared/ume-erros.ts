@@ -2,6 +2,20 @@
 type Regra = { re: RegExp; msg: (m: RegExpMatchArray) => string };
 
 const REGRAS: Regra[] = [
+  { re: /RENEGOTIATION_ID_MISSING|PAYMENT_ID_MISSING/i,
+    msg: () => 'Este acordo foi criado antes da nova integração e não tem os códigos exigidos pela UME. Emita a segunda via no backoffice, sem gerar uma cobrança da dívida errada.' },
+  { re: /PENDING_INVOICE_ALREADY_EXISTS/i,
+    msg: () => 'Já existe um boleto pendente para essas parcelas. Use o boleto pendente ou aguarde o vencimento; não gere outro.' },
+  { re: /RENEGOTIATION_PAYMENT_NOT_FOUND/i,
+    msg: () => 'A parcela do acordo não foi encontrada na UME. Confira o acordo no backoffice antes de tentar novamente.' },
+  { re: /INSTALLMENT_NOT_FOUND/i,
+    msg: () => 'A parcela não foi encontrada na UME ou não pertence a este cliente. Atualize a carteira e confira os dados antes de tentar novamente.' },
+  { re: /PAST_FIRST_PAYMENT|PAST_UPFRONT_PAYMENT/i,
+    msg: () => 'A data do primeiro pagamento está no passado. Escolha hoje ou uma data futura.' },
+  { re: /PAYMENT_BELOW_MINIMUM_VALUE|UPFRONT_PAYMENT_BELOW_MINIMUM_VALUE/i,
+    msg: () => 'O valor da parcela ficou abaixo do mínimo aceito pela UME. Diminua o número de parcelas.' },
+  { re: /ABOVE_MAXIMUM_DISCOUNT|MONETARY_DISCOUNT_ABOVE_DEBT/i,
+    msg: () => 'O desconto passou do limite permitido pela UME. Aumente o total do acordo.' },
   { re: /installment\s+(\d+)\s+was\s+paid\s+in\s+previous\s+renegotiation\s+(\d+)/i,
     msg: (m) => `A parcela ${m[1]} já foi paga no acordo anterior ${m[2]} e não pode entrar em um novo acordo. Tire essa parcela da seleção ou confira o acordo ${m[2]} no backoffice.` },
   { re: /installment\s+(\d+).*(already|is)\s+(in|part of)\s+(an?\s+)?(open|active|another)\s+renegotiation/i,

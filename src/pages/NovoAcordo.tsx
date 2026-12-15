@@ -630,6 +630,7 @@ export default function NovoAcordo() {
         numero_parcela: p.numero_parcela,
         status: p.status,
         valor_parcela: p.valor_parcela,
+        ume_payment_id: null,
       })) });
     } catch (err) {
       if (err instanceof z.ZodError) {

@@ -11,4 +11,10 @@ describe('traduzirErroUme', () => {
   it('parcela paga em acordo anterior continua reconhecida', () => {
     expect(traduzirErroUme('installment 8840312 was paid in previous renegotiation 403')).toMatch(/já foi paga/);
   });
+  it('acordo antigo sem identificadores orienta o backoffice', () => {
+    expect(traduzirErroUme('PAYMENT_ID_MISSING')).toMatch(/backoffice/);
+  });
+  it('boleto pendente não deve ser gerado novamente', () => {
+    expect(traduzirErroUme('PENDING_INVOICE_ALREADY_EXISTS')).toMatch(/Já existe um boleto pendente/);
+  });
 });

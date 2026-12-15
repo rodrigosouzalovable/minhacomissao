@@ -27,12 +27,12 @@ import {
   ehPropostaPortal,
 } from '../_shared/iago.ts';
 import { consultarUme, propostaDaUme } from '../_shared/ume-desconto.ts';
-import { umeApi } from '../_shared/ume-api.ts';
 import { detectarPropostaPreviaNoHistorico, type PropostaPrevia } from '../_shared/proposta-previa.ts';
 import { ehBotaoQueroBoleto, ehBotaoSegundaVia, credorBoletoAutomatico, vencimentoDiaUtil, valorParcelaAcordo, valorCompativelComParcela } from '../_shared/boleto-imediato.ts';
 import { contaUmeDaInstancia, alvoUme } from '../_shared/ume-conta.ts';
 import { atenderRespostaCadastral } from '../_shared/recuperacao-cadastral-resposta.ts';
 import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago } from '../_shared/iago-acordo-auto.ts';
+import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
 
 const MSG_NUMERO_ERRADO = 'Entendi, obrigado pela atenção e desculpe o incômodo. Tenha um ótimo dia! 🙏';
 
@@ -238,9 +238,16 @@ Deno.serve(async (req) => {
           if (consulta.encontrado && consulta.borrowerId) {
             const ambiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
             const venc = vencimentoDiaUtil(hojeSP());
-            const r = await umeApi.gerarBoletoUnico(alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), consulta.borrowerId, venc);
+            const r = await gerarBoletoCpf(supabase, alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), {
+              cpf: cpfBol, borrowerId: consulta.borrowerId, vencimento: venc,
+            });
             if (r.ok) {
               const d = r.data as Record<string, unknown>;
+              if (!d.pixCode && !d.invoiceUrl && !d.barcode) {
+                console.error('[IAGO] boleto imediato sem meio de pagamento', { contato_id });
+                await liberar();
+                return json({ success: false, skipped: 'UME não devolveu meio de pagamento' });
+              }
               const valor = Number(d.invoiceTotalValue ?? 0) || null;
               const vencIso = String(d.invoiceDueDate ?? venc).slice(0, 10);
               const parcelaAc = await valorParcelaAcordo(supabase, cpfBol);
@@ -257,6 +264,7 @@ Deno.serve(async (req) => {
                 `📅 *Vencimento:* ${vencIso.split('-').reverse().join('/')}`,
                 d.pixCode ? `\n🔑 *PIX copia e cola:*\n${d.pixCode}` : null,
                 d.invoiceUrl ? `\n📄 *Boleto (PDF):* ${d.invoiceUrl}` : null,
+                !d.invoiceUrl && d.barcode ? `\n📄 *Linha digitável do boleto:*\n${d.barcode}` : null,
               ].filter(Boolean).join('\n');
               await enviarTexto(supabase, contato, txt.slice(0, 3500));
               reservado = false; // enviado: mantém a reserva do dia
@@ -1117,9 +1125,12 @@ Deno.serve(async (req) => {
           const consulta = idSftp ?? await consultarUme(supabase, cpf, { perfil: 'essencial', aguardarCache: false });
           if (!consulta.encontrado || !consulta.borrowerId) return false;
           const ambiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
-          const r = await umeApi.gerarBoletoUnico(alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), consulta.borrowerId, venc);
+          const r = await gerarBoletoCpf(supabase, alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), {
+            cpf, borrowerId: consulta.borrowerId, vencimento: venc,
+          });
           if (!r.ok) { console.error('[IAGO] repescagem: UME recusou', r.status); return false; }
           const d = r.data as Record<string, unknown>;
+          if (!d.pixCode && !d.invoiceUrl && !d.barcode) { console.error('[IAGO] repescagem sem meio de pagamento'); return false; }
           const valor = Number(d.invoiceTotalValue ?? 0) || null;
           const vencIso = String(d.invoiceDueDate ?? venc).slice(0, 10);
           const parcelaRep = await valorParcelaAcordo(supabase, cpf);
@@ -1134,6 +1145,7 @@ Deno.serve(async (req) => {
             `📅 *Vencimento:* ${br(vencIso)}`,
             d.pixCode ? `\n🔑 *PIX copia e cola:*\n${d.pixCode}` : null,
             d.invoiceUrl ? `\n📄 *Boleto (PDF):* ${d.invoiceUrl}` : null,
+            !d.invoiceUrl && d.barcode ? `\n📄 *Linha digitável do boleto:*\n${d.barcode}` : null,
           ].filter(Boolean).join('\n');
           await enviarTexto(supabase, contato, txt.slice(0, 3500));
           await supabase.from('ume_boleto_log').insert({
@@ -1210,7 +1222,9 @@ Deno.serve(async (req) => {
         if (consultaBol.encontrado && consultaBol.borrowerId) {
           const ambiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
           const venc = vencimentoDiaUtil(hojeSP());
-          const r = await umeApi.gerarBoletoUnico(alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), consultaBol.borrowerId, venc);
+          const r = await gerarBoletoCpf(supabase, alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), {
+            cpf, borrowerId: consultaBol.borrowerId, vencimento: venc,
+          });
           if (r.ok) {
             const d = r.data as Record<string, unknown>;
             const valor = Number(d.invoiceTotalValue ?? 0) || null;
@@ -1222,6 +1236,7 @@ Deno.serve(async (req) => {
               `📅 *Vencimento:* ${vencIso.split('-').reverse().join('/')}`,
               d.pixCode ? `\n🔑 *PIX copia e cola:*\n${d.pixCode}` : null,
               d.invoiceUrl ? `\n📄 *Boleto (PDF):* ${d.invoiceUrl}` : null,
+              !d.invoiceUrl && d.barcode ? `\n📄 *Linha digitável do boleto:*\n${d.barcode}` : null,
             ].filter(Boolean).join('\n');
             await enviarTexto(supabase, contato, textoBoleto.slice(0, 3500));
             await supabase.from('ume_boleto_log').insert({

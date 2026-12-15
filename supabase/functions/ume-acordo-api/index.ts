@@ -144,10 +144,12 @@ Deno.serve(async (req) => {
     }
     const r = b.acao === 'simular'
       ? await umeApi.simularRenegociacao(alvoUme(ambiente, conta), corpo)
-      : tokenAtendente
-        ? await umeApi.fecharAcordoComoAtendente(ambiente, tokenAtendente, corpo)
-        : await umeApi.fecharAcordo(alvoUme(ambiente, conta), { ...corpo, operador: undefined }); // modo provisório: conta da empresa
-    if (b.acao === 'efetivar' && tokenAtendente && (r.status === 401 || r.status === 403)) {
+      : conta === 'padrao'
+        ? await umeApi.fecharAcordo(alvoUme(ambiente, conta), { ...corpo, operador: undefined })
+        : tokenAtendente
+          ? await umeApi.fecharAcordoComoAtendente(ambiente, tokenAtendente, corpo)
+          : await umeApi.fecharAcordo(alvoUme(ambiente, conta), { ...corpo, operador: undefined });
+    if (b.acao === 'efetivar' && conta !== 'padrao' && tokenAtendente && (r.status === 401 || r.status === 403)) {
       return json({ success: false, error: 'login_ume', message: 'A UME recusou seu login. Entre de novo no quadro "Login UME" para o acordo sair no seu nome.' });
     }
     if (r.data && typeof r.data === 'object') (r.data as Record<string, unknown>).lancadoPor = { umeLogin: operador?.nome, operatorId: operador?.operatorId ?? null };

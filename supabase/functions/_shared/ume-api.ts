@@ -1,6 +1,7 @@
-// Cliente da API oficial da UME (Keycloak + BFF "saas-consultancy").
-// Regras do manual: token reutilizado até expirar, header X-Authorization,
-// sem chamadas em lote e no máximo 30 requisições por minuto.
+// Cliente das APIs oficiais da UME. A conta Souza e Ribeiro usa a API nova de
+// external-integrations; a conta do parceiro permanece isolada na API anterior até
+// receber suas próprias credenciais novas. Tokens são reutilizados até expirar e o
+// limite de 30 requisições por minuto inclui a autenticação.
 
 export type UmeAmbiente = 'dev' | 'prd';
 /** Conta UME usada: 'padrao' = Souza e Ribeiro; 'amaral' = loja do parceiro Thiago Nogueira. */
@@ -11,6 +12,7 @@ const BASES: Record<UmeAmbiente, string> = {
   prd: 'https://api.ume.com.br',
 };
 const COORD = '/communications/saas-consultancy/coordinator/v1';
+const EXTERNAL = '/integrations/external-integrations-api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36';
 export const UME_ASSESSORIA = 'Souza e Ribeiro';
 
@@ -26,8 +28,10 @@ async function aguardarVez() {
 
 const tokens = new Map<string, { token: string; expiraEm: number }>();
 
-function credenciais(amb: UmeAmbiente, conta: UmeConta = 'padrao') {
-  const p = (conta === 'amaral' ? 'UME_AMARAL_' : 'UME_') + (amb === 'dev' ? 'DEV_' : 'PRD_');
+function credenciais(amb: UmeAmbiente, conta: UmeConta = 'padrao', externa = false) {
+  const p = externa && conta === 'padrao'
+    ? `UME_EXT_${amb === 'dev' ? 'DEV' : 'PRD'}_`
+    : (conta === 'amaral' ? 'UME_AMARAL_' : 'UME_') + (amb === 'dev' ? 'DEV_' : 'PRD_');
   const c = {
     client_id: Deno.env.get(`${p}CLIENT_ID`) ?? '',
     client_secret: Deno.env.get(`${p}CLIENT_SECRET`) ?? '',
@@ -43,17 +47,18 @@ export async function obterTokenUme(amb: UmeAmbiente, forcar = false, conta: Ume
   const atual = tokens.get(chave);
   if (!forcar && atual && atual.expiraEm > Date.now()) return atual.token;
   await aguardarVez();
-  const resp = await fetch(`${BASES[amb]}/keycloak/realms/consultancy/protocol/openid-connect/token`, {
+  const realm = conta === 'padrao' ? 'external-integrations' : 'consultancy';
+  const resp = await fetch(`${BASES[amb]}/keycloak/realms/${realm}/protocol/openid-connect/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
-    body: new URLSearchParams({ grant_type: 'password', ...credenciais(amb, conta) }),
+    body: new URLSearchParams({ grant_type: 'password', ...credenciais(amb, conta, conta === 'padrao') }),
     signal: AbortSignal.timeout(15_000),
   });
   const txt = await resp.text();
   if (!resp.ok) throw new Error(`ume_auth_${resp.status}`);
   const j = JSON.parse(txt);
+  if (!j.access_token) throw new Error('ume_auth_sem_token');
   const seg = Number(j.expires_in) || 300;
-  // renova 60s antes de expirar
   tokens.set(chave, { token: j.access_token, expiraEm: Date.now() + Math.max(30, seg - 60) * 1000 });
   return j.access_token;
 }
@@ -69,9 +74,20 @@ export const alvoConta = (amb: UmeAmbiente, conta: UmeConta = 'padrao'): UmeAlvo
 
 export const UME_BASES = BASES;
 export const UME_UA = UA;
+/** Credenciais antigas usadas somente pelo login individual no backoffice. */
 export function umeClient(amb: UmeAmbiente, conta: UmeConta = 'padrao') {
   const c = credenciais(amb, conta);
   return { client_id: c.client_id, client_secret: c.client_secret };
+}
+
+function tratarErroNovo(data: unknown): unknown {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return data;
+  const d = data as Record<string, unknown>;
+  return {
+    ...d,
+    ...(!d.message && d.title ? { message: d.title } : {}),
+    ...(!d.error && d.title ? { error: d.title } : {}),
+  };
 }
 
 export async function chamarUme(
@@ -81,15 +97,18 @@ export async function chamarUme(
   body?: unknown,
 ): Promise<UmeResposta> {
   const amb = ambDe(alvo);
-  const tokenUsuario = typeof alvo === 'string' ? null : alvo.token ?? null;
   const conta = contaDe(alvo);
+  // O token individual do backoffice não é aceito pela API nova. Na conta padrão,
+  // toda operação de cobrança usa a credencial da assessoria.
+  const tokenUsuario = conta === 'padrao' ? null : typeof alvo === 'string' ? null : alvo.token ?? null;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     const token = tokenUsuario ?? await obterTokenUme(amb, tentativa > 0, conta);
     await aguardarVez();
-    const resp = await fetch(`${BASES[amb]}${COORD}${caminho}`, {
+    const externa = conta === 'padrao';
+    const resp = await fetch(`${BASES[amb]}${externa ? EXTERNAL : COORD}${caminho}`, {
       method: metodo,
       headers: {
-        'X-Authorization': `Bearer ${token}`,
+        [externa ? 'Authorization' : 'X-Authorization']: `Bearer ${token}`,
         'User-Agent': UA,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
@@ -99,31 +118,77 @@ export async function chamarUme(
     const txt = await resp.text();
     let data: unknown = null;
     try { data = txt ? JSON.parse(txt) : null; } catch { data = { raw: txt.slice(0, 2000) }; }
+    data = tratarErroNovo(data);
     if (resp.status === 401 && tokenUsuario) throw new Error('ume_login_expirado');
+    // Só repete depois de um 401: nesse caso a operação não foi aceita. Timeout,
+    // 5xx e qualquer outro resultado não são repetidos porque a API não é idempotente.
     if (resp.status === 401 && tentativa === 0) { tokens.delete(`${conta}:${amb}`); continue; }
     return { status: resp.status, ok: resp.ok, data };
   }
   return { status: 401, ok: false, data: null };
 }
 
+/** Converte os formatos antigo e novo em um único formato consumido pelas telas. */
+export function normalizarBoletoUme(raw: unknown, vencimento: string): Record<string, unknown> {
+  const d = (Array.isArray(raw) ? raw[0] : (raw as any)?.invoices?.[0] ?? (raw as any)?.data?.[0] ?? raw ?? {}) as Record<string, any>;
+  const metodos = Array.isArray(d.paymentMethods) ? d.paymentMethods : [];
+  const pix = metodos.find((m: any) => String(m?.type ?? '').toUpperCase() === 'PIX');
+  const boleto = metodos.find((m: any) => String(m?.type ?? '').toUpperCase() === 'BANK_SLIP');
+  const id = String(d.invoiceId ?? d.id ?? '');
+  const valor = Number(d.amount ?? d.invoiceTotalValue ?? d.totalValue ?? 0) || null;
+  const venc = String(d.dueDate ?? d.invoiceDueDate ?? vencimento).slice(0, 10);
+  return {
+    ...d,
+    id,
+    invoiceId: id,
+    amount: valor,
+    invoiceTotalValue: valor,
+    dueDate: venc,
+    invoiceDueDate: venc,
+    pixCode: String(d.pixCode ?? pix?.code ?? ''),
+    invoiceUrl: String(d.invoiceUrl ?? d.url ?? ''),
+    pixQrCodeUrl: String(d.pixQrCodeUrl ?? ''),
+    barcode: String(d.barcode ?? boleto?.code ?? ''),
+  };
+}
+
+function comBoleto(r: UmeResposta, vencimento: string): UmeResposta {
+  return { ...r, data: r.ok ? normalizarBoletoUme(r.data, vencimento) : r.data };
+}
+
 export const umeApi = {
-  simularBoletos: (amb: UmeAlvo, idsOrdem: Array<string | number>, data: string) => {
-    // A API real espera os IDs separados por vírgula em um único parâmetro
-    // "installmentsIds" (o manual cita id_order repetido).
-    const qs = new URLSearchParams();
-    qs.set('installmentsIds', idsOrdem.map(String).join(','));
-    qs.set('date', data);
-    return chamarUme(amb, 'GET', `/contracts/simulate-multiple-installments?${qs}`);
+  simularBoletos: (amb: UmeAlvo, borrowerId: string, idsOrdem: Array<string | number>, data: string) =>
+    contaDe(amb) === 'padrao'
+      ? chamarUme(amb, 'POST', '/collections/invoices/simulation', { customerId: borrowerId, installmentIds: idsOrdem.map(String), dueDate: data })
+      : (() => {
+        const qs = new URLSearchParams();
+        qs.set('installmentsIds', idsOrdem.map(String).join(','));
+        qs.set('date', data);
+        return chamarUme(amb, 'GET', `/contracts/simulate-multiple-installments?${qs}`);
+      })(),
+  gerarBoletos: async (amb: UmeAlvo, borrowerId: string, installmentsIds: Array<string | number>, dueDate: string, operador?: UmeOperador) => {
+    const r = await comFallback(amb, (a) => contaDe(a) === 'padrao'
+      ? chamarUme(a, 'POST', '/collections/invoices', { customerId: borrowerId, installmentIds: installmentsIds.map(String), dueDate })
+      : chamarUme(a, 'POST', '/invoices/multiple', { installmentsIds: installmentsIds.map(String), dueDate, ...campoOperador(operador, contaDe(a)) }));
+    return comBoleto(r, dueDate);
   },
-  gerarBoletos: (amb: UmeAlvo, installmentsIds: Array<string | number>, dueDate: string, operador?: UmeOperador) =>
-    comFallback(amb, (a) => chamarUme(a, 'POST', '/invoices/multiple', { installmentsIds: installmentsIds.map(String), dueDate, ...campoOperador(operador, contaDe(amb)) })),
-  gerarBoletoUnico: (amb: UmeAlvo, borrowerId: string, dueDate: string, operador?: UmeOperador) =>
-    comFallback(amb, (a) => chamarUme(a, 'POST', '/invoices/chatbot', { borrowerId, dueDate, ...campoOperador(operador, contaDe(amb)) })),
+  gerarBoletoAcordo: async (amb: UmeAlvo, borrowerId: string, renegotiationId: string, paymentIds: Array<string | number>, dueDate: string) => {
+    const r = await comFallback(amb, (a) => chamarUme(a, 'POST', `/collections/renegotiations/${encodeURIComponent(renegotiationId)}/invoices`, {
+      customerId: borrowerId, paymentIds: paymentIds.map(String), dueDate,
+    }));
+    return comBoleto(r, dueDate);
+  },
+  /** Mantido apenas para a conta legada do parceiro. */
+  gerarBoletoUnico: async (amb: UmeAlvo, borrowerId: string, dueDate: string, operador?: UmeOperador) => {
+    if (contaDe(amb) === 'padrao') return { status: 400, ok: false, data: { title: 'INSTALLMENT_IDS_REQUIRED', message: 'Informe a parcela da dívida ou do acordo.' } } as UmeResposta;
+    const r = await comFallback(amb, (a) => chamarUme(a, 'POST', '/invoices/chatbot', { borrowerId, dueDate, ...campoOperador(operador, contaDe(a)) }));
+    return comBoleto(r, dueDate);
+  },
   simularRenegociacao: (amb: UmeAlvo, p: UmeRenegociacao) =>
-    chamarUme(amb, 'POST', '/renegotiations/simulations', corpoReneg(p, contaDe(amb))),
+    chamarUme(amb, 'POST', contaDe(amb) === 'padrao' ? '/collections/renegotiations/simulation' : '/renegotiations/simulations', corpoReneg(p, contaDe(amb))),
   fecharAcordo: (amb: UmeAlvo, p: UmeRenegociacao) =>
-    comFallback(amb, (a) => chamarUme(a, 'POST', '/renegotiations', corpoReneg(p, contaDe(amb)))),
-  /** Acordo pelo mesmo caminho do backoffice, com o login do atendente: a UME grava ele como operador. Sem fallback para a conta da empresa. */
+    comFallback(amb, (a) => chamarUme(a, 'POST', contaDe(a) === 'padrao' ? '/collections/renegotiations' : '/renegotiations', corpoReneg(p, contaDe(a)))),
+  /** Acordo pelo backoffice, com o login do atendente. Usado somente pela conta legada do parceiro. */
   fecharAcordoComoAtendente: (amb: UmeAmbiente, token: string, p: UmeRenegociacao) =>
     chamarBackoffice(amb, token, 'POST', '/collections/renegotiations', {
       customerId: p.borrowerId,
@@ -135,7 +200,7 @@ export const umeApi = {
     }),
 };
 
-// API do backoffice interno (a mesma do site backoffice.ume.com.br/v2), autenticada pelo login do atendente.
+// API do backoffice interno, autenticada pelo login do atendente.
 const BFF_BACKOFFICE: Record<UmeAmbiente, string> = {
   dev: 'https://dev-api.ume.com.br/operations/bff-internal-backoffice',
   prd: 'https://api.ume.com.br/operations/bff-internal-backoffice',
@@ -160,9 +225,10 @@ export async function chamarBackoffice(amb: UmeAmbiente, token: string, metodo: 
 export type UmeOperador = { nome: string; operatorId?: string };
 export const UME_NOME_CONTA: Record<UmeConta, string> = { padrao: UME_ASSESSORIA, amaral: 'Amaral' };
 const campoOperador = (o?: UmeOperador, conta: UmeConta = 'padrao') => ({ generatedAt: o?.nome || UME_NOME_CONTA[conta], ...(o?.operatorId ? { operatorId: o.operatorId } : {}) });
-// Tenta com o login do atendente; se a UME recusar esse acesso (401/403), usa a conta da empresa
-// mantendo o nome/código do operador no corpo.
+
 async function comFallback(alvo: UmeAlvo, f: (a: UmeAlvo) => Promise<UmeResposta>): Promise<UmeResposta> {
+  // A API externa da Souza e Ribeiro autentica a assessoria, não o atendente.
+  if (contaDe(alvo) === 'padrao') return f(alvoConta(ambDe(alvo), 'padrao'));
   if (typeof alvo === 'string') return f(alvo);
   try {
     const r = await f(alvo);
@@ -172,8 +238,6 @@ async function comFallback(alvo: UmeAlvo, f: (a: UmeAlvo) => Promise<UmeResposta
     if (String((e as Error)?.message) !== 'ume_login_expirado') throw e;
     console.warn('[ume-api] login do atendente expirado');
   }
-  // Volta para a conta do próprio alvo; se a conta do parceiro também for recusada
-  // (contrato de outra loja), emite pela conta da assessoria mantendo o operador no corpo.
   const conta = contaDe(alvo);
   const r2 = await f(alvoConta(alvo.amb, conta));
   if (conta === 'padrao' || (r2.status !== 401 && r2.status !== 403)) return r2;
@@ -188,14 +252,21 @@ export interface UmeRenegociacao {
   firstPaymentDueDate: string;
   numberOfPayments: number;
   interestRate: number;
-  /** Operador real (login UME do atendente); padrão = conta da assessoria. */
   operador?: { nome: string; operatorId?: string };
 }
 
-// A API real valida "installmentIds" (o manual escreve "installmentsIds").
-// IDs sempre como texto: números grandes podem chegar em notação científica.
-function corpoReneg(p: UmeRenegociacao, conta: UmeConta = 'padrao') {
+export function corpoReneg(p: UmeRenegociacao, conta: UmeConta = 'padrao') {
   const { installmentsIds, operador, ...resto } = p;
+  if (conta === 'padrao') {
+    return {
+      customerId: p.borrowerId,
+      installmentIds: installmentsIds.map(String),
+      discountAmount: p.monetaryDiscount,
+      firstPaymentDueDate: p.firstPaymentDueDate,
+      numberOfPayments: p.numberOfPayments,
+      monthlyInterestRate: p.interestRate / 100,
+    };
+  }
   return {
     ...resto,
     installmentIds: installmentsIds.map(String),

@@ -170,6 +170,7 @@ export type Database = {
           termo_formalizado_por: string | null
           termo_meta_contato_id: string | null
           termo_meta_instancia_id: string | null
+          ume_renegotiation_id: string | null
           user_id: string
           valor_parcela: number
           valor_total: number
@@ -204,6 +205,7 @@ export type Database = {
           termo_formalizado_por?: string | null
           termo_meta_contato_id?: string | null
           termo_meta_instancia_id?: string | null
+          ume_renegotiation_id?: string | null
           user_id: string
           valor_parcela: number
           valor_total: number
@@ -237,6 +239,7 @@ export type Database = {
           termo_formalizado_por?: string | null
           termo_meta_contato_id?: string | null
           termo_meta_instancia_id?: string | null
+          ume_renegotiation_id?: string | null
           user_id?: string
           valor_parcela?: number
           valor_total?: number
@@ -9961,6 +9964,7 @@ export type Database = {
           id: string
           numero_parcela: number
           status: string
+          ume_payment_id: string | null
           valor_parcela: number
         }
         ComputedFields: never
@@ -9973,6 +9977,7 @@ export type Database = {
           id?: string
           numero_parcela: number
           status?: string
+          ume_payment_id?: string | null
           valor_parcela: number
         }
         Update: {
@@ -9984,6 +9989,7 @@ export type Database = {
           id?: string
           numero_parcela?: number
           status?: string
+          ume_payment_id?: string | null
           valor_parcela?: number
         }
         Relationships: [
@@ -14212,6 +14218,7 @@ export type Database = {
           termo_formalizado_por: string | null
           termo_meta_contato_id: string | null
           termo_meta_instancia_id: string | null
+          ume_renegotiation_id: string | null
           user_id: string
           valor_parcela: number
           valor_total: number
@@ -14241,6 +14248,7 @@ export type Database = {
           id: string
           numero_parcela: number
           status: string
+          ume_payment_id: string | null
           valor_parcela: number
         }
         SetofOptions: {
@@ -14807,6 +14815,7 @@ export type Database = {
           termo_formalizado_por: string | null
           termo_meta_contato_id: string | null
           termo_meta_instancia_id: string | null
+          ume_renegotiation_id: string | null
           user_id: string
           valor_parcela: number
           valor_total: number
@@ -14857,6 +14866,7 @@ export type Database = {
           termo_formalizado_por: string | null
           termo_meta_contato_id: string | null
           termo_meta_instancia_id: string | null
+          ume_renegotiation_id: string | null
           user_id: string
           valor_parcela: number
           valor_total: number
@@ -14899,6 +14909,7 @@ export type Database = {
           termo_formalizado_por: string | null
           termo_meta_contato_id: string | null
           termo_meta_instancia_id: string | null
+          ume_renegotiation_id: string | null
           user_id: string
           valor_parcela: number
           valor_total: number

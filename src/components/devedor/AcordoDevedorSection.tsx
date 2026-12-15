@@ -406,6 +406,7 @@ export function AcordoDevedorSection({ cpf, userId, contratosIds, onContratosArq
         whatsapp_opt_in: false,
         whatsapp_opt_in_em: null,
         whatsapp_opt_in_origem: null,
+        ume_renegotiation_id: null,
       } satisfies Tables<'acordos'>;
       const pagamentosPdf = previewParcelas.map((p, index) => ({
         acordo_id: acordoId,
@@ -417,6 +418,7 @@ export function AcordoDevedorSection({ cpf, userId, contratosIds, onContratosArq
         numero_parcela: p.numero_parcela,
         status: 'pendente',
         valor_parcela: p.valor,
+        ume_payment_id: null,
       } satisfies Tables<'pagamentos'>));
       toast.success('Acordo criado. Emita o termo para finalizar.');
       setFormalizacao({ acordo: acordoPdf, pagamentos: pagamentosPdf });

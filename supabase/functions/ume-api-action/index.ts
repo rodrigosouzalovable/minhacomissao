@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'https://esm.sh/zod@3.23.8';
-import { chamarUme, obterTokenUme, umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
+import { obterTokenUme, umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -21,12 +21,10 @@ const reneg = z.object({
 });
 const Body = z.discriminatedUnion('acao', [
   z.object({ acao: z.literal('testar_conexao') }),
-  z.object({ acao: z.literal('simular_boletos'), idsOrdem: z.array(z.union([z.string(), z.number()])).min(1).max(50), data }),
-  z.object({ acao: z.literal('gerar_boletos'), installmentsIds: z.array(idParcela).min(1).max(200), dueDate: data }),
-  z.object({ acao: z.literal('gerar_boleto_unico'), borrowerId: z.string().min(1).max(100), dueDate: data }),
+  z.object({ acao: z.literal('simular_boletos'), borrowerId: z.string().min(1).max(100), idsOrdem: z.array(z.union([z.string(), z.number()])).min(1).max(50), data }),
+  z.object({ acao: z.literal('gerar_boletos'), borrowerId: z.string().min(1).max(100), installmentsIds: z.array(idParcela).min(1).max(200), dueDate: data }),
   z.object({ acao: z.literal('simular_renegociacao'), ...reneg.shape }),
   z.object({ acao: z.literal('fechar_acordo'), confirmar: z.literal(true), ...reneg.shape }),
-  z.object({ acao: z.literal('consultar_acordo'), acordoId: z.string().regex(/^\d{1,12}$/) }),
 ]);
 
 Deno.serve(async (req) => {
@@ -51,12 +49,10 @@ Deno.serve(async (req) => {
     let r: unknown;
     switch (b.acao) {
       case 'testar_conexao': await obterTokenUme(ambiente, true); r = { status: 200, ok: true, data: { autenticado: true } }; break;
-      case 'simular_boletos': r = await umeApi.simularBoletos(ambiente, b.idsOrdem, b.data); break;
-      case 'gerar_boletos': r = await umeApi.gerarBoletos(ambiente, b.installmentsIds, b.dueDate); break;
-      case 'gerar_boleto_unico': r = await umeApi.gerarBoletoUnico(ambiente, b.borrowerId, b.dueDate); break;
+      case 'simular_boletos': r = await umeApi.simularBoletos(ambiente, b.borrowerId, b.idsOrdem, b.data); break;
+      case 'gerar_boletos': r = await umeApi.gerarBoletos(ambiente, b.borrowerId, b.installmentsIds, b.dueDate); break;
       case 'simular_renegociacao': { const { acao: _a, ...p } = b; r = await umeApi.simularRenegociacao(ambiente, p); break; }
       case 'fechar_acordo': { const { acao: _a, confirmar: _c, ...p } = b; r = await umeApi.fecharAcordo(ambiente, p); break; }
-      case 'consultar_acordo': r = await chamarUme(ambiente, 'GET', `/renegotiations/${b.acordoId}`); break;
     }
     console.log('[ume-api-action]', { acao: b.acao, ambiente, ms: Date.now() - t0, status: (r as any)?.status });
     return json({ success: (r as any)?.ok === true, ambiente, ...(r as object) });

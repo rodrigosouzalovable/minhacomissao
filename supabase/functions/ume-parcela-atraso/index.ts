@@ -7,6 +7,7 @@ import { z } from 'https://esm.sh/zod@3.23.8';
 import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { traduzirErroUme } from '../_shared/ume-erros.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
+import { gerarBoletoCpf, vencimentoParaCobranca } from '../_shared/ume-cobranca.ts';
 import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
 
 const corsHeaders = {
@@ -32,7 +33,7 @@ Deno.serve(async (req) => {
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const rls = asCaller(caller);
     const fmtCpf = `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`;
-    const { data: acordos } = await rls.from('acordos').select('id, cliente_nome, criado_em')
+    const { data: acordos } = await rls.from('acordos').select('id, cliente_nome, criado_em, ume_renegotiation_id')
       .in('cliente_cpf', [cpf, fmtCpf]).eq('status', 'ativo').order('criado_em', { ascending: false }).limit(1);
     const acordo = acordos?.[0];
     const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
@@ -55,6 +56,67 @@ Deno.serve(async (req) => {
       if (!c?.encontrado || !c.borrowerId) return json({ success: false, message: 'Cliente não localizado na UME para este CPF.' });
       cli = { borrower_id: c.borrowerId, nome: c.nome || null, carteira: null };
       online = true;
+    }
+
+    const registrar = (b: { invoiceId: string; valor: number | null; vencimento: string; invoiceUrl: string }) => db.from('ume_boleto_log').insert({ user_id: caller.userId, cpf, borrower_id: String(cli!.borrower_id), invoice_id: b.invoiceId || null, valor: b.valor, vencimento: b.vencimento, invoice_url: b.invoiceUrl || null, origem: 'atendente', ambiente, ume_username: sessao?.username ?? null });
+
+    // Conta Souza e Ribeiro: a API nova escolhe explicitamente entre parcela de
+    // acordo e parcela original. Não tenta a rota antiga nem reemite após sucesso.
+    if (conta === 'padrao') {
+      let parcelaOriginalNova: any = null;
+      let totalOriginalNovo = 1;
+      if (!acordo && !online) {
+        let q = db.from('ume_carteira_parcelas').select('installment_id, contrato, vencimento, valor').eq('cpf', cpf);
+        if (cli!.carteira) q = q.eq('carteira', cli!.carteira);
+        const { data } = await q.order('vencimento').limit(500);
+        parcelaOriginalNova = data?.[0] ?? null;
+        totalOriginalNovo = (data ?? []).filter((x: any) => x.contrato === parcelaOriginalNova?.contrato).length || 1;
+      }
+      const listaIds = parcelaOriginalNova?.installment_id ? [String(parcelaOriginalNova.installment_id)] : undefined;
+      let parcelaNova: any = null;
+      let totalNovas = 0;
+      if (acordo) {
+        const { data: ps } = await rls.from('pagamentos').select('numero_parcela, valor_parcela, data_prevista')
+          .eq('acordo_id', acordo.id).neq('status', 'pago').order('numero_parcela', { ascending: true });
+        if (!ps?.length) return json({ success: false, message: 'Todas as parcelas deste acordo constam como pagas.' });
+        parcelaNova = ps[0];
+        totalNovas = ps.length;
+      }
+      const dataParcelaNova = parcelaNova?.data_prevista ?? parcelaOriginalNova?.vencimento;
+      const vencimentoNova = vencimentoParaCobranca(escolhido, dataParcelaNova, hoje);
+      const r = await gerarBoletoCpf(db, alvo, {
+        cpf,
+        borrowerId: String(cli!.borrower_id),
+        vencimento: vencimentoNova,
+        acordoId: acordo?.id,
+        numeroParcela: parcelaNova ? Number(parcelaNova.numero_parcela) : undefined,
+        installmentIds: listaIds,
+      });
+      if (!r.ok) {
+        const d = r.data as any;
+        const msg = String(d?.detail || d?.message || d?.title || `ume_http_${r.status}`);
+        return json({ success: false, message: traduzirErroUme(msg, 'a atualização da parcela', r.status) });
+      }
+      const d = r.data as any;
+      const boleto = {
+        invoiceId: String(d.invoiceId ?? d.id ?? ''), valor: Number(d.invoiceTotalValue ?? d.amount ?? 0) || null,
+        vencimento: String(d.invoiceDueDate ?? d.dueDate ?? vencimentoNova).slice(0, 10), pixCode: String(d.pixCode ?? ''),
+        invoiceUrl: String(d.invoiceUrl ?? ''), pixQrCodeUrl: String(d.pixQrCodeUrl ?? ''), barcode: String(d.barcode ?? ''), ambiente,
+      };
+      if (!boleto.pixCode && !boleto.invoiceUrl && !boleto.barcode) return json({ success: false, message: 'A UME não devolveu PIX nem boleto.' });
+      await registrar(boleto);
+      return json({
+        divergente: !!escolhido && boleto.vencimento !== escolhido,
+        success: true,
+        origem: acordo ? 'acordo' : 'compra_original',
+        contrato: parcelaOriginalNova?.contrato ?? null,
+        boleto,
+        atrasada: dataParcelaNova ? String(dataParcelaNova) < hoje : true,
+        nome: acordo?.cliente_nome ?? cli!.nome ?? '',
+        parcela: parcelaNova
+          ? { numero: Number(parcelaNova.numero_parcela), total: totalNovas, valorOriginal: Number(parcelaNova.valor_parcela), vencimentoOriginal: String(parcelaNova.data_prevista) }
+          : { numero: 1, total: totalOriginalNovo, valorOriginal: parcelaOriginalNova ? Number(parcelaOriginalNova.valor) : null, vencimentoOriginal: parcelaOriginalNova?.vencimento ?? null },
+      });
     }
 
     const lerBoleto = (raw: unknown, venc: string) => {
@@ -97,22 +159,20 @@ Deno.serve(async (req) => {
       }
       console.log('[ume-parcela-atraso] data divergente', { pedida: desejada, devolvida: b.vencimento, invoiceId: b.invoiceId, ids, usuario: sessao?.username ?? "empresa" });
       if (!ids.length) return b;
-      const r2 = await umeApi.gerarBoletos(alvo, ids, desejada, operador);
+      const r2 = await umeApi.gerarBoletos(alvo, String(cli!.borrower_id), ids, desejada, operador);
       const b2 = r2.ok ? lerBoleto(r2.data, desejada) : null;
       const valorOk = (x: { valor: number | null } | null) => !tetoValor || !x?.valor || x.valor <= tetoValor;
       console.log('[ume-parcela-atraso] reemissão por parcela', { ok: r2.ok, status: r2.status, devolvida: b2?.vencimento, valor: b2?.valor, tetoValor });
       if (b2 && (b2.pixCode || b2.invoiceUrl) && b2.vencimento === desejada && valorOk(b2)) return b2;
       // Mesmo dia recusado no login do atendente: tenta pela conta da empresa.
       if (desejada === hoje) {
-        const r3 = await umeApi.gerarBoletos(alvoUme(ambiente, conta), ids, desejada);
+        const r3 = await umeApi.gerarBoletos(alvoUme(ambiente, conta), String(cli!.borrower_id), ids, desejada);
         const b3 = r3.ok ? lerBoleto(r3.data, desejada) : null;
         console.log('[ume-parcela-atraso] fallback empresa', { ok: r3.ok, devolvida: b3?.vencimento });
         if (b3 && (b3.pixCode || b3.invoiceUrl) && b3.vencimento === desejada && valorOk(b3)) return { ...b3, contaEmpresa: true };
       }
       return (b2 && (b2.pixCode || b2.invoiceUrl) && valorOk(b2)) ? b2 : b;
     };
-    const registrar = (b: ReturnType<typeof lerBoleto>) => db.from('ume_boleto_log').insert({ user_id: caller.userId, cpf, borrower_id: String(cli!.borrower_id), invoice_id: b.invoiceId || null, valor: b.valor, vencimento: b.vencimento, invoice_url: b.invoiceUrl || null, origem: 'atendente', ambiente, ume_username: sessao?.username ?? null });
-
     if (!acordo) {
       // Sem acordo nosso: usa a compra original (parcelas em aberto do SFTP) sem renegociar.
       if (online) {
@@ -148,7 +208,7 @@ Deno.serve(async (req) => {
       const doContrato = lista.filter((x: any) => x.contrato === p.contrato);
       const atrasada = String(p.vencimento) < hoje;
       const venc = escolhido ?? (atrasada ? hoje : String(p.vencimento));
-      const r = await umeApi.gerarBoletos(alvo, [String(p.installment_id)], venc, operador);
+      const r = await umeApi.gerarBoletos(alvo, String(cli.borrower_id), [String(p.installment_id)], venc, operador);
       if (!r.ok) {
         const msg = String((r.data as any)?.message || (r.data as any)?.error || `ume_http_${r.status}`);
         return json({ success: false, message: traduzirErroUme(msg, 'a atualização da parcela') });

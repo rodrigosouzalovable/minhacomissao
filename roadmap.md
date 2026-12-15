@@ -167,3 +167,8 @@
 - [x] Restringir Ramais 3C Plus ao admin proprietário e ocultar Ligar 3C de Amaral/parceiros no Inbox e CobMais; 11 testes de interface passaram, compilação OK.
 - [ ] Conferir primeira ligação real; aguarda operador disponível no ramal e teste autorizado.
 - [ ] Tela de discagem automática UME/Odres por operador com abertura da ficha; etapa posterior, aguarda definição e aprovação próprias.
+
+## Nova API de cobrança UME
+- [x] Credenciais dev/prd salvas, autenticação validada nos dois ambientes e integração migrada para external-integrations no portal, Inbox, IAGO e segundas vias; IDs de acordo/parcela persistidos, sem repetição automática de POST inconclusivo.
+- [x] Compilação OK, 140 testes compartilhados e 16 testes de interface/regras passaram; autorização de IDs falsos recusada e nenhum boleto ou acordo real criado nos testes.
+- [ ] Confirmar simulação e emissão real em produção; aguarda a UME corrigir o retorno 502 da rota /integrations/external-integrations-api/collections/* (autenticação já funciona).

@@ -29,14 +29,14 @@ interface Carregado {
   parcelas: { installment_id: string; contrato: string | null; vencimento: string | null; valor: number | null }[];
   totalAberto: number;
 }
-interface Boleto { valor: number | null; vencimento: string; pixCode: string; invoiceUrl: string; ambiente: string }
+interface Boleto { valor: number | null; vencimento: string; pixCode: string; invoiceUrl: string; barcode?: string; ambiente: string }
 
 /** Resumo legível das parcelas que a UME devolve (formato varia: tenta campos comuns). */
 function resumoResultado(r: any): string {
   if (!r || typeof r !== 'object') return '';
-  const lista = (Array.isArray(r) ? r : r.installments ?? r.payments ?? r.renegotiationInstallments ?? r.parcelas) as any[] | undefined;
+  const lista = (Array.isArray(r) ? r : r.payments ?? r.renegotiatedInstallments ?? r.installments ?? r.parcelas) as any[] | undefined;
   const linhas: string[] = [];
-  const total = r.totalValue ?? r.total ?? r.renegotiationTotalValue;
+  const total = r.totalAmount ?? r.totalValue ?? r.total ?? r.renegotiationTotalValue;
   if (total != null) linhas.push(`Total: ${fmt(Number(total))}`);
   if (Array.isArray(lista)) {
     lista.slice(0, 30).forEach((p, i) => {
@@ -155,7 +155,14 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     const pct = dias > 0 ? calcularPercentualComissaoMundoDaModa(dias) : 0;
     const base = Math.floor(centavos / n);
     const valores = Array.from({ length: n }, (_, i) => (i === n - 1 ? centavos - base * (n - 1) : base) / 100);
-    const pags = valores.map((v, i) => ({ numero_parcela: i + 1, data_prevista: somarMeses(primeiroVenc, i), valor_parcela: v, comissao_parcela: round2(v * pct / 100), status: 'pendente' as const }));
+    const pags = valores.map((v, i) => ({
+      numero_parcela: i + 1,
+      data_prevista: somarMeses(primeiroVenc, i),
+      valor_parcela: v,
+      comissao_parcela: round2(v * pct / 100),
+      status: 'pendente' as const,
+      ume_payment_id: String(efetivado?.payments?.find((p: any) => Number(p.number) === i + 1)?.paymentId ?? '') || null,
+    }));
     const tel = soDigitos(telefoneContato || '');
     const { data: acordo, error } = await supabase.from('acordos').insert({
       user_id: isAdmin && operadorId ? operadorId : user.id,
@@ -164,6 +171,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
       dias_atraso: dias, percentual_comissao: pct, comissao_total: round2(pags.reduce((s, p) => s + p.comissao_parcela, 0)),
       observacoes: `Acordo lançado pela conversa (Inbox) ao gerar boleto/PIX — acordo UME efetivado, ID UME ${dados?.cliente.borrowerId ?? ''}`,
       empresa: odres ? 'odres_cred' : 'mundo_da_moda',
+      ume_renegotiation_id: String(efetivado?.renegotiationId ?? '') || null,
       telefone_confirmado_em: tel ? new Date().toISOString() : null, telefone_confirmado_por: tel ? user.id : null,
       termo_formalizacao_status: 'pendente', termo_meta_contato_id: conversaId ?? null,
     } as any).select('id').single();
@@ -179,7 +187,16 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     if (isAdmin && !operadorId) { toast.error('Escolha para quem o acordo será lançado'); return; }
     setOcupado('boleto'); setErro('');
     try {
-      const { data, error } = await supabase.functions.invoke('ume-boleto', { body: { acao: 'gerar', cpf: soDigitos(cpf), vencimento: primeiroVenc, origem: 'atendente' } });
+      const pagamento1 = efetivado?.payments?.find((p: any) => Number(p.number) === 1 && p.paymentId)
+        ?? efetivado?.payments?.find((p: any) => p.paymentId && !p.isDownPayment);
+      const { data, error } = await supabase.functions.invoke('ume-boleto', { body: {
+        acao: 'gerar',
+        cpf: soDigitos(cpf),
+        vencimento: primeiroVenc,
+        origem: 'atendente',
+        renegotiationId: String(efetivado?.renegotiationId ?? '') || undefined,
+        paymentId: String(pagamento1?.paymentId ?? '') || undefined,
+      } });
       if (error) throw error;
       if (!(data as any)?.success) throw new Error((data as any)?.message || (data as any)?.error || 'Falha ao gerar boleto');
       const bol = (data as any).boleto as Boleto;
@@ -207,6 +224,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
       boleto?.valor ? `💰 *Valor deste boleto:* ${fmt(boleto.valor)}` : null,
       boleto?.pixCode ? `\n🔑 *PIX copia e cola:*\n${boleto.pixCode}` : null,
       boleto?.invoiceUrl ? `\n📄 *Boleto (PDF):* ${boleto.invoiceUrl}` : null,
+      !boleto?.invoiceUrl && boleto?.barcode ? `\n📄 *Linha digitável do boleto:*\n${boleto.barcode}` : null,
       (dados?.cliente.carteira === '217490215' || /odres/i.test(dados?.cliente.carteira || ''))
         ? '\nVocê também pode acompanhar seu acordo pelo site:\n🌐 https://clientes.odrescred.com.br/'
         : '\nVocê também pode acompanhar seu acordo pelo *App UME:*\n📲 Baixe o app: https://meusacordos.com.br/app-ume',
