@@ -172,3 +172,8 @@
 - [x] Credenciais dev/prd salvas, autenticação validada nos dois ambientes e integração migrada para external-integrations no portal, Inbox, IAGO e segundas vias; IDs de acordo/parcela persistidos, sem repetição automática de POST inconclusivo.
 - [x] Compilação OK, 140 testes compartilhados e 16 testes de interface/regras passaram; autorização de IDs falsos recusada e nenhum boleto ou acordo real criado nos testes.
 - [ ] Confirmar simulação e emissão real em produção; aguarda a UME corrigir o retorno 502 da rota /integrations/external-integrations-api/collections/* (autenticação já funciona).
+
+## Baixas UME e ODRES CRED — 15/12/2026
+- [x] Conferir integralmente os dois anexos e registrar 9.679 baixas UME e 31.669 ODRES CRED no histórico SFTP, preservando dados e assinaturas dos arquivos.
+- [x] Aplicar 7 parcelas UME (R$744,10) e 37 ODRES CRED (R$5.422,21), com data efetiva e credor corretos; pagamentos repetidos não foram reaplicados e registros sem acordo permaneceram no histórico.
+- [x] Conferência de todas as linhas importadas igual aos anexos, dois testes de leitura passaram e auditoria final confirmou zero divergências de status/data/credor nas 44 parcelas baixadas.
