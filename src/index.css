@@ -442,12 +442,14 @@ All colors MUST be HSL.
 .ume-benefit .ume-card-n { color: hsl(var(--primary)); }
 .ume-hero-grid { display: grid; gap: 40px; align-items: center; }
 @media (min-width: 1024px) { .ume-hero-grid { grid-template-columns: 1.1fr .9fr; gap: 48px; } }
-.ume-hero-photo { position: relative; margin: 0; max-width: 480px; justify-self: center; width: 100%; }
-.ume-hero-photo::before { content: ''; position: absolute; inset: -12%; z-index: 0; background: radial-gradient(closest-side, hsl(var(--primary) / .45), transparent 75%); filter: blur(30px); }
-.ume-hero-photo img { position: relative; z-index: 1; width: 100%; height: auto; aspect-ratio: 840 / 822; object-fit: cover; border-radius: 32px; border: 1px solid hsl(var(--primary) / .35);
-  -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent); mask-image: linear-gradient(to bottom, #000 78%, transparent); }
-.ume-photo-badge { position: absolute; z-index: 2; left: 18px; top: 18px; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 999px;
-  background: hsl(0 0% 4% / .82); backdrop-filter: blur(8px); border: 1px solid hsl(var(--primary) / .5); font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: hsl(0 0% 100%); }
-.ume-badge-dot { width: 8px; height: 8px; border-radius: 999px; background: hsl(var(--primary)); box-shadow: 0 0 10px hsl(var(--primary)); }
+.ume-hero-photo { position: relative; margin: 0; max-width: 440px; justify-self: center; width: 100%; }
+.ume-hero-photo::before { content: ''; position: absolute; left: 5%; right: 5%; top: 18%; aspect-ratio: 1; z-index: 0; border-radius: 999px; background: radial-gradient(circle, hsl(var(--primary) / .95), hsl(var(--primary) / .35) 55%, transparent 72%); filter: blur(10px); animation: ume-pulse 6s ease-in-out infinite; }
+.ume-hero-photo img { position: relative; z-index: 1; width: 100%; height: auto; aspect-ratio: 1067 / 1600; filter: drop-shadow(0 30px 40px rgb(0 0 0 / .45));
+  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent); mask-image: linear-gradient(to bottom, #000 82%, transparent);
+  animation: ume-enter 1s cubic-bezier(.2,.8,.2,1) both, ume-float 6s ease-in-out 1s infinite; }
+@keyframes ume-enter { from { opacity: 0; transform: translateY(40px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes ume-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+@keyframes ume-pulse { 0%,100% { transform: scale(1); opacity: .85; } 50% { transform: scale(1.08); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ume-hero-photo img, .ume-hero-photo::before { animation: none; } }
 @media (min-width: 1024px) { .portal-ume .ume-glow { opacity: .35; } }
-@media (max-width: 639px) { .ume-hero-photo { max-width: 320px; } }
+@media (max-width: 639px) { .ume-hero-photo { max-width: 260px; } }

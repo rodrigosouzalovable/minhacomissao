@@ -7,7 +7,7 @@ import { ESCOPO_PRINCIPAL } from '@/lib/portalEscopo';
 import { validPortalCpf } from '@/lib/portalNegotiation';
 import { useContatoPortal } from '@/hooks/useContatoPortal';
 import umeLogo from '@/assets/ume-portal-white.png';
-import heroFoto from '@/assets/ume-hero-mulher.webp.asset.json';
+import heroFoto from '@/assets/ume-mulher-recorte.webp.asset.json';
 
 const numeros = [
   ['até 18x', 'parcelas para caber no seu bolso'],
@@ -61,7 +61,7 @@ export default function UmeHome() {
         <p id="cpf-status" className={`ume-hint ${erro ? 'is-error' : ''}`}>{erro ? 'Confira o CPF informado antes de consultar.' : 'Consulte somente seu CPF ou de pessoa que autorizou a consulta.'}</p>
         <p className="ume-seal"><ShieldCheck className="w-4 h-4" />Escritório oficial de cobrança da UME · Dados protegidos</p>
         </div>
-        <figure className="ume-hero-photo ume-reveal"><img src={heroFoto.url} alt="Cliente sorrindo com o crédito liberado no celular" loading="eager" width={840} height={822} /><figcaption className="ume-photo-badge"><span className="ume-badge-dot" />Crédito reativado ao quitar</figcaption></figure>
+        <figure className="ume-hero-photo"><img src={heroFoto.url} alt="Cliente sorrindo com o crédito liberado no celular" loading="eager" fetchPriority="high" width={1067} height={1600} /></figure>
         </div>
         <div className="ume-stats">{numeros.map(([n, t]) => <div key={n} className="ume-stat"><span className="ume-mono ume-stat-n">{n}</span><span className="ume-stat-bar" /><span className="ume-stat-t">{t}</span></div>)}</div>
       </div>
