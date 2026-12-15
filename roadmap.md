@@ -160,3 +160,7 @@
 - [x] Botão exclusivo com marcação autorizada e sem duplicação; marca/desmarca e reabertura validados no navegador com dados simulados.
 - [x] CPC-A total e por hora no relatório existente, por qualificação Acordo Fechado dos números próprios/vinculados ao Thiago; horários e destinatários preservados.
 - [x] Dez testes passaram, compilação OK e rotina disponibilizada. Nenhuma mensagem real enviada durante as verificações.
+
+## Telefonia 3C Plus
+- [ ] Implementar ligações com um clique no Inbox Meta/CobMais; aguarda aprovação do custo adicional e conexão segura com a 3C Plus.
+- [ ] Tela de discagem automática UME/Odres por operador com abertura da ficha; etapa posterior, aguarda definição e aprovação próprias.
