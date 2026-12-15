@@ -1,0 +1,2 @@
+# 3C Plus presentation
+- Gate both Inbox and CobMais controls in Telefonia3c: only the owner admin sees extension configuration; partner/Amaral users never see calling controls, and role/permission loading must finish before displaying them. Keep provider authorization separate from presentation.

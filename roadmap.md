@@ -163,5 +163,7 @@
 
 ## Telefonia 3C Plus
 - [x] Ligações individuais no Inbox/CobMais, configuração admin de ramais e conexão segura 3C Plus; 16 testes passaram, painel real e cliques simulados conferidos, bloqueio total e conversa não autorizada recusados pela função publicada. Nenhuma ligação real.
-- [ ] Vincular funcionários aos agentes corretos em “Ramais 3C Plus” e conferir primeira ligação real; aguarda configuração do administrador e operador disponível no ramal.
+- [x] Vínculos dos funcionários informados como concluídos pelo proprietário.
+- [x] Restringir Ramais 3C Plus ao admin proprietário e ocultar Ligar 3C de Amaral/parceiros no Inbox e CobMais; 11 testes de interface passaram, compilação OK.
+- [ ] Conferir primeira ligação real; aguarda operador disponível no ramal e teste autorizado.
 - [ ] Tela de discagem automática UME/Odres por operador com abertura da ficha; etapa posterior, aguarda definição e aprovação próprias.

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserRole } from '@/hooks/useUserRole';
+import { useUserPermissions } from '@/hooks/useUserPermissions';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -12,6 +13,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 type Vinculo = { user_id: string; agente_id: number; agente_nome: string; ramal: number };
 type Config = { admin: boolean; vinculo: Vinculo | null; usuarios?: {id:string;nome:string}[]; agentes?: {id:number;nome:string;ramal:number}[]; vinculos?: Vinculo[] };
+const TELEFONIA_OWNER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
+function useTelefoniaAccess() {
+  const {user} = useAuth();
+  const {isAdmin,isFuncionario,isGestor,loading} = useUserRole();
+  const {parceiroMeta,equipeUme,isLoading} = useUserPermissions();
+  const configurar = !loading && isAdmin && user?.id === TELEFONIA_OWNER_ID;
+  const ligar = !!user && !loading && !isLoading && !parceiroMeta && equipeUme !== 'amaral'
+    && (configurar || isFuncionario || isGestor);
+  return {configurar,ligar};
+}
 async function executar(body: object) {
   const {data,error} = await supabase.functions.invoke('telefonia-3c',{body});
   if (error) {
@@ -28,16 +39,16 @@ function useConfig(open: boolean) {
     queryFn:()=>executar({acao:'config'})});
 }
 export function ConfigurarTelefonia3c() {
-  const {isAdmin} = useUserRole();
+  const {configurar} = useTelefoniaAccess();
   const [open,setOpen] = useState(false);
   const [usuario,setUsuario] = useState('');
   const [agente,setAgente] = useState('');
-  const query = useConfig(open);
+  const query = useConfig(open && configurar);
   const qc = useQueryClient();
   const salvar = useMutation({retry:false,mutationFn:(body:object)=>executar(body),onSuccess:()=>{
     toast.success('Vínculo atualizado'); qc.invalidateQueries({queryKey:['telefonia-3c-config']});
   },onError:(e:Error)=>toast.error(e.message)});
-  if (!isAdmin) return null;
+  if (!configurar) return null;
   return <>
     <Button size="sm" variant="outline" onClick={()=>setOpen(true)}><Settings2 className="mr-1 h-4 w-4"/>Ramais 3C Plus</Button>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-lg">
@@ -55,10 +66,12 @@ export function ConfigurarTelefonia3c() {
   </>;
 }
 export function Ligar3c({telefone,origem,contatoId,cpf,bloqueado=false}:{telefone:string;origem:'inbox'|'cobmais';contatoId?:string;cpf?:string;bloqueado?:boolean}) {
+  const {ligar:podeLigar} = useTelefoniaAccess();
   const [open,setOpen] = useState(false);
-  const query = useConfig(open);
+  const query = useConfig(open && podeLigar);
   const ligar = useMutation({retry:false,mutationFn:()=>executar({acao:'ligar',origem,telefone,contato_id:contatoId,cpf:cpf?.replace(/\D/g,'')}),
     onSuccess:d=>toast.success(d.mensagem),onError:(e:Error)=>toast.error(e.message)});
+  if (!podeLigar) return null;
   return <>
     <Button size="sm" variant="outline" className="h-8" disabled={bloqueado || !telefone} onClick={()=>{ligar.reset();setOpen(true);}} title={bloqueado?'Contato bloqueado':'Ligar pela 3C Plus'}><Phone className="mr-1 h-3.5 w-3.5"/>Ligar 3C</Button>
     <Dialog open={open} onOpenChange={v=>{if(!ligar.isPending)setOpen(v);}}><DialogContent className="max-w-md">
