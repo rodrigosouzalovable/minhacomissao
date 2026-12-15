@@ -10,19 +10,27 @@ import umeLogo from '@/assets/ume-portal-white.png';
 
 const numeros = [
   ['até 18x', 'parcelas para caber no seu bolso'],
-  ['à vista', 'pelo valor principal, sem juros'],
-  ['PIX', 'enviado assim que o acordo é fechado'],
-  ['oficial', 'escritório de cobrança da UME'],
+  ['à vista', 'sem juros e sem multa, só o principal'],
+  ['PIX', 'no WhatsApp, sem ir a uma loja'],
+  ['crédito', 'reativado para novas compras ao quitar'],
 ];
 const passos = [
   ['01', 'Consulte seu CPF', 'Veja na hora o que está em aberto na sua carteira UME.'],
   ['02', 'Escolha a condição', 'À vista pelo principal ou parcelado em até 18x, com a data que preferir.'],
-  ['03', 'Pague e libere', 'Receba o PIX pelo WhatsApp. Após o pagamento, o desbloqueio sai em até 2h.'],
+  ['03', 'Pague e volte a comprar', 'Pague pelo PIX que chega no WhatsApp. Com a 1ª parcela paga, seu nome sai do Serasa/SPC. Ao quitar, você volta a ter crédito na UME.'],
+];
+const beneficios = [
+  ['Crédito reativado', 'Depois de quitar o acordo, você volta a poder fazer novas compras com a UME.'],
+  ['Nome fora do Serasa/SPC', 'A restrição é retirada depois que você paga a 1ª parcela do acordo.'],
+  ['À vista sem juros e multa', 'Pagando à vista, você paga só o valor principal da dívida.'],
+  ['Parcelado em até 18x', 'Escolha o número de parcelas e a data do 1º pagamento.'],
+  ['PIX na hora', 'O PIX chega pelo WhatsApp oficial. Não precisa ir a uma loja.'],
 ];
 const faqs = [
   ['Quais dívidas posso consultar?', 'O portal reúne consultas da UME atendidas pela Souza e Ribeiro Advogados.'],
   ['Quais são as condições?', 'Quando o principal sem juros estiver confirmado, o pagamento à vista usa esse valor e o parcelamento acrescenta 10%, com até 18 parcelas.'],
   ['Já tenho um acordo. Ele aparece na consulta?', 'Sim. Os acordos disponíveis aparecem com suas parcelas e situação de pagamento. Para informações ou alterações, fale com a equipe pelo canal oficial.'],
+  ['Volto a ter crédito na UME?', 'Sim. Depois que o acordo é quitado, seu crédito para novas compras na UME é reativado. Com a 1ª parcela paga, seu nome já sai do Serasa/SPC.'],
   ['Como recebo o PIX?', 'Ao confirmar o acordo, você recebe a confirmação e o PIX pelo WhatsApp oficial do escritório.'],
   ['Não encontrei minha dívida. O que fazer?', 'Entre em contato pelo canal oficial. Se a consulta estiver temporariamente indisponível, o portal informa essa situação: indisponibilidade não significa ausência de dívida.'],
 ];
@@ -50,7 +58,7 @@ export default function UmeHome() {
         </form>
         <p id="cpf-status" className={`ume-hint ${erro ? 'is-error' : ''}`}>{erro ? 'Confira o CPF informado antes de consultar.' : 'Consulte somente seu CPF ou de pessoa que autorizou a consulta.'}</p>
         <p className="ume-seal"><ShieldCheck className="w-4 h-4" />Escritório oficial de cobrança da UME · Dados protegidos</p>
-        <div className="ume-stats" id="beneficios">{numeros.map(([n, t]) => <div key={n} className="ume-stat"><span className="ume-mono ume-stat-n">{n}</span><span className="ume-stat-bar" /><span className="ume-stat-t">{t}</span></div>)}</div>
+        <div className="ume-stats">{numeros.map(([n, t]) => <div key={n} className="ume-stat"><span className="ume-mono ume-stat-n">{n}</span><span className="ume-stat-bar" /><span className="ume-stat-t">{t}</span></div>)}</div>
       </div>
     </section>
     <section id="como-funciona" className="ume-light"><div className="ume-wrap py-20">
@@ -58,6 +66,11 @@ export default function UmeHome() {
       <h2 className="ume-h2 text-center">Três passos para ficar em dia</h2>
       <div className="grid md:grid-cols-3 gap-5 mt-12">{passos.map(([n, t, d]) => <div key={n} className="ume-card"><span className="ume-mono ume-card-n">{n}</span><h3 className="text-xl font-medium mt-8">{t}</h3><p className="ume-muted mt-3 leading-relaxed">{d}</p></div>)}</div>
     </div></section>
+    <section id="beneficios" className="ume-wrap py-20 scroll-mt-5">
+      <p className="ume-tag">Por que negociar com a UME</p>
+      <h2 className="ume-h2 max-w-2xl">Fique em dia e volte a comprar</h2>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-12">{beneficios.map(([t, d], i) => <div key={t} className="ume-benefit"><span className="ume-mono ume-card-n">{String(i + 1).padStart(2, '0')}</span><h3 className="text-xl font-medium mt-6">{t}</h3><p className="ume-muted mt-3 leading-relaxed">{d}</p></div>)}</div>
+    </section>
     <section id="quem-somos" className="ume-wrap py-20 grid md:grid-cols-[1fr_1.4fr] gap-10 items-start">
       <div><p className="ume-tag">Quem somos</p><h2 className="ume-h2">Souza e Ribeiro Advogados</h2><img src={umeLogo} alt="UME" className="ume-partner" /></div>
       <p className="ume-lead !mt-0">A Souza e Ribeiro Advogados é o escritório que atende a negociação de débitos da UME. Aqui você consulta as informações da sua carteira, escolhe a melhor condição e conversa com nossa equipe pelos canais oficiais.</p>
