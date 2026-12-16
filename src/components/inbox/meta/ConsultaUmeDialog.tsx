@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useTetoUmeEquipe } from '@/hooks/useTetoUmeEquipe';
+import { filtrarParcelasPorTeto } from '@/lib/umeTetoEquipe';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -39,8 +41,8 @@ function textoParcelaAtualizada(p: ParcelaAtualizada) {
 
 const NOME_TABELA = { padrao: 'Tabela Padrão', especial: 'Desconto Especial', sem_juros_10: 'Sem Juros + 10%' } as const;
 
-function dadosProposta(c: Consulta, tabela: 'padrao' | 'especial' | 'sem_juros_10'): DadosProposta | null {
-  const t = tabelaDe(c, tabela);
+function dadosProposta(c: Consulta, tabela: 'padrao' | 'especial' | 'sem_juros_10', teto: number): DadosProposta | null {
+  const t = tabelaDe(c, tabela, teto);
   if (!t) return null;
   return {
     nome: c.nome, cpf: formatCpf(soDigitos(c.cpf)), diasAtraso: c.diasAtraso, fase: c.fase,
@@ -135,13 +137,10 @@ function tabelaSemJuros10(c: Consulta): Tabela | null {
   };
 }
 
-/** Teto de parcelas da caixa atual (definido pelo gestor da caixa). */
-let tetoParcelasCaixa = 18;
-
-function tabelaDe(c: Consulta, tabela: TabelaKey): Tabela | null {
+function tabelaDe(c: Consulta, tabela: TabelaKey, teto: number): Tabela | null {
   const base = tabelaDeSemTeto(c, tabela);
   if (!base) return base;
-  return { ...base, parcelas: base.parcelas.filter((p) => p.parcelas <= tetoParcelasCaixa) };
+  return { ...base, parcelas: filtrarParcelasPorTeto(base.parcelas, teto) };
 }
 
 function tabelaDeSemTeto(c: Consulta, tabela: TabelaKey): Tabela | null {
@@ -152,13 +151,13 @@ function tabelaDeSemTeto(c: Consulta, tabela: TabelaKey): Tabela | null {
 }
 
 /** Tabela só é utilizável quando tem ao menos uma parcela com valor. */
-function tabelaComParcelas(c: Consulta, tabela: TabelaKey): Tabela | null {
-  const t = tabelaDe(c, tabela);
+function tabelaComParcelas(c: Consulta, tabela: TabelaKey, teto: number): Tabela | null {
+  const t = tabelaDe(c, tabela, teto);
   return t && t.parcelas.length > 0 ? t : null;
 }
 
-function textoProposta(c: Consulta, tabela: TabelaKey) {
-  const t = tabelaDe(c, tabela);
+function textoProposta(c: Consulta, tabela: TabelaKey, teto: number) {
+  const t = tabelaDe(c, tabela, teto);
   if (!t) return '';
 
   const avista = t.parcelas.find((p) => p.parcelas === 1)?.valorParcela ?? null;
@@ -195,36 +194,23 @@ export function ConsultaUmeDialog({
   podeDefinirTeto?: boolean;
 }) {
   void folderId;
-  const caixaTeto = 'global';
-  const [podeGerirGlobal, setPodeGerirGlobal] = useState(false);
-  const podeEditarTeto = podeDefinirTeto || podeGerirGlobal;
-  const [teto, setTeto] = useState(18);
-  const [tetoEdit, setTetoEdit] = useState('18');
-  const [salvandoTeto, setSalvandoTeto] = useState(false);
-  tetoParcelasCaixa = teto;
-  useEffect(() => {
-    if (!open) return;
-    let ativo = true;
-    void (supabase as any).from('ume_teto_parcelas_caixa').select('max_parcelas').eq('caixa', caixaTeto).maybeSingle()
-      .then(({ data }: any) => { if (!ativo) return; const n = Number(data?.max_parcelas) || 18; setTeto(n); setTetoEdit(String(n)); });
-    void supabase.auth.getUser().then(({ data: u }) => {
-      if (!u.user) return;
-      void (supabase as any).rpc('pode_gerir_teto_caixa', { _uid: u.user.id, _caixa: 'global' })
-        .then(({ data }: any) => { if (ativo) setPodeGerirGlobal(data === true); });
-    });
-    return () => { ativo = false; };
-  }, [open, caixaTeto]);
+  void podeDefinirTeto; // Server authorization is authoritative for both entry points.
+  const configTeto = useTetoUmeEquipe(open);
+  const teto = configTeto.data?.max_parcelas ?? 0;
+  const tetoPronto = !!configTeto.data && !configTeto.isError;
+  const podeEditarTeto = tetoPronto && configTeto.data?.pode_editar === true;
+  const [tetoEdit, setTetoEdit] = useState('');
+  const salvandoTeto = configTeto.salvar.isPending;
+  useEffect(() => { setTetoEdit(teto ? String(teto) : ''); }, [teto]);
   const salvarTeto = async () => {
-    const n = Math.round(Number(tetoEdit));
-    if (!Number.isFinite(n) || n < 1 || n > 18) { toast.error('Informe um número entre 1 e 18'); return; }
-    setSalvandoTeto(true);
-    const { data: u } = await supabase.auth.getUser();
-    const { error } = await (supabase as any).from('ume_teto_parcelas_caixa')
-      .upsert({ caixa: caixaTeto, max_parcelas: n, atualizado_por: u.user?.id ?? null, updated_at: new Date().toISOString() });
-    setSalvandoTeto(false);
-    if (error) { toast.error('Sem permissão para alterar o máximo de parcelas'); return; }
-    setTeto(n);
-    toast.success(`Máximo de ${n}x definido — vale para todas as caixas`);
+    const n = Number(tetoEdit);
+    if (!Number.isInteger(n) || n < 1 || n > 18) { toast.error('Informe um número entre 1 e 18'); return; }
+    try {
+      await configTeto.salvar.mutateAsync(n);
+      toast.success(`Máximo de ${n}x definido — vale somente para sua equipe`);
+    } catch {
+      toast.error('Não foi possível salvar o limite da sua equipe');
+    }
   };
   const [cpf, setCpf] = useState('');
   const [sessaoUme, setSessaoUme] = useState<SessaoUmeAtendente | null>(null);
@@ -265,8 +251,8 @@ export function ConsultaUmeDialog({
   }, [open]);
 
   const textoFinal = (c: Consulta) => {
-    const d = modelo ? dadosProposta(c, tabela) : null;
-    return d && modelo ? preencherModelo(modelo, d, opcoes) : filtrarTextoPadrao(textoProposta(c, tabela), opcoes);
+    const d = modelo ? dadosProposta(c, tabela, teto) : null;
+    return d && modelo ? preencherModelo(modelo, d, opcoes) : filtrarTextoPadrao(textoProposta(c, tabela, teto), opcoes);
   };
 
   const [previa, setPrevia] = useState('');
@@ -314,7 +300,7 @@ export function ConsultaUmeDialog({
   useEffect(() => {
     if (consulta) setPrevia(textoFinal(consulta));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [consulta, tabela, modelos, credor]);
+  }, [consulta, tabela, modelos, credor, teto]);
 
   const gerarBoleto = async () => {
     const digitos = soDigitos(cpf);
@@ -350,14 +336,15 @@ export function ConsultaUmeDialog({
     setConsulta(null);
     setErro('');
     setCredor('ume');
-    if (inicial.length === 11) {
+    if (inicial.length === 11 && tetoPronto) {
       void consultar(inicial, false);
       void identificarCredorPorCpf(inicial).then((r) => { if (r?.tipo === 'unico' && r.empresa === 'odres_cred') setCredor('odres_cred'); });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, cpfInicial]);
+  }, [open, cpfInicial, tetoPronto]);
 
   const consultar = async (valor: string, forcar: boolean, perfil: 'essencial' | 'completo' = 'essencial') => {
+    if (!tetoPronto) return;
     const digitos = soDigitos(valor);
     if (digitos.length !== 11) {
       toast.error('Informe um CPF com 11 dígitos');
@@ -385,16 +372,16 @@ export function ConsultaUmeDialog({
       const preferida = (data as any).tabelaPadraoConfig as TabelaKey | undefined;
       // Se a tabela configurada não pode ser calculada (sem "total sem juros"),
       // cai para a tabela padrão em vez de deixar a calculadora em branco.
-      const escolhida: TabelaKey = preferida && tabelaComParcelas(c, preferida)
+      const escolhida: TabelaKey = preferida && tabelaComParcelas(c, preferida, teto)
         ? preferida
-        : tabelaComParcelas(c, 'padrao') ? 'padrao' : 'especial';
+        : tabelaComParcelas(c, 'padrao', teto) ? 'padrao' : 'especial';
       // No perfil essencial as tabelas Padrão/Especial não vêm na resposta;
       // se a escolhida precisa delas e veio vazia, refaz a consulta completa.
       if (
         c.encontrado &&
         c.perfil === 'essencial' &&
         escolhida !== 'sem_juros_10' &&
-        !tabelaComParcelas(c, escolhida)
+        !tabelaComParcelas(c, escolhida, teto)
       ) {
         await consultar(digitos, forcar, 'completo');
         return;
@@ -425,7 +412,7 @@ export function ConsultaUmeDialog({
     }
   };
 
-  const t = consulta ? tabelaComParcelas(consulta, tabela) : null;
+  const t = consulta && tetoPronto ? tabelaComParcelas(consulta, tabela, teto) : null;
   const base10 = consulta ? baseSemJuros10(consulta) : null;
 
 
@@ -437,18 +424,20 @@ export function ConsultaUmeDialog({
         </DialogHeader>
         {podeEditarTeto ? (
           <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
-            <span className="font-medium">Máximo de parcelas (todas as caixas):</span>
-            <Input type="number" min={1} max={18} value={tetoEdit} onChange={(e) => setTetoEdit(e.target.value)} className="h-8 w-20" />
+            <span className="font-medium">Máximo de parcelas (sua equipe):</span>
+            <Input aria-label="Máximo de parcelas da sua equipe" type="number" min={1} max={18} value={tetoEdit} onChange={(e) => setTetoEdit(e.target.value)} className="h-8 w-20" />
             <span className="text-muted-foreground">x</span>
             <Button size="sm" variant="outline" disabled={salvandoTeto || Number(tetoEdit) === teto} onClick={() => void salvarTeto()}>
               {salvandoTeto ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar'}
             </Button>
-            <span className="text-xs text-muted-foreground">Vale para a calculadora UME em todas as caixas de mensagens.</span>
+            <span className="text-xs text-muted-foreground">Vale para todas as caixas da sua equipe, sem alterar a outra operação.</span>
           </div>
-        ) : teto < 18 ? (
-          <p className="text-xs text-muted-foreground">Parcelamento liberado: até {teto}x.</p>
+        ) : tetoPronto ? (
+          <p className="text-xs text-muted-foreground">Parcelamento da sua equipe: até {teto}x.</p>
         ) : null}
 
+        {!tetoPronto && <p className="text-sm text-muted-foreground">{configTeto.isError ? 'Não foi possível carregar o limite da sua equipe.' : 'Carregando limite da sua equipe…'}</p>}
+        {configTeto.isError && <Button variant="outline" onClick={() => void configTeto.refetch()}>Tentar carregar limite novamente</Button>}
         <UmeLoginBox open={open} sessao={sessaoUme} onSessao={setSessaoUme} />
 
         <div className="flex items-center gap-2">
@@ -459,12 +448,12 @@ export function ConsultaUmeDialog({
             placeholder="000.000.000-00"
             className="max-w-[190px]"
           />
-          <Button onClick={() => void consultar(cpf, false)} disabled={loading}>
+          <Button onClick={() => void consultar(cpf, false)} disabled={loading || !tetoPronto}>
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
             <span className="ml-2">Consultar</span>
           </Button>
           {consulta?.encontrado && (
-            <Button variant="outline" onClick={() => void consultar(cpf, true)} disabled={loading} title="Atualizar ignorando o cache">
+            <Button variant="outline" onClick={() => void consultar(cpf, true)} disabled={loading || !tetoPronto} title="Atualizar ignorando o cache">
               <RefreshCw className="h-4 w-4" />
             </Button>
           )}
@@ -643,9 +632,9 @@ export function ConsultaUmeDialog({
               <ConfigurarModeloUmeDialog
                 open={configOpen}
                 onOpenChange={setConfigOpen}
-                dados={dadosProposta(consulta, tabela)}
+                dados={dadosProposta(consulta, tabela, teto)}
                 modeloAtual={modelo}
-                textoPadrao={textoProposta(consulta, tabela)}
+                textoPadrao={textoProposta(consulta, tabela, teto)}
                 onSalvo={setModelo}
                 opcoesAtuais={opcoes}
                 onOpcoesSalvas={setOpcoes}

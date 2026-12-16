@@ -16113,6 +16113,7 @@ export type Database = {
       }
       nome_cliente_por_cpf: { Args: { p_cpf: string }; Returns: string }
       novo_acordo_dados_sftp: { Args: { p_cpf: string }; Returns: Json }
+      obter_teto_ume_equipe: { Args: Record<PropertyKey, never>; Returns: Json }
       owns_whatsapp_instance: { Args: { inst_id: string }; Returns: boolean }
       parceiro_tem_instancia: {
         Args: { _instancia: string; _uid: string }
@@ -16556,6 +16557,7 @@ export type Database = {
         Args: { p_telefones: Json }
         Returns: number
       }
+      ume_equipe_teto: { Args: Record<PropertyKey, never>; Returns: string }
       ume_vencimento_mais_antigo: { Args: { p_cpf: string }; Returns: string }
       user_can_access_tenant: {
         Args: { _tenant: string; _uid: string }
