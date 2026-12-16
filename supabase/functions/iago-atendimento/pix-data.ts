@@ -16,14 +16,16 @@ function isoValido(y: number, m: number, d: number): string | null {
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? dt.toISOString().slice(0, 10) : null;
 }
-export function dataPix(texto: string, hoje: string): string | null {
+export function dataPix(texto: string, hoje: string, permitirDiaIsolado = true): string | null {
   const t = norm(texto), base = new Date(`${hoje}T12:00:00Z`);
   const soma = (dias: number) => { const d = new Date(base); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
   const iso = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
   if (iso) return isoValido(+iso[1], +iso[2], +iso[3]);
+  const compacta = t.match(/^(\d{2})(\d{2})(\d{4}|\d{2})$/);
+  if (compacta) return isoValido(+compacta[3] < 100 ? 2000 + +compacta[3] : +compacta[3], +compacta[2], +compacta[1]);
   const br = t.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/);
   if (br) return isoValido(br[3] ? (+br[3] < 100 ? 2000 + +br[3] : +br[3]) : base.getUTCFullYear(), +br[2], +br[1]);
-  const dia = t.match(/\bdia\s+(\d{1,2})\b/) || t.match(/^(\d{1,2})$/);
+  const dia = t.match(/\bdia\s+(\d{1,2})\b/) || (permitirDiaIsolado ? t.match(/^(\d{1,2})$/) : null);
   if (dia) { const d = +dia[1]; const proximo = d < base.getUTCDate() ? 1 : 0; const mes = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + proximo, 1)); return isoValido(mes.getUTCFullYear(), mes.getUTCMonth() + 1, d); }
   if (/depois de amanha/.test(t)) return soma(2);
   if (/\bamanha\b/.test(t)) return soma(1);

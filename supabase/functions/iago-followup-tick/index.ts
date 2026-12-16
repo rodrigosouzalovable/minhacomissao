@@ -2,6 +2,7 @@ import { assumirPlantaoPadrao } from '../_shared/iago-plantao-noturno.ts';
 import { decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { iagoPodeResponder, ehSaidaHumana } from '../_shared/iago-pode-responder.ts';
+import { verificarIdentidadeCobranca } from '../_shared/identidade-ume.ts';
 // Follow-ups do IAGO: até 3 retomadas dentro da MESMA janela de 24h da Meta, cada uma
 // com mensagem diferente, sempre que o cliente não respondeu.
 //   Etapa 1 -> algumas horas após o nosso envio (cfg.followup_horas, padrão 2h)
@@ -255,7 +256,7 @@ Deno.serve(async (req) => {
 
       const { data: contato } = await supabase
         .from('meta_whatsapp_contatos')
-        .select('id, instancia_id, telefone, bsuid, nome, user_id, folder_id, credor, ultima_msg_entrada_em')
+        .select('id, instancia_id, telefone, bsuid, nome, user_id, folder_id, credor, cpf, cpf_confirmado_em, ultima_msg_entrada_em')
         .eq('id', est.contato_id)
         .maybeSingle();
       if (!contato) { pulados.push('contato inexistente'); continue; }
@@ -374,6 +375,18 @@ Deno.serve(async (req) => {
         (contato as any).folder_id ?? null,
         (contato as any).credor ?? null,
       )).nome;
+
+      if (contato.folder_id == null && !/novo\s*mundo/i.test(credor || '')) {
+        const identidade = await verificarIdentidadeCobranca(supabase, {
+          cpf: est.cpf || contato.cpf || '', telefone: contato.telefone || '', contato,
+        });
+        if (!identidade.ok) {
+          await supabase.from('iago_conversa_estado').update({ followup_em: null,
+            followup_feito: true, followup_etapa: 3 }).eq('id', est.id);
+          pulados.push('identidade não confirmada para retomada de cobrança');
+          continue;
+        }
+      }
 
 
       let texto = '';

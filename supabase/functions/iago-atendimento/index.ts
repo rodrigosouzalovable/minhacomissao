@@ -1,4 +1,4 @@
-import { decidirNegociacaoData } from './negociacao-data.ts';
+import { decidirNegociacaoData, dataClienteNaNegociacao, MSG_CONFERIR_IDENTIDADE, fecharNegociacaoAutorizada } from './negociacao-data.ts';
 import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { garantirEstadoPix } from './estado-pix.ts';
 import { resolverCredorPix } from '../_shared/iago-credor-pix.ts';
@@ -1222,6 +1222,19 @@ Deno.serve(async (req) => {
         cpf = '';
         cpfPorTelefone = false;
         await supabase.from('iago_conversa_estado').update({ cpf: null }).eq('id', estado.id);
+        // Stop before old campaign offers or AI can promise an unauthorized agreement.
+        const envio = await enviarTexto(supabase, contato, MSG_CONFERIR_IDENTIDADE);
+        await transferirParaHumano(`cadastro precisa de conferência: ${identidade.motivo}`);
+        const { error } = await supabase.from('iago_conversa_estado').update({
+          etapa: 'identidade_nao_confirmada', aguardando_humano: true,
+          followup_em: null, followup_feito: true, followup_etapa: 3,
+          contexto: { ...(estado.contexto || {}), entrada_pendente: null,
+            transferencia_humana_definitiva: true, ultimo_motivo: identidade.motivo,
+            msgs_ia: [...(estado.contexto?.msgs_ia || []), ...(envio.mensagemId ? [envio.mensagemId] : [])].slice(-30) },
+        }).eq('id', estado.id);
+        if (error) throw error;
+        await finalizarEntrada();
+        return json({ success: true, etapa: 'identidade_nao_confirmada', enviadas: envio.mensagemId ? 1 : 0 });
       }
     }
 
@@ -1646,9 +1659,10 @@ Deno.serve(async (req) => {
     let acordoIagoOk = false;
     let entradaPendente: string | null = null;
     const negociarComTrava = !!escolha && modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
+    const dataClienteAnterior = dataClienteNaNegociacao(historico, hojeSP());
     if (negociarComTrava) {
       const decisao = decidirNegociacaoData(turnoNegociacao, hojeSP(), escolha, etapaAnterior,
-        ctxAnterior.entrada_pendente || null, credorCaixa || '');
+        escolha === escolhaAnterior ? (ctxAnterior.entrada_pendente || null) : null, credorCaixa || '', dataClienteAnterior);
       escalar = decisao.acao === 'fechar';
       escalouPorDuvida = false;
       dataIsoEscolha = escalar ? decisao.data : null;
@@ -1708,7 +1722,7 @@ Deno.serve(async (req) => {
       && negociarComTrava
       && imagemCtx?.classificacao !== 'comprovante' && !/novo\s*mundo/i.test(credorCaixa || '')) {
       try {
-        const r = await efetivarAcordoIago(supabase, {
+        const fechamento = await fecharNegociacaoAutorizada(!!cpf, () => efetivarAcordoIago(supabase, {
           cpf, escolha, vencimento: dataIsoEscolha, hoje: hojeSP(),
           telefone: String((contato as any).telefone || ''), instanciaId: (contato as any).instancia_id,
           confirmacaoAtual: async () => {
@@ -1717,8 +1731,9 @@ Deno.serve(async (req) => {
               .eq('direcao', 'entrada').order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(1);
             return !error && data?.[0]?.id === ultimaEntrada?.id;
           },
-        });
-        if (r.ok) {
+        }));
+        const r = fechamento.resultado;
+        if (r?.ok) {
           acordoIagoOk = true;
           acordoIagoTurno = true;
           acordoFechado = true;
@@ -1728,10 +1743,12 @@ Deno.serve(async (req) => {
           mensagens = [mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome)), mensagemPosPixIago(r)].filter(Boolean) as string[];
           console.log('[IAGO] acordo formalizado automaticamente', { contato_id, cpf: mask(cpf), credor: r.credor, parcelas: r.parcelas });
         } else {
-          motivo = `${motivo}; fechamento automático recusado (${r.motivo})`;
-          console.log('[IAGO] fechamento automático recusado', { contato_id, motivo: r.motivo });
+          mensagens = [fechamento.mensagem];
+          motivo = `${motivo}; fechamento automático recusado (${r?.motivo || 'falha_inconclusiva'})`;
+          console.log('[IAGO] fechamento automático recusado', { contato_id, motivo: r?.motivo });
         }
       } catch (e) {
+        mensagens = ['Não consegui concluir a confirmação agora. Vou encaminhar para nossa equipe conferir o resultado e continuar por aqui, antes de qualquer nova tentativa.'];
         console.error('[IAGO] falha no fechamento automático', String((e as Error)?.message || e));
       }
     }

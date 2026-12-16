@@ -229,3 +229,8 @@
 - [x] Remover uma duplicação de envios (~86 MB) e dois índices cobertos de mensagens (~72 MB e ~127 MB), mantendo índices compostos/únicos; planos e Inbox autenticado (40 conversas, atualizar/abrir) conferidos sem envios.
 - [x] Resumo exato por hora/fronteira, reservas atômicas e cache de seleção 15s disponíveis nas cinco funções; comparação real zero divergências, leitura 45,5ms antiga vs 16,8ms resumida em amostras não equivalentes de 38/36 BMs. 53 testes passaram e deno check completo passou com resolução npm isolada; nenhum envio real nos testes.
 - [ ] Acompanhar a primeira rotina diária de limpeza posterior (17/12 03h26 BRT) e carga representativa após otimização; aguarda o horário e tráfego real. Sem aumento da instância ou novos agendamentos.
+
+## IAGO — continuidade e PIX após confirmação
+- [x] Preservar data do cliente na mesma negociação, separar parcelas de datas e testar as sequências reais; sábado → 19/12 e datas compactas válidas, sem confirmação presumida.
+- [x] Impedir proposta/confirmação com identidade bloqueada e explicar falhas antes do encaminhamento humano; follow-up PADRÃO também exige vínculo autorizado.
+- [x] Atendimento/follow-up publicados; 159 testes passaram, tipos/compilação OK, dois boletos humanos conferidos no Inbox e função publicada recusou retomada dos dois casos HTTP 200. Nenhum PIX/acordo de teste criado; sucesso financeiro simulado, emissão real depende de próximo atendimento autorizado.
