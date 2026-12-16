@@ -182,3 +182,8 @@
 - [x] Lote diário às 15h BRT (16 a 31/12, seg–sáb, sem 25/12), até 2.000 contatos, base enriquecida primeiro e depois carteira UME/Odres; 3 testes da regra passaram e a função respondeu "fora do período" em 15/12.
 - [ ] Conferir a primeira execução real em 16/12 às 15h (campanha "... 15h" criada); só pode ser verificada nesse horário.
 - [ ] Remover o agendamento carteira-sftp-lote-15h-dez2026 depois de 31/12/2026 (fora do período ele não envia nada).
+
+## Inbox Meta sem Arquivados
+- [x] Remover a aba, as ações manual/em massa, o agendamento horário e a função de arquivamento; conversas protegidas com resposta continuam sem exclusão definitiva.
+- [x] Devolver todas as conversas arquivadas em lotes, preservando mensagens, caixas, atendentes e não lidas; contagem final confirmou zero arquivadas.
+- [x] Validar Conversas todas, Não lidas, Envios de campanha, pesquisa, clique direito, seleção em massa e proteção em oito verificações no navegador, inclusive celular; compilação OK.

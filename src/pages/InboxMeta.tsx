@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Search, Send, Loader2, ShieldCheck, AlertCircle, Clock, Tag, X, Pin,
-  Archive, Trash2, Paperclip, Reply, CheckSquare, Square, ChevronDown,
+  Trash2, Paperclip, Reply, CheckSquare, Square, ChevronDown,
   Mic, AudioLines, FileText, Zap, Sun, Moon, Plus, Pencil, Users, Settings2,
   Bot, Download, ChevronUp, ArrowLeft, Smartphone, Phone, PhoneOff, Bookmark, Calculator, Handshake, Eye, EyeOff,
 } from 'lucide-react';
@@ -100,7 +100,7 @@ interface MetaContato {
   ultima_mensagem: string | null; ultima_mensagem_em: string | null;
   ultima_msg_entrada_em: string | null; nao_lido: number;
   sla_dispensado_em?: string | null;
-  fixado: boolean; arquivado: boolean; prioridade_pagamento_em?: string | null;
+  fixado: boolean; prioridade_pagamento_em?: string | null;
   // Meta 2026 — WhatsApp Username + BSUID
   bsuid?: string | null;
   whatsapp_username?: string | null;
@@ -268,7 +268,6 @@ export default function InboxMeta() {
   const [paginaAtual, setPaginaAtual] = useState(0);
   const [temMaisAnteriores, setTemMaisAnteriores] = useState(true);
   const [carregandoAnteriores, setCarregandoAnteriores] = useState(false);
-  const [abaAtiva, setAbaAtiva] = useState<'conversas' | 'arquivados'>('conversas');
   const [filtroLeitura, setFiltroLeitura] = useState<'todas' | 'nao_lidas' | 'campanha'>('todas');
 
   const [etiquetas, setEtiquetas] = useState<MetaEtiqueta[]>([]);
@@ -633,7 +632,6 @@ export default function InboxMeta() {
       setFiltroInstancia('todas');
       setFiltroEtiqueta(new Set());
       setFiltroLeitura('todas');
-      setAbaAtiva('conversas');
     } else {
       toast({ title: 'Caixa indisponível', description: 'Você não tem acesso a esta caixa.' });
     }
@@ -851,7 +849,7 @@ export default function InboxMeta() {
   const [carregandoMais, setCarregandoMais] = useState(false);
 
   // Troca de caixa/instância/aba/busca volta ao primeiro lote
-  useEffect(() => { setLimiteContatos(PAGE_CONTATOS); }, [filtroInstancia, abaAtiva, buscaDebounced, currentFolderId, modoMeusClientes, mcDataIni, mcDataFim, mcMarcadores, filtroEtiqueta, filtroLeitura]);
+  useEffect(() => { setLimiteContatos(PAGE_CONTATOS); }, [filtroInstancia, buscaDebounced, currentFolderId, modoMeusClientes, mcDataIni, mcDataFim, mcMarcadores, filtroEtiqueta, filtroLeitura]);
 
   // Link direto (aviso "Cliente autorizou a chamada"): abre a conversa do cliente
   const ultimoLinkDiretoRef = useRef('');
@@ -872,7 +870,7 @@ export default function InboxMeta() {
 
     let cancelado = false;
     void (async () => {
-      const cols = 'id, instancia_id, telefone, nome, nome_perfil, cpf, ultima_mensagem, ultima_mensagem_em, ultima_msg_entrada_em, sla_dispensado_em, nao_lido, fixado, arquivado, folder_id, credor, prioridade_pagamento_em';
+      const cols = 'id, instancia_id, telefone, nome, nome_perfil, cpf, ultima_mensagem, ultima_mensagem_em, ultima_msg_entrada_em, sla_dispensado_em, nao_lido, fixado, folder_id, credor, prioridade_pagamento_em';
       let q = supabase.from('meta_whatsapp_contatos').select(cols).limit(1);
       if (contatoId) {
         q = q.eq('id', contatoId);
@@ -893,7 +891,6 @@ export default function InboxMeta() {
         setFiltroJanela24h(false);
         setFiltroQualifs(new Set());
         setCurrentFolderId((data as any).folder_id ?? null);
-        setAbaAtiva((data as any).arquivado ? 'arquivados' : 'conversas');
         setContatoAtivo(data as any);
         setContatos(prev => prev.some(c => c.id === data.id) ? prev : [data as MetaContato, ...prev]);
       } else {
@@ -912,7 +909,7 @@ export default function InboxMeta() {
   const fetchContatos = useCallback(async () => {
     if (!user) return;
     const request = ++contatosRequestRef.current;
-    const selectCols = 'id, instancia_id, telefone, nome, nome_perfil, cpf, ultima_mensagem, ultima_mensagem_em, ultima_msg_entrada_em, sla_dispensado_em, nao_lido, fixado, arquivado, folder_id, credor, prioridade_pagamento_em';
+    const selectCols = 'id, instancia_id, telefone, nome, nome_perfil, cpf, ultima_mensagem, ultima_mensagem_em, ultima_msg_entrada_em, sla_dispensado_em, nao_lido, fixado, folder_id, credor, prioridade_pagamento_em';
 
     const phoneSuffix = inboxPhoneSearch(buscaDebounced);
     if (phoneSuffix) {
@@ -949,7 +946,7 @@ export default function InboxMeta() {
         norm(i.nome || '').includes(norm(buscaLocal)) ||
         (buscaDigitos.length >= 4 && String(i.display_phone || '').replace(/\D/g, '').includes(buscaDigitos)));
       const buscaNoServidor = buscaInstancia ? '' : buscaLocal;
-      const key = JSON.stringify([modoMeusClientes, [...etiquetaIds].sort(), [...mcMarcadores].sort(), filtroInstancia, currentFolderId, abaAtiva, iniIso, fimIso, buscaNoServidor, filtroLeitura]);
+      const key = JSON.stringify([modoMeusClientes, [...etiquetaIds].sort(), [...mcMarcadores].sort(), filtroInstancia, currentFolderId, iniIso, fimIso, buscaNoServidor, filtroLeitura]);
       const cached = taggedPageRef.current.key === key ? taggedPageRef.current : null;
       const rows = cached ? [...cached.rows] : [];
       let exhausted = cached?.exhausted ?? false;
@@ -966,7 +963,7 @@ export default function InboxMeta() {
           p_apenas_nao_lidas: filtroLeitura === 'nao_lidas',
           p_instancia: filtroInstancia === 'todas' ? null : filtroInstancia,
           p_folder: currentFolderId, p_filtrar_folder: !modoMeusClientes,
-          p_arquivado: abaAtiva === 'arquivados', p_filtrar_arquivado: !modoMeusClientes,
+          p_arquivado: false, p_filtrar_arquivado: false,
           p_inicio: modoMeusClientes ? iniIso : null, p_fim: modoMeusClientes ? fimIso : null,
           p_limit: PAGE_CONTATOS, p_offset: rows.length,
         });
@@ -987,10 +984,9 @@ export default function InboxMeta() {
 
 
 
-    // Lista base paginada (usa idx_meta_wa_contatos_arq_ult).
+    // Lista base paginada: todas as conversas ficam na caixa principal.
     let q = supabase.from('meta_whatsapp_contatos')
       .select(selectCols)
-      .eq('arquivado', abaAtiva === 'arquivados')
       .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
       .limit(limiteContatos);
 
@@ -1006,8 +1002,7 @@ export default function InboxMeta() {
     // Total da visualização: contagem leve só no primeiro lote (sem polling).
     if (limiteContatos === PAGE_CONTATOS) {
       setTotalContatos(null);
-      let qc = supabase.from('meta_whatsapp_contatos').select('id', { count: 'exact', head: true })
-        .eq('arquivado', abaAtiva === 'arquivados');
+      let qc = supabase.from('meta_whatsapp_contatos').select('id', { count: 'exact', head: true });
       if (filtroInstancia !== 'todas') qc = qc.eq('instancia_id', filtroInstancia);
       if (filtroLeitura === 'nao_lidas') qc = qc.gt('nao_lido', 0);
       if (separarCampanhas) {
@@ -1037,7 +1032,7 @@ export default function InboxMeta() {
         if (bDigits.length >= 8) orParts.push(`telefone.ilike.%${bDigits.slice(-8)}`);
       }
       if (orParts.length) {
-        // Busca também nas arquivadas: nenhuma conversa pode parecer perdida.
+        // Busca em toda a base autorizada: nenhuma conversa pode parecer perdida.
         let qs = supabase.from('meta_whatsapp_contatos')
           .select(selectCols)
           .or(orParts.join(','))
@@ -1061,7 +1056,7 @@ export default function InboxMeta() {
 
     // Um link direto pode apontar para uma conversa antiga fora da primeira página.
     const vinculado = contatoLinkDiretoRef.current;
-    if (vinculado && vinculado.folder_id === currentFolderId && vinculado.arquivado === (abaAtiva === 'arquivados') &&
+    if (vinculado && vinculado.folder_id === currentFolderId &&
         (filtroInstancia === 'todas' || filtroInstancia === vinculado.instancia_id) && !combinados.some(c => c.id === vinculado.id)) {
       combinados = [vinculado, ...combinados];
     }
@@ -1069,7 +1064,7 @@ export default function InboxMeta() {
     contatoIdsRef.current = combinados.map(c => c.id);
     // Etiquetas apenas dos contatos que entraram na lista
     void Promise.all([fetchContatoEtiquetas(contatoIdsRef.current), fetchQualifContatos(contatoIdsRef.current), fetchContatosNaoCliente(contatoIdsRef.current)]);
-  }, [user, filtroInstancia, abaAtiva, buscaDebounced, currentFolderId, limiteContatos, fetchContatoEtiquetas, fetchQualifContatos, fetchContatosNaoCliente, modoMeusClientes, minhaEtiquetaId, mcDataIni, mcDataFim, mcMarcadores, filtroEtiqueta, filtroLeitura, instancias, toast, separarCampanhas]);
+  }, [user, filtroInstancia, buscaDebounced, currentFolderId, limiteContatos, fetchContatoEtiquetas, fetchQualifContatos, fetchContatosNaoCliente, modoMeusClientes, minhaEtiquetaId, mcDataIni, mcDataFim, mcMarcadores, filtroEtiqueta, filtroLeitura, instancias, toast, separarCampanhas]);
 
   // Debounce da busca — evita bater no banco a cada tecla
   useEffect(() => {
@@ -1820,10 +1815,6 @@ export default function InboxMeta() {
   const handleFixar = async (id: string, fix: boolean) => {
     await supabase.from('meta_whatsapp_contatos').update({ fixado: fix }).eq('id', id);
   };
-  const handleArquivar = async (id: string, arq: boolean) => {
-    await supabase.from('meta_whatsapp_contatos').update({ arquivado: arq }).eq('id', id);
-    if (contatoAtivo?.id === id) setContatoAtivo(null);
-  };
   const handleMarcarNaoLida = (id: string) => {
     setContatos(prev => prev.map(c => c.id === id ? { ...c, nao_lido: Math.max(c.nao_lido || 0, 1), sla_dispensado_em: null } : c));
     setContatoAtivo(prev => prev?.id === id ? { ...prev, nao_lido: Math.max(prev.nao_lido || 0, 1), sla_dispensado_em: null } : prev);
@@ -1860,19 +1851,18 @@ export default function InboxMeta() {
   const handleExcluirConversa = async (id: string) => {
     const c = contatos.find(x => x.id === id);
     if (!c) return;
-    // Conversa com resposta do cliente nunca é excluída — apenas arquivada.
+    // Conversa com resposta do cliente nunca é excluída.
     if (c.ultima_msg_entrada_em) {
       toast({
         title: 'Conversa protegida',
-        description: 'Esta conversa tem resposta do cliente e não pode ser excluída. Ela foi arquivada.',
+        description: 'Esta conversa tem resposta do cliente e não pode ser excluída.',
       });
-      await handleArquivar(id, true);
       return;
     }
     if (!isAdmin) {
       toast({
         title: 'Sem permissão',
-        description: 'Apenas o admin pode excluir conversas. Use "Arquivar".',
+        description: 'Apenas o admin pode excluir conversas.',
         variant: 'destructive',
       });
       return;
@@ -1898,11 +1888,6 @@ export default function InboxMeta() {
     setSelecionados(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   };
   const sairMultipla = () => { setSelMultipla(false); setSelecionados(new Set()); };
-  const arquivarSelecionados = async () => {
-    if (selecionados.size === 0) return;
-    await supabase.from('meta_whatsapp_contatos').update({ arquivado: abaAtiva !== 'arquivados' }).in('id', Array.from(selecionados));
-    sairMultipla();
-  };
   const dispensarSelecionados = async () => {
     if (selecionados.size === 0) return;
     const ids = Array.from(selecionados);
@@ -1932,14 +1917,10 @@ export default function InboxMeta() {
     if (!isAdmin) {
       toast({
         title: 'Sem permissão',
-        description: 'Apenas o admin pode excluir conversas. Use "Arquivar".',
+        description: 'Apenas o admin pode excluir conversas.',
         variant: 'destructive',
       });
       return;
-    }
-    if (protegidas.length > 0) {
-      await supabase.from('meta_whatsapp_contatos')
-        .update({ arquivado: true }).in('id', protegidas.map(c => c.id));
     }
     if (excluiveis.length > 0) {
       if (!confirm(`Excluir DEFINITIVAMENTE ${excluiveis.length} conversa(s) sem resposta do cliente?`)) { sairMultipla(); return; }
@@ -1950,8 +1931,8 @@ export default function InboxMeta() {
     }
     if (protegidas.length > 0) {
       toast({
-        title: 'Conversas protegidas arquivadas',
-        description: `${protegidas.length} conversa(s) com resposta do cliente foram arquivadas em vez de excluídas.`,
+        title: 'Conversas protegidas preservadas',
+        description: `${protegidas.length} conversa(s) com resposta do cliente não foram excluídas.`,
       });
     }
     sairMultipla();
@@ -2192,23 +2173,11 @@ export default function InboxMeta() {
                 <Clock className={cn('h-3.5 w-3.5', !filtroJanela24h && 'text-green-600')} />
               </Button>
             </div>
-            {/* Tabs */}
-
-            <div className="flex gap-1 bg-muted/40 p-0.5 rounded">
-              <button onClick={() => setAbaAtiva('conversas')}
-                className={cn('flex-1 text-xs py-1 rounded transition', abaAtiva === 'conversas' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
-                {tr('Conversas')}
-              </button>
-              <button onClick={() => setAbaAtiva('arquivados')}
-                className={cn('flex-1 text-xs py-1 rounded transition', abaAtiva === 'arquivados' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
-                {tr('Arquivados')}
-              </button>
-            </div>
-            {/* Filtro leitura */}
+            {/* Filtros da caixa */}
             <div className="flex gap-1 bg-muted/40 p-0.5 rounded">
               <button onClick={() => setFiltroLeitura('todas')}
                 className={cn('flex-1 text-xs py-1 rounded transition', filtroLeitura === 'todas' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
-                {tr('Todas')}
+                {tr('Conversas todas')}
               </button>
               <button onClick={() => setFiltroLeitura('nao_lidas')}
                 className={cn('flex-1 text-xs py-1 rounded transition', filtroLeitura === 'nao_lidas' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
@@ -2501,9 +2470,6 @@ export default function InboxMeta() {
             {selMultipla && (
               <div className="flex items-center gap-1 bg-primary/10 rounded p-1.5">
                 <span className="text-xs flex-1">{selecionados.size} selecionada(s)</span>
-                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={arquivarSelecionados} title={abaAtiva === 'arquivados' ? 'Desarquivar' : 'Arquivar'}>
-                  <Archive className="h-3.5 w-3.5" />
-                </Button>
                 <Button size="icon" variant="ghost" className="h-6 w-6" onClick={dispensarSelecionados} title={tr('Não precisa de resposta')}>
                   <CheckSquare className="h-3.5 w-3.5" />
                 </Button>
@@ -2529,7 +2495,7 @@ export default function InboxMeta() {
                 </div>
               ) : contatosFiltrados.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted-foreground">
-                {tr(buscaTelefoneGlobal ? 'Nenhuma conversa encontrada.' : abaAtiva === 'arquivados' ? 'Nenhuma conversa arquivada.' : 'Nenhuma conversa.')}
+                {tr(buscaTelefoneGlobal ? 'Nenhuma conversa encontrada.' : 'Nenhuma conversa.')}
               </div>
             ) : contatosFiltrados.map(c => {
               const inst = instancias.find(i => i.id === c.instancia_id);
@@ -2559,7 +2525,6 @@ export default function InboxMeta() {
                   contatoEtiquetaIds={etIds}
                   etiquetasBloqueadas={etiquetasBloqueadas[c.id] ?? new Set()}
                   fixado={c.fixado}
-                  arquivado={c.arquivado}
                     folderId={c.folder_id ?? null}
                    canManageFolder={podeAdministrarCaixaAtual && (c.folder_id ?? null) === currentFolderId}
                   podeExcluir={isAdmin && !c.ultima_msg_entrada_em}
@@ -2577,15 +2542,14 @@ export default function InboxMeta() {
                   onEtiquetaToggle={handleEtiquetaToggle}
                   onEtiquetasChange={fetchEtiquetas}
                   onFixarToggle={handleFixar}
-                  onArquivarToggle={handleArquivar}
                 >
                   <button
+                    data-testid={`meta-conversa-${c.id}`}
                     onClick={() => {
                       if (selMultipla) { toggleSel(c.id); return; }
                       if (buscaTelefoneGlobal) {
                         escolhaManualFolderRef.current = true;
                         setCurrentFolderId(c.folder_id ?? null);
-                        setAbaAtiva(c.arquivado ? 'arquivados' : 'conversas');
                       }
                       setContatoAtivo(c);
                     }}
@@ -2619,9 +2583,6 @@ export default function InboxMeta() {
                         )}
                         <span className="truncate">{nomeExibido(c) || (c.telefone ? formatTelefone(c.telefone) : (c.whatsapp_username ? `@${c.whatsapp_username}` : 'Sem telefone'))}</span>
                         {!c.telefone && c.bsuid && <Badge variant="outline" className="text-[9px] py-0 h-3.5 px-1 shrink-0">BSUID</Badge>}
-                        {c.arquivado && abaAtiva !== 'arquivados' && (
-                          <Badge variant="outline" className="text-[9px] py-0 h-3.5 px-1 shrink-0">Arquivada</Badge>
-                        )}
                         {contatosNaoCliente.has(c.id) && (
                           <Badge variant="destructive" className="text-[9px] py-0 h-4 px-1.5 shrink-0">Não é o cliente</Badge>
                         )}

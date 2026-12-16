@@ -1,0 +1,1 @@
+COMMENT ON COLUMN public.meta_whatsapp_contatos.arquivado IS 'DEPRECATED: o Inbox Meta nao possui mais Arquivados; coluna mantida apenas para compatibilidade.';

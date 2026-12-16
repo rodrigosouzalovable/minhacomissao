@@ -6,7 +6,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useUserRole } from '@/hooks/useUserRole';
-import { MailOpen, Tag, Settings, Check, Pin, Trash2, Archive, ArchiveRestore, Lock, CheckSquare, Square, UserRoundX } from 'lucide-react';
+import { MailOpen, Tag, Settings, Check, Pin, Trash2, Lock, CheckSquare, Square, UserRoundX } from 'lucide-react';
 import { MetaEtiquetasDialog, MetaEtiqueta } from './MetaEtiquetasDialog';
 
 interface Props {
@@ -18,7 +18,6 @@ interface Props {
   contatoEtiquetaIds: string[];
   etiquetasBloqueadas?: Set<string>;
   fixado: boolean;
-  arquivado: boolean;
   folderId?: string | null;
   canManageFolder?: boolean;
   /** Exclusão definitiva só é oferecida quando permitido (admin + sem resposta do cliente) */
@@ -34,15 +33,14 @@ interface Props {
   onEtiquetaToggle: (cId: string, eId: string, ativo: boolean) => void;
   onEtiquetasChange: () => void;
   onFixarToggle: (id: string, fix: boolean) => void;
-  onArquivarToggle: (id: string, arq: boolean) => void;
 }
 
 export function MetaConversaContextMenu({
   children, contatoId, etiquetas, etiquetasGerenciar, contatoEtiquetaIds, etiquetasBloqueadas,
-  fixado, arquivado, podeExcluir = false, folderId = null, canManageFolder = false,
+  fixado, podeExcluir = false, folderId = null, canManageFolder = false,
   mostrarQualificacao = false, mostrarDispensaResposta = false, respostaDispensada = false,
   onMarcarNaoLida, onQualificar, onDispensarResposta, onMarcarNaoCliente, onExcluirConversa, onEtiquetaToggle,
-  onEtiquetasChange, onFixarToggle, onArquivarToggle,
+  onEtiquetasChange, onFixarToggle,
 }: Props) {
   const { toast } = useToast();
   const { isAdmin } = useUserRole();
@@ -123,10 +121,6 @@ export function MetaConversaContextMenu({
           </ContextMenuItem>
           <ContextMenuItem onClick={() => onFixarToggle(contatoId, !fixado)}>
             <Pin className="h-4 w-4 mr-2" /> {fixado ? 'Desafixar' : 'Fixar conversa'}
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => onArquivarToggle(contatoId, !arquivado)}>
-            {arquivado ? <ArchiveRestore className="h-4 w-4 mr-2" /> : <Archive className="h-4 w-4 mr-2" />}
-            {arquivado ? 'Desarquivar' : 'Arquivar'}
           </ContextMenuItem>
           {mostrarDispensaResposta && onDispensarResposta && (
             <ContextMenuItem onClick={() => onDispensarResposta(!respostaDispensada)}>

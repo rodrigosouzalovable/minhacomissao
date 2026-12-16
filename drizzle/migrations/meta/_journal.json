@@ -2171,6 +2171,13 @@
       "when": 1797365674607,
       "tag": "0309_ume_identificadores_nova_api_cobranca",
       "breakpoints": true
+    },
+    {
+      "idx": 310,
+      "version": "7",
+      "when": 1797422497630,
+      "tag": "0310_depreciar_arquivado_inbox_meta",
+      "breakpoints": true
     }
   ]
 }
