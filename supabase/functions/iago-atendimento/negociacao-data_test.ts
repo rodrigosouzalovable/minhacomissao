@@ -90,3 +90,60 @@ Deno.test('recusa e falha inconclusiva silenciam sem repetir POST', async () => 
     assertEquals(chamadas, 1); assertEquals(r.mensagem, '');
   }
 });
+// ===== Conversa do Victor (16/12/2026): nunca repetir, responder à dúvida, fechar no primeiro aceite =====
+import { aceiteNegociacao, assuntoNegociacao, escolhaComEvidencia, lembretePendencia, pedidoOpcoes, recusaNegociacao } from './negociacao-data.ts';
+import { textoRepetido } from '../_shared/iago-anti-repeticao.ts';
+import { assert, assertFalse, assertNotEquals } from 'jsr:@std/assert';
+const d18 = (textos: string[], etapa: string, pendente: string | null) => decidirNegociacaoData(textos, H, '18x', etapa, pendente, 'Odres Cred');
+
+Deno.test('Victor: pedir as opções com o máximo de parcelas não é escolher 18x', () => {
+  const t = 'Quero ver as opções de pagamento do aparelho para desbloqueá-lo o máximo de parcelas com valor mínimo';
+  assert(pedidoOpcoes(t));
+  assertFalse(escolhaComEvidencia('18x', [t]));
+  assert(escolhaComEvidencia('9x', ['9']));
+  assert(escolhaComEvidencia('à vista', ['prefiro a vista']));
+  assertFalse(pedidoOpcoes('Quero em 10x'));
+});
+Deno.test('Victor: pergunta sobre parcela menor é outro assunto, não recusa nem data', () => {
+  const p1 = 'O máximo de parcelas são 18 não teria opção para a parcela ficar com o preço menor porque eu já perdi r$ 700 pagando parcelas com aparelho quebrado e vieram me devolver o aparelho em outubro depois de 4 meses';
+  const p2 = 'O valor da parcela em 18 vezes é de r$ 110 não poderia ser com o número maior de parcelas e reduzir o valor mensal';
+  assertEquals(assuntoNegociacao([p1], H), 'outro');
+  assertEquals(assuntoNegociacao([p2], H), 'outro');
+  assertFalse(recusaNegociacao(p1));
+});
+Deno.test('Victor: "Sim eu confirmo e desbloqueio em quanto tempo" fecha na primeira vez', () => {
+  const r = d18(['Sim eu confirmo e desbloqueio em quanto tempo'], 'confirmar_entrada', '2026-12-17');
+  assertEquals(r.acao, 'fechar');
+  assertEquals(r.data, '2026-12-17');
+});
+Deno.test('confirmações em linguagem comum', () => {
+  for (const t of ['Sim confirmado', 'Confirmo', 'confirmado', 'Pode fechar sim', 'Isso mesmo', 'ok', 'Sim, confirmo dia 17']) {
+    assertEquals(d18([t], 'confirmar_entrada', '2026-12-17').acao, 'fechar', t);
+  }
+});
+Deno.test('negação ou condição nunca fecha', () => {
+  for (const t of ['Sim, mas só se baixar a parcela', 'Só se for em 24x', 'Não confirmo', 'sim mas quanto fica?', 'talvez']) {
+    assertFalse(aceiteNegociacao(t), t);
+    assertNotEquals(d18([t], 'confirmar_entrada', '2026-12-17').acao, 'fechar', t);
+  }
+});
+Deno.test('aviso de ligação permitida não entra no turno nem gera nova pergunta', () => {
+  const turno = entradasTurnoPix([{ direcao: 'saida', conteudo: 'Confirma?' }, { direcao: 'entrada', conteudo: '📞 Cliente permitiu ligações' }], '📞 Cliente permitiu ligações');
+  assertEquals(turno, []);
+  const comAceite = entradasTurnoPix([{ direcao: 'saida', conteudo: 'Confirma?' }, { direcao: 'entrada', conteudo: 'Sim confirmado' }, { direcao: 'entrada', conteudo: '📞 Cliente permitiu ligações' }], '📞 Cliente permitiu ligações');
+  assertEquals(d18(comAceite, 'confirmar_entrada', '2026-12-17').acao, 'fechar');
+});
+Deno.test('data nova continua pedindo confirmação, sem fechar sozinha', () => {
+  assertEquals(assuntoNegociacao(['Amanhã eu consigo pagar a primeira parcela de r$ 110'], H), 'data');
+  const r = d18(['Amanhã eu consigo pagar a primeira parcela de r$ 110'], 'aguardando_data', null);
+  assertEquals(r.acao, 'confirmar');
+  assertEquals(r.data, '2026-12-17');
+});
+Deno.test('lembrete do ponto pendente usa outras palavras e sai uma única vez', () => {
+  const resumo = d18(['amanhã'], 'aguardando_data', null).mensagem;
+  const lembrete = lembretePendencia('confirmar_entrada', '18x', '2026-12-17', H);
+  assert(lembrete.includes('17/12/2026'));
+  assertFalse(textoRepetido(lembrete, [{ conteudo: resumo }]));
+  assert(textoRepetido(lembrete, [{ conteudo: lembrete }]));
+  assertEquals(lembretePendencia('conversando', '18x', null, H), '');
+});

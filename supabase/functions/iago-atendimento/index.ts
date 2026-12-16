@@ -1,4 +1,5 @@
-import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada } from './negociacao-data.ts';
+import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
+import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes } from './negociacao-data.ts';
 import { esperaHumanaProtegida, registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
 import { perguntaSobreGolpe, respostaLinkOficial } from '../_shared/iago-link-oficial.ts';
 import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
@@ -29,7 +30,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import {
   corsHeaders, json, fmtBRL, soDigitos, primeiroNome, cpfFormatado, agoraSP, sleep,
   ehOptOut, ehNumeroErrado, ehContextoNegociacao, ehFalecido, ehPedidoAtendenteHumano, MSG_FALECIDO, suprimirDestinatario, extrairDoc, carregarConfig, perfilIago, iagoAtendeCaixa, etiquetasAtendente, temAtendenteHumanoNoTelefone,
-  avisarEmergencia as avisarEmergenciaBase, etiquetarAguardandoHumano as etiquetarAguardandoHumanoBase, etiquetarAcordoFechado, enviarTexto, resolverTelefone, calcularProposta, chamarIA, extrairJson,
+  avisarEmergencia as avisarEmergenciaBase, etiquetarAguardandoHumano as etiquetarAguardandoHumanoBase, etiquetarAcordoFechado, enviarTexto as enviarTextoBase, resolverTelefone, calcularProposta, chamarIA, extrairJson,
   classificarDataPagamento, detectarEscolha, respostaPagamentoHoje, contextoDataHoje,
   carregarQualificacoesDisponiveis, qualificarConversa, type QualificacaoIA,
   nomePerfilConfiavel, extrairNomeInformado, nomeDeSaudacaoEnviada, ehConfirmacaoIdentidade, resolverCredorConversa, credorDasMensagensEnviadas, garantirApresentacaoVirtual, FOLDER_AQUECIMENTO_INBOX, FOLDER_BLACK_FRIDAY_INBOX,
@@ -116,6 +117,8 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const { contato_id, texto, entrada_id, simular } = body || {};
+    // Avisos automáticos do WhatsApp (permissão de ligação, mensagem apagada) não são fala do cliente.
+    if (ehEventoSistema(texto)) return json({ success: true, skipped: 'aviso automático do WhatsApp', enviadas: 0 });
 
 
     const cfg = await carregarConfig(supabase);
@@ -1572,6 +1575,7 @@ Deno.serve(async (req) => {
     // gastar IA e sem alterar as condições. A proposta anterior tem prioridade absoluta.
     const dadosPropostaBotao = dadosPropostaNegociacaoAtendente({
       texto: textoAtual,
+      pedidoOpcoes: pedidoOpcoes(textoAtual) && !detectarEscolha(textoAtual),
       modoCaixaPadrao,
       temAcordo,
       multiplosCandidatos,
@@ -1679,7 +1683,10 @@ Deno.serve(async (req) => {
     const turnoNegociacao = entradasTurnoPix(historico, textoAtual);
     const escolhaTurno = turnoNegociacao.filter(t => escolhaConfiavel(t, !!respostaAutomatica))
       .map(t => detectarEscolha(t)).filter(Boolean).at(-1);
-    const escolha = escolhaTurno || escolhaIA || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior;
+    // UME/Odres na PADRÃO: a escolha precisa estar nas palavras do cliente, nunca só na leitura do modelo.
+    const travaAplicavel = modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
+    const escolhaIAValida = !travaAplicavel || escolhaComEvidencia(escolhaIA, turnoNegociacao) ? escolhaIA : '';
+    const escolha = escolhaTurno || escolhaIAValida || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior;
 
     const hojeIA = String((resultado as any)?.pagamento_hoje || '').toLowerCase();
     let pagamentoHoje: 'sim' | 'nao' | 'indefinido' =
@@ -1693,9 +1700,20 @@ Deno.serve(async (req) => {
     let dataIsoEscolha: string | null = null;
     let acordoIagoOk = false;
     let entradaPendente: string | null = null;
-    const negociarComTrava = !!escolha && modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
+    const negociarComTrava = !!escolha && travaAplicavel;
     const dataClienteAnterior = dataClienteNaNegociacao(historico, hojeSP());
-    if (negociarComTrava) {
+    // Dúvida, reclamação ou outro pedido no meio da negociação: responde ao que foi dito,
+    // guarda as condições pendentes e não repete a pergunta de data/confirmação.
+    const conversaLivre = negociarComTrava && escolha === escolhaAnterior
+      && assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro';
+    if (conversaLivre) {
+      entradaPendente = ctxAnterior.entrada_pendente || null;
+      if (!escalar && ['confirmar_entrada', 'aguardando_data', 'entrada_fora_prazo'].includes(etapaAnterior)) etapaNova = etapaAnterior;
+      if (!mensagens.length && !escalar) {
+        escalar = true; escalouPorDuvida = true;
+        motivo = 'sem resposta nova para a dúvida do cliente durante a negociação';
+      }
+    } else if (negociarComTrava) {
       const decisao = decidirNegociacaoData(turnoNegociacao, hojeSP(), escolha, etapaAnterior,
         escolha === escolhaAnterior ? (ctxAnterior.entrada_pendente || null) : null, credorCaixa || '', dataClienteAnterior);
       escalar = decisao.acao === 'fechar';
@@ -1827,7 +1845,7 @@ Deno.serve(async (req) => {
       if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
     }
     // Regras do dono: desbloqueio do aparelho e recusa da condição máxima (18x).
-    if (modoCaixaPadrao && !escolha && !ehComprovante) {
+    if (modoCaixaPadrao && (!escolha || conversaLivre) && !ehComprovante) {
       const txtCli = String(ultimaEntrada?.conteudo || '');
       const saidas = historico.filter((m: any) => m.direcao === 'saida');
       const ultSaida = String(saidas[saidas.length - 1]?.conteudo || '');
@@ -1881,11 +1899,25 @@ Deno.serve(async (req) => {
     );
 
 
+    // Retoma o ponto pendente uma única vez, com outras palavras, depois de responder à dúvida.
+    if (conversaLivre && !escalar && mensagens.length && !mensagens.some((m) => String(m).includes(MARCA_ENCERRAMENTO))) {
+      const lembrete = lembretePendencia(etapaAnterior, escolha, entradaPendente, hojeSP());
+      if (lembrete && !textoRepetido(lembrete, historico.filter((m: any) => m.direcao === 'saida'))) mensagens = [...mensagens.slice(0, 2), lembrete];
+    }
+    // Nunca o mesmo texto duas vezes: o que já foi dito sai da lista antes do envio.
+    const planejadas = mensagens.length;
+    mensagens = mensagens.filter((m, i) => !textoRepetido(String(m), [
+      ...historico.filter((h: any) => h.direcao === 'saida' && h.origem_envio === 'iago'),
+      ...mensagens.slice(0, i).map((anterior) => ({ conteudo: String(anterior) })),
+    ]));
+    let bloqueadas = planejadas - mensagens.length;
+
     const delay = Math.max(0, Number(cfg.delay_digitacao_seg ?? 4)) * 1000;
     const novosIds: string[] = [];
     for (let i = 0; i < mensagens.length; i++) {
       if (delay) await sleep(i === 0 ? Math.min(delay, 6000) : Math.min(delay, 4000));
-      const envio = await enviarTexto(supabase, contato, String(mensagens[i]).slice(0, 3500));
+      const envio = await enviarTextoBase(supabase, contato, String(mensagens[i]).slice(0, 3500));
+      if (envio.repetida) { bloqueadas++; continue; }
       if (envio.destinatarioInvalido) {
         await supabase.from('iago_conversa_estado').update({
           etapa: 'destinatario_sem_whatsapp',
@@ -1907,6 +1939,12 @@ Deno.serve(async (req) => {
         return json({ success: true, skipped: 'destinatario_sem_whatsapp' });
       }
       if (envio.mensagemId) novosIds.push(envio.mensagemId);
+    }
+    // Só havia repetição para enviar: silêncio e uma pessoa da equipe assume.
+    if (planejadas > 0 && bloqueadas >= planejadas && !escalar && !modoAquecimento && !modoVendas && !acordoIagoOk) {
+      escalar = true; escalouPorDuvida = true; etapaNova = 'aguardando_humano';
+      motivo = `resposta repetida bloqueada${motivo ? `; ${motivo}` : ''}`;
+      console.log('[IAGO] resposta repetida bloqueada; encaminhado em silêncio', { contato_id });
     }
 
     const agoraIso = new Date().toISOString();
@@ -2044,6 +2082,15 @@ Deno.serve(async (req) => {
   }
 
 });
+
+/** Direct sends: a blocked repetition stays silent and flags the PADRÃO conversation for the team. */
+async function enviarTexto(supabase: any, contato: any, texto: string) {
+  const r = await enviarTextoBase(supabase, contato, texto);
+  if (r.repetida && contato?.id && contato.folder_id == null) {
+    await etiquetarAguardandoHumanoBase(supabase, contato.id);
+  }
+  return r;
+}
 
 async function gerarResposta(args: Parameters<typeof gerarRespostaBase>[0]) {
   const r = await gerarRespostaBase(args);
@@ -2333,8 +2380,11 @@ async function gerarRespostaBase(args: {
     etapaNegociacao === 'escolha_feita'
       ? `ETAPA ATUAL: você já perguntou se ele consegue pagar hoje${escolhaAnterior ? ` (opção escolhida: ${escolhaAnterior})` : ''}. Interprete a resposta dele agora.`
       : etapaNegociacao === 'aguardando_data'
-        ? `ETAPA ATUAL: você já perguntou que dia ele consegue pagar${escolhaAnterior ? ` (opção escolhida: ${escolhaAnterior})` : ''}. Interprete a data informada.`
-        : '',
+        ? `ETAPA ATUAL: você já perguntou que dia ele consegue pagar${escolhaAnterior ? ` (opção escolhida: ${escolhaAnterior})` : ''}. Interprete a data informada. Se, em vez da data, ele fizer uma pergunta, reclamar ou pedir outra condição, responda diretamente a isso em 1 ou 2 frases naturais (escalar=false) e NÃO repita a pergunta da data.`
+        : etapaNegociacao === 'confirmar_entrada' || etapaNegociacao === 'entrada_fora_prazo'
+          ? `ETAPA ATUAL: o cliente escolheu ${escolhaAnterior || 'uma opção'} e o sistema aguarda só a confirmação dele. Se ele fizer uma pergunta, reclamar ou pedir outra condição, responda diretamente ao que ele disse em 1 ou 2 frases naturais, com as informações que você tem (escalar=false). NÃO peça a confirmação nem a data de novo e NÃO diga que o acordo foi fechado: o sistema retoma isso sozinho. Só use escalar=true se realmente não souber responder.`
+          : '',
+    'NUNCA envie uma mensagem igual ou quase igual a outra sua que já está no HISTÓRICO RECENTE. Leia a última mensagem do cliente e responda a ela como uma pessoa responderia.',
     modoAquecimento
       ? [
           'MODO AQUECIMENTO: é PROIBIDO escalar (use SEMPRE escalar=false), prometer transferência, dizer que vai chamar outro atendente ou deixar a mensagem sem resposta.',

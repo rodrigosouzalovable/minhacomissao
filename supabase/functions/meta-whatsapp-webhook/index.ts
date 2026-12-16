@@ -1,3 +1,4 @@
+import { ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { dispensarRespostaReaquecimento } from '../_shared/reaquecimento-dispensa.ts';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
@@ -1603,7 +1604,7 @@ serve(async (req) => {
           }
 
           // ===== Atendimento automático com IA (caixa "IA" + atendente IAGO) =====
-          if (!isEcho && contatoIdFinal && !msgError
+          if (!isEcho && contatoIdFinal && !msgError && !ehEventoSistema(texto)
             && _folderIdContato !== FOLDER_AQUECIMENTO
             && !audioSemTranscricao
             && (!imagemSemLeitura || _folderIdContato === FOLDER_CERTIFICADO)

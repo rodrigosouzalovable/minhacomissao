@@ -23,6 +23,8 @@ export function ehIntencaoRenegociacao(texto: unknown): boolean {
 /** Seleciona a oferta autorizada para o botão, sem recalcular uma proposta anterior válida. */
 export function dadosPropostaNegociacaoAtendente(args: {
   texto: unknown;
+  /** The customer asked to see the options (no choice made yet). */
+  pedidoOpcoes?: boolean;
   modoCaixaPadrao: boolean;
   temAcordo: boolean;
   multiplosCandidatos: boolean;
@@ -30,7 +32,7 @@ export function dadosPropostaNegociacaoAtendente(args: {
   proposta: DadosPropostaAtendente | null;
   nomeCliente: string;
 }): DadosPropostaAtendente | null {
-  if (!(ehBotaoFalarAtendente(args.texto) || ehIntencaoRenegociacao(args.texto)) || !args.modoCaixaPadrao || args.temAcordo || args.multiplosCandidatos) return null;
+  if (!(ehBotaoFalarAtendente(args.texto) || ehIntencaoRenegociacao(args.texto) || args.pedidoOpcoes) || !args.modoCaixaPadrao || args.temAcordo || args.multiplosCandidatos) return null;
 
   const previa = args.propostaPrevia && args.propostaPrevia.valorAvistaNumero > 0
     ? args.propostaPrevia

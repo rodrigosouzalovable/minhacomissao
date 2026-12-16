@@ -10,3 +10,5 @@
 - UME/Odres debt sends and financial actions require an exact CPF+phone match from current SFTP, an active agreement or recorded official/manual confirmation (identidade-ume.ts); enrichment-only, conflicting or inconclusive identities fail closed before Meta, debt disclosure, PIX or agreement creation, and partners stay outside the owner-only campaign guard.
 
 - IAGO doubts persist a silent human-review state before tag rotation, re-read claimed state before work, and block takeover/sweeps until human release; payment links are certified only from exact production invoice provenance in the current thread.
+
+- Assistant sends never repeat a text in a conversation: enviarTexto reads the thread's own sends (24h; payment codes 10 min) via iago-anti-repeticao.ts, a fully blocked PADRÃO reply hands off silently, and WhatsApp system notices are never treated as customer speech. In UME/Odres negotiation the fixed date/confirmation wording runs only when the turn is about date, acceptance or refusal; other turns keep the conversational reply and the pending terms, and a model-inferred choice needs the customer's own words.

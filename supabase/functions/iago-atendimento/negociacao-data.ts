@@ -35,11 +35,58 @@ export async function fecharNegociacaoAutorizada<T extends { ok: boolean; motivo
     return { resultado: null, mensagem: '' };
   }
 }
+const CONDICIONAL = /\b(nao|mas|porem|so se|depende|talvez|ainda nao|antes)\b/;
+/** Plain-language acceptance, also beside a question; a negation or condition never closes. */
+export function aceiteNegociacao(texto: string): boolean {
+  const t = norm(texto);
+  if (!t || CONDICIONAL.test(t)) return false;
+  return /\b(sim|confirmo|confirmado|confirmada|confirmadas|pode fechar|pode fazer|pode formalizar|pode enviar|pode mandar|fechado|de acordo|isso mesmo|combinado)\b/.test(t)
+    || /^(ok|okay|isso|certo|pode|pode sim|beleza|blz|consigo|perfeito|quero|aceito)[.!\s]*$/.test(t);
+}
+/** An explicit refusal; "não" inside a question about conditions is not one. */
+export function recusaNegociacao(texto: string): boolean {
+  const t = norm(texto);
+  return /^(nao|nao confirmo|nao quero|nao da|nao posso)[.!\s]*$/.test(t)
+    || /\b(nao consigo|nao tenho como|nao tenho condic|nao vou conseguir|nao posso pagar|so mes que vem|so no mes que vem)\b/.test(t);
+}
+const falaDeData = (texto: string, hoje: string) => /mes que vem|proximo mes|mes seguinte|dia util|dias uteis/.test(norm(texto)) || !!dataPix(texto, hoje, false);
+/** What the customer's turn is about: fixed date/confirmation wording is used only for the first three. */
+export function assuntoNegociacao(textos: string[], hoje: string): 'data' | 'aceite' | 'recusa' | 'outro' {
+  const ultimo = textos.at(-1) || '';
+  if (textos.some(t => falaDeData(t, hoje))) return 'data';
+  if (recusaNegociacao(ultimo)) return 'recusa';
+  if (textos.some(aceiteNegociacao) && !recusaNegociacao(ultimo)) return 'aceite';
+  return 'outro';
+}
+/** A choice inferred by the model counts only with the customer's own words behind it. */
+export function escolhaComEvidencia(escolhaIA: string, textos: string[]): boolean {
+  const e = norm(escolhaIA), ts = textos.map(norm);
+  const n = e.match(/(\d{1,2})\s*x/);
+  if (n) return ts.some(t => new RegExp(`\\b${Number(n[1])}\\b`).test(t));
+  if (/vista/.test(e)) return ts.some(t => /vista|de uma vez|pagar tudo/.test(t));
+  return false;
+}
+/** Asking to see the options is a request for the proposal, never a choice. */
+export function pedidoOpcoes(texto: unknown): boolean {
+  const t = norm(String(texto || ''));
+  return /\b(opcoes|formas?|condicoes) de (pagamento|parcelamento|negociacao)\b|\bmaximo de parcelas\b|\bmenor (parcela|valor)\b|\bquais (sao )?(as )?(opcoes|condicoes|parcelas|propostas)\b|\bver as (opcoes|condicoes|propostas?)\b/.test(t);
+}
+/** One reworded reminder of what is still pending after answering a question; the send guard keeps it single. */
+export function lembretePendencia(etapa: string, escolha: string, pendente: string | null, hoje: string): string {
+  const limite = limiteEntrada(hoje);
+  if (etapa === 'confirmar_entrada' && pendente && pendente >= hoje && pendente <= limite) {
+    return `Se estiver de acordo com ${escolha} e a primeira parcela em ${br(pendente)}, é só me confirmar que eu formalizo e envio o PIX.`;
+  }
+  if (etapa === 'aguardando_data' || etapa === 'entrada_fora_prazo') {
+    return `Quando souber o dia da primeira parcela (até ${br(limite)}), me avise que seguimos com ${escolha}.`;
+  }
+  return '';
+}
 /** Only customer text can select a date; AI fields never authorize a financial POST. */
 export function decidirNegociacaoData(textos: string[], hoje: string, escolha: string, etapa: string, pendente: string | null, credor: string, anterior: string | null = null): DecisaoNegociacao {
   const limite = limiteEntrada(hoje), ultimo = norm(textos.at(-1) || '');
-  const recusa = /\b(nao|so mes que vem|nao consigo|nao tenho como)\b/.test(ultimo);
-  const aceite = /^(sim|confirmo|pode fechar|pode fazer|fechado|de acordo|consigo|ok)[.!\s]*$/.test(ultimo);
+  const recusa = recusaNegociacao(ultimo);
+  const aceite = !recusa && textos.some(aceiteNegociacao);
   const portal = /odres/i.test(credor) ? 'https://meusacordos.com.br/odrescred' : 'https://meusacordos.com.br';
   const encerramento = { acao: 'encerrar' as const, data: null, mensagem: `Entendo. Não vou formalizar o acordo nem emitir o PIX sem uma data que você consiga cumprir. Quando puder negociar, fale conosco pelo portal ${portal} ou pelo WhatsApp (62) 98181-0202. As condições serão consultadas novamente nessa ocasião.` };
   let data: string | null = null, indefinida = false;
@@ -60,7 +107,7 @@ export function decidirNegociacaoData(textos: string[], hoje: string, escolha: s
   }
   if (etapa === 'entrada_fora_prazo' && recusa && (!data || data > limite)) return encerramento;
   if (etapa === 'entrada_fora_prazo' && aceite && !data && !indefinida) data = limite;
-  if (etapa === 'confirmar_entrada' && aceite && !data && !indefinida && pendente && pendente >= hoje && pendente <= limite) {
+  if (etapa === 'confirmar_entrada' && aceite && (!data || data === pendente) && !indefinida && pendente && pendente >= hoje && pendente <= limite) {
     return { acao: 'fechar', data: pendente, mensagem: '' };
   }
   if (!data && !indefinida && !recusa) data = anterior;

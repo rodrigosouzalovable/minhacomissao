@@ -1,3 +1,4 @@
+import { JANELA_REPETICAO_MS, textoRepetido } from './iago-anti-repeticao.ts';
 import { identidadeErradaExplicita, contestacaoSemIdentidade } from './iago-protecao.ts';
 // Helpers compartilhados do atendente de IA "IAGO".
 // Usado por iago-atendimento, iago-followup-tick e iago-aprender.
@@ -639,7 +640,20 @@ export async function enviarTexto(
   supabase: any,
   contato: any,
   texto: string,
-): Promise<{ mensagemId: string | null; destinatarioInvalido: boolean; erro?: string }> {
+): Promise<{ mensagemId: string | null; destinatarioInvalido: boolean; erro?: string; repetida?: boolean }> {
+  // Never the same text twice: one bounded indexed read of this conversation's own sends.
+  if (contato?.instancia_id && contato?.telefone) {
+    const { data: anteriores, error: erroAnteriores } = await supabase.from('meta_whatsapp_mensagens')
+      .select('conteudo, criado_em').eq('instancia_id', contato.instancia_id).eq('telefone', contato.telefone)
+      .eq('direcao', 'saida').eq('origem_envio', 'iago')
+      .gte('criado_em', new Date(Date.now() - JANELA_REPETICAO_MS).toISOString())
+      .order('criado_em', { ascending: false }).limit(40);
+    if (erroAnteriores) console.error('[IAGO] leitura anti-repetição falhou', erroAnteriores.message);
+    else if (textoRepetido(texto, anteriores || [])) {
+      console.log('[IAGO] envio repetido bloqueado', { contato_id: contato.id || null });
+      return { mensagemId: null, destinatarioInvalido: false, repetida: true };
+    }
+  }
   const { data, error } = await supabase.functions.invoke('send-whatsapp-meta-text', {
     body: {
       instancia_id: contato.instancia_id,

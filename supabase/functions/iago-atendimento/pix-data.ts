@@ -1,3 +1,4 @@
+import { ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { alegaPagamentoRealizado, pagamentoInformado } from '../_shared/iago-protecao.ts';
 // Deterministic payment-date dialogue: no AI and no accounting due-date edits.
 export type EtapaPix = 'hoje' | 'data' | null;
@@ -57,9 +58,10 @@ export function entradasTurnoPix(mensagens: MensagemTurnoPix[], textoAtual: stri
     const criadoMs = Date.parse(String(mensagem.criado_em || ''));
     return Number.isFinite(criadoMs) && criadoMs >= limite24h;
   });
-  const textos = turno.map((mensagem) => String(mensagem.transcricao || mensagem.conteudo || '').trim()).filter(Boolean);
+  const textos = turno.map((mensagem) => String(mensagem.transcricao || mensagem.conteudo || '').trim())
+    .filter((t) => t && !ehEventoSistema(t));
   const atual = String(textoAtual || '').trim();
-  if (atual && textos[textos.length - 1] !== atual) textos.push(atual);
+  if (atual && !ehEventoSistema(atual) && textos[textos.length - 1] !== atual) textos.push(atual);
   return textos.slice(-12);
 }
 

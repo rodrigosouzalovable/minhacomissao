@@ -415,6 +415,14 @@ Deno.serve(async (req) => {
 
       try {
         const envio = await enviarTexto(supabase, contato, texto);
+        if (envio.repetida) {
+          await supabase.from('iago_conversa_estado').update({
+            followup_feito: true, followup_em: null,
+            followup_etapa: Math.max(Number(est.followup_etapa || 0), etapa),
+          }).eq('id', est.id);
+          pulados.push('texto repetiria algo já enviado');
+          continue;
+        }
         if (envio.destinatarioInvalido) {
           await supabase.from('iago_conversa_estado').update({
             followup_feito: true,

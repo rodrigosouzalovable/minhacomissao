@@ -235,3 +235,8 @@
 - [x] Preservar data do cliente na mesma negociação, separar parcelas de datas e testar as sequências reais; sábado → 19/12 e datas compactas válidas, sem confirmação presumida.
 - [x] Impedir proposta/confirmação com identidade bloqueada e explicar falhas antes do encaminhamento humano; follow-up PADRÃO também exige vínculo autorizado.
 - [x] Atendimento/follow-up publicados; 159 testes passaram, tipos/compilação OK, dois boletos humanos conferidos no Inbox e função publicada recusou retomada dos dois casos HTTP 200. Nenhum PIX/acordo de teste criado; sucesso financeiro simulado, emissão real depende de próximo atendimento autorizado.
+
+## IAGO — nunca repetir a mesma mensagem
+- [x] Barreira central no envio (IAGO, retomadas, Clara e assistente das caixas personalizadas): texto igual ou quase igual não sai de novo; só repetição → silêncio e Aguardando Humano.
+- [x] Negociação UME/Odres: dúvidas respondidas sem repetir data/confirmação; confirmação em linguagem comum; pedido de opções apresenta a proposta; avisos do WhatsApp ignorados.
+- [x] 146 testes passaram (conversa do Victor reproduzida); cinco funções publicadas; chamada publicada com aviso de ligação retornou sem envio. Nenhuma mensagem, acordo ou PIX real criado; a resposta livre a dúvidas depende do próximo atendimento real para ser observada.

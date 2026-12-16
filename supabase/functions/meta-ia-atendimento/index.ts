@@ -1,6 +1,7 @@
 // Atendimento automático com IA nas conversas da caixa "IA" do Inbox Meta Oficial.
 // Fluxo: identifica CPF -> se já tem acordo, chama humano; se não tem, envia proposta calculada.
 // A IA nunca cria acordo: ao escolher à vista/parcelado, avisa os contatos de emergência.
+import { JANELA_REPETICAO_MS, textoRepetido } from '../_shared/iago-anti-repeticao.ts';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { notificarAdmin } from '../_shared/notificar-admin.ts';
@@ -107,6 +108,16 @@ async function intencaoIA(texto: string): Promise<'avista' | 'parcelado' | 'cpf'
 
 
 async function enviarTexto(supabase: any, instanciaId: string, telefone: string | null, bsuid: string | null, texto: string) {
+  // Never the same text twice in a conversation.
+  if (telefone) {
+    const { data: anteriores, error: erroAnteriores } = await supabase.from('meta_whatsapp_mensagens')
+      .select('conteudo, criado_em').eq('instancia_id', instanciaId).eq('telefone', telefone)
+      .eq('direcao', 'saida').eq('origem_envio', 'iago')
+      .gte('criado_em', new Date(Date.now() - JANELA_REPETICAO_MS).toISOString())
+      .order('criado_em', { ascending: false }).limit(40);
+    if (erroAnteriores) console.error('[MetaIA] leitura anti-repetição falhou', erroAnteriores.message);
+    else if (textoRepetido(texto, anteriores || [])) return { repetida: true };
+  }
   const { data, error } = await supabase.functions.invoke('send-whatsapp-meta-text', {
     body: { instancia_id: instanciaId, telefone: telefone || undefined, bsuid: bsuid || undefined, texto, origem: 'ia' },
   });
@@ -284,6 +295,7 @@ Deno.serve(async (req) => {
     const enviar = async (texto: string, novaEtapa: string, extra: Record<string, unknown> = {}) => {
       if (!texto.trim()) return;
       const res = await enviarTexto(supabase, (contato as any).instancia_id, (contato as any).telefone, (contato as any).bsuid, texto);
+      if ((res as any)?.repetida) { console.log('[MetaIA] envio repetido bloqueado', { contato_id }); return; }
       enviados += 1;
       const novoId = (res as any)?.mensagem_id;
       const ctxExtra = (extra as any).contexto || {};
