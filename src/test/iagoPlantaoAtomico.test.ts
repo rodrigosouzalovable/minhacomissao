@@ -49,6 +49,8 @@ describe('troca de plantão executa a função PostgreSQL publicada',()=>{
  it.each([`true,'{}'`,`false,'{"pagamento_informado":true}'`])('preserva proteção %s',async(values)=>{await db.exec(`INSERT INTO iago_conversa_estado VALUES('${id}',${values})`);expect(await assumir()).toBe(false)});
  it('preserva número não oficial com IAGO desligado',async()=>{await db.exec(`INSERT INTO user_whatsapp_instances VALUES('${human}',true); UPDATE meta_whatsapp_instances SET uazapi_instance_id='${human}'`);expect(await assumir()).toBe(false)});
  it('preserva boleto enviado por humano há 30 minutos',async()=>{await db.exec(`INSERT INTO meta_whatsapp_mensagens(instancia_id,telefone,direcao,user_id,origem_envio,criado_em,conteudo) VALUES('${inst}','5561996665677','saida','${owner}','humano',test_now()-interval '30 minutes','Segue o boleto')`);expect(await assumir()).toBe(false)});
+ it('não troca encaminhamento financeiro definitivo',async()=>{await db.exec(`INSERT INTO iago_conversa_estado VALUES('${id}',false,'{"transferencia_humana_definitiva":true,"ultimo_motivo":"falha ao emitir PIX"}')`);expect(await assumir()).toBe(false)});
+ it('não toma solicitação humana sem prova do botão',async()=>{await db.exec(`INSERT INTO iago_conversa_estado VALUES('${id}',false,'{"transferencia_humana_definitiva":true,"ultimo_motivo":"Cliente solicitou atendimento humano"}')`);expect(await assumir()).toBe(false)});
  it('execução pública não é permitida',async()=>{const r=await db.query<{ok:boolean}>(`SELECT has_function_privilege('authenticated','iago_assumir_plantao_padrao(uuid)','EXECUTE') ok`);expect(r.rows[0].ok).toBe(false)});
 });
 describe('transferência antiga do botão',()=>{

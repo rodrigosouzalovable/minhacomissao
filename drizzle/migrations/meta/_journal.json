@@ -2283,6 +2283,13 @@
       "when": 1797455562624,
       "tag": "0325_iago_plantao_preservar_finalizados_desligados",
       "breakpoints": true
+    },
+    {
+      "idx": 326,
+      "version": "7",
+      "when": 1797455888146,
+      "tag": "0326_iago_plantao_preservar_transferencias_reais",
+      "breakpoints": true
     }
   ]
 }

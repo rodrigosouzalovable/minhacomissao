@@ -40,7 +40,7 @@ import { contaUmeDaInstancia, alvoUme } from '../_shared/ume-conta.ts';
 import { atenderRespostaCadastral } from '../_shared/recuperacao-cadastral-resposta.ts';
 import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago } from '../_shared/iago-acordo-auto.ts';
 import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
-import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente } from '../_shared/iago-proposta-atendente.ts';
+import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente, acolhimentoBotaoAtendente } from '../_shared/iago-proposta-atendente.ts';
 
 
 // Pedido explícito de boleto/PIX/segunda via (não confundir com "quero pagar"
@@ -276,6 +276,7 @@ Deno.serve(async (req) => {
     const fluxoPix = !modoAquecimento && !modoVendas && !credorAmbiguo && credorPixData(credorCaixa || '') && pedidoPagamento;
 
     let plantaoPadrao = false;
+    let liberarTransferenciaBotao = false;
 
     // ===== Trava geral: IAGO responde conversa com a etiqueta dele ou do Rodrigo e sem operador nos últimos 10 min =====
     if (!modoAquecimento && !modoVendas) {
@@ -289,7 +290,7 @@ Deno.serve(async (req) => {
       if (erroHumana) throw erroHumana;
       if ((ultHumana || []).some(finalizaNegociacaoHumana)) return json({ success: true, skipped: 'atendente finalizou negociação' });
       plantaoPadrao = await assumirPlantaoPadrao(supabase, contato_id, folderId);
-      const liberarTransferenciaBotao = plantaoPadrao && transferenciaAntigaDoBotao(estadoPix?.contexto, entradasPix);
+      liberarTransferenciaBotao = plantaoPadrao && transferenciaAntigaDoBotao(estadoPix?.contexto, entradasPix);
       if (liberarTransferenciaBotao) {
         const contexto = { ...(estadoPix.contexto || {}), transferencia_humana_definitiva: false,
           ultimo_motivo: 'botão de atendimento retomado no plantão' };
@@ -1533,6 +1534,7 @@ Deno.serve(async (req) => {
       nomeCliente,
     });
 
+    const acolhimentoBotao = acolhimentoBotaoAtendente(textoAtual, modoCaixaPadrao);
     const resultado = dadosPropostaBotao
       ? {
           mensagens: [textoPropostaAtendente(dadosPropostaBotao, String(iago.nome || 'IAGO').trim().toUpperCase())],
@@ -1541,6 +1543,7 @@ Deno.serve(async (req) => {
             ? 'cliente tocou em Falar com atendente; proposta apresentada'
             : 'cliente demonstrou intenção de renegociar; proposta apresentada',
         }
+      : acolhimentoBotao ? { mensagens: [acolhimentoBotao], escalar: false, motivo: 'botão de atendimento acolhido sem oferta financeira' }
       : await gerarResposta({
       cfg, itens: temAcordo && atendimentoTotal ? [...itens, { tipo: 'regra', gatilho: 'acordo ativo', conteudo: 'Este cliente JÁ TEM ACORDO ATIVO. Não ofereça nova proposta nem desconto. Ajude com o que ele pedir: se quiser alterar a data, pergunte para qual dia (até 7 dias) e confirme; se pedir boleto/PIX, diga que vai enviar a parcela atualizada; tire dúvidas sobre parcelas com educação. Sempre responda, nunca deixe sem retorno.', ativo: true }] : itens, historico, texto: textoAtual, proposta: temAcordo && atendimentoTotal ? null : proposta, temAcordo: false, credorCaixa, credorAmbiguo,
       nomeCliente, primeiroToque: estado.etapa === 'inicio' && !historico.some((m) => m.direcao === 'saida'),
@@ -1608,7 +1611,7 @@ Deno.serve(async (req) => {
     let escalouPorDuvida = modoAquecimento ? false : !!resultado?.escalar;
 
     let motivo = String(resultado?.motivo || '');
-    if (modoCaixaPadrao && cpf && !temAcordo && !proposta && !propostaPrevia) {
+    if (modoCaixaPadrao && !acolhimentoBotao && cpf && !temAcordo && !proposta && !propostaPrevia) {
       escalar = true;
       motivo = 'Nenhum débito em aberto localizado no sistema; conferência humana necessária';
       mensagens = ['Não localizei débitos em aberto com esses dados. Vou chamar uma pessoa da nossa equipe para conferir e continuar com você.'];
@@ -1886,6 +1889,17 @@ Deno.serve(async (req) => {
       },
 
     }).eq('id', estado.id);
+
+    if (liberarTransferenciaBotao && !escalar && novosIds.length > 0) {
+      const { data: antigas, error: erroTags } = await supabase.from('meta_whatsapp_contato_etiquetas')
+        .select('etiqueta_id, meta_whatsapp_etiquetas!inner(nome)').eq('contato_id', contato_id);
+      if (erroTags) throw erroTags;
+      const ids = (antigas || []).filter((t: any) => String(t.meta_whatsapp_etiquetas?.nome || '').toLowerCase() === 'aguardando humano').map((t: any) => t.etiqueta_id);
+      if (ids.length) {
+        const { error } = await supabase.from('meta_whatsapp_contato_etiquetas').delete().eq('contato_id', contato_id).in('etiqueta_id', ids);
+        if (error) throw error;
+      }
+    }
 
     if (acordoIagoOk) {
       await etiquetarAcordoFechado(supabase, contato_id);

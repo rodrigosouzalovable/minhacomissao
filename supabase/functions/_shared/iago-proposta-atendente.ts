@@ -74,3 +74,10 @@ export function textoPropostaAtendente(
     'Qual opção fica melhor para você?',
   ].filter((linha) => linha !== null).join('\n');
 }
+
+/** Mesmo sem oferta validada, um clique não significa exigir uma pessoa humana. Não divulga dívida. */
+export function acolhimentoBotaoAtendente(texto: unknown, modoCaixaPadrao: boolean): string | null {
+  return modoCaixaPadrao && ehBotaoFalarAtendente(texto)
+    ? 'Olá! Sou o IAGO, assistente virtual da Souza e Ribeiro. Como posso ajudar no seu atendimento?'
+    : null;
+}
