@@ -191,3 +191,7 @@
 ## IAGO — proposta no botão Falar com atendente
 - [x] Apresentar a proposta real no formato da calculadora do Inbox, assinada pelo IAGO, preservando proposta anterior, limites comerciais, identidade e transferências para humanos.
 - [x] Seis testes da nova regra e 139 testes compartilhados passaram; tipagem da função verificada, backend atualizado e resposta de saúde conferida sem enviar mensagens reais.
+
+## IAGO — resposta após saudação e intenção de renegociar
+- [x] Corrigir a saudação do IAGO gravada com o ID do admin para não ser confundida com resposta humana; causa confirmada na conversa real da Sarah.
+- [x] Apresentar proposta em "Gostaria de renegociar" e preservar escolha, fechamento e PIX; 144 testes passaram, sem reprocessar a conversa nem criar acordos ou mensagens reais.

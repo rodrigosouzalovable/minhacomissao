@@ -4,7 +4,7 @@ import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
 import { deveIagoAssumirForaHorario, iagoAtendeEtiquetaFuncionario } from '../_shared/iago-plantao-noturno.ts';
-import { iagoPodeResponder } from '../_shared/iago-pode-responder.ts';
+import { ehSaidaHumana, iagoPodeResponder } from '../_shared/iago-pode-responder.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { decidirParada } from '../_shared/vendas-encerramento.ts';
 import { estadoAtendimentoIcred } from '../_shared/icred-atendimento.ts';
@@ -33,7 +33,7 @@ import { contaUmeDaInstancia, alvoUme } from '../_shared/ume-conta.ts';
 import { atenderRespostaCadastral } from '../_shared/recuperacao-cadastral-resposta.ts';
 import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago } from '../_shared/iago-acordo-auto.ts';
 import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
-import { dadosPropostaBotaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente } from '../_shared/iago-proposta-atendente.ts';
+import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente } from '../_shared/iago-proposta-atendente.ts';
 
 const MSG_NUMERO_ERRADO = 'Entendi, obrigado pela atenção e desculpe o incômodo. Tenha um ótimo dia! 🙏';
 
@@ -187,6 +187,7 @@ Deno.serve(async (req) => {
       const { data: ultHumana } = await supabase.from('meta_whatsapp_mensagens')
         .select('criado_em').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
         .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
+        .or('origem_envio.is.null,origem_envio.neq.iago')
         .order('criado_em', { ascending: false }).limit(1);
       if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null })) {
         if (/novo\s*mundo/i.test(credorCaixa || '') && (ehBotaoQueroBoleto(String(texto || '')) || ehBotaoSegundaVia(String(texto || '')) || ehPedidoBoleto(String(texto || '')))) {
@@ -337,12 +338,14 @@ Deno.serve(async (req) => {
       const { data: humanoRecente } = await supabase.from('meta_whatsapp_mensagens')
         .select('id').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
         .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
+        .or('origem_envio.is.null,origem_envio.neq.iago')
         .gte('criado_em', desde).limit(1);
       if ((humanoRecente || []).length) return json({ success: true, skipped: 'humano respondeu nos últimos 10 min' });
       // Atendente já finalizou (boleto/PDF/PIX) nas últimas 24h: a conversa é dele.
       const { data: humano24h } = await supabase.from('meta_whatsapp_mensagens')
         .select('tipo_conteudo, conteudo').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
         .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
+        .or('origem_envio.is.null,origem_envio.neq.iago')
         .gte('criado_em', new Date(Date.now() - 24 * 3600_000).toISOString()).order('criado_em', { ascending: false }).limit(30);
       if ((humano24h || []).some(finalizaNegociacaoHumana)) {
         await etiquetarAguardandoHumano(supabase, contato_id);
@@ -513,7 +516,7 @@ Deno.serve(async (req) => {
     // ===== Histórico da conversa =====
     const { data: msgs } = await supabase
       .from('meta_whatsapp_mensagens')
-      .select('id, wa_message_id, direcao, conteudo, criado_em, tipo_conteudo, transcricao, template_nome')
+      .select('id, wa_message_id, direcao, conteudo, criado_em, tipo_conteudo, transcricao, template_nome, user_id, origem_envio')
       .eq('instancia_id', (contato as any).instancia_id)
       .eq('telefone', (contato as any).telefone || '')
       .order('criado_em', { ascending: false })
@@ -851,7 +854,7 @@ Deno.serve(async (req) => {
     const idsIA: string[] = Array.isArray(estado.contexto?.msgs_ia) ? estado.contexto.msgs_ia : [];
     const corte = String(estado.contexto?.ultimo_envio_ia || estado.created_at);
     const saidaHumana = historico.filter(
-      (m) => m.direcao === 'saida' && !idsIA.includes(m.id) && String(m.criado_em) > corte,
+      (m) => m.direcao === 'saida' && !idsIA.includes(m.id) && ehSaidaHumana(m, iago.id) && String(m.criado_em) > corte,
     );
     if (saidaHumana.length && estado.etapa !== 'inicio') {
       const ultimaHumana = saidaHumana.reduce(
@@ -903,7 +906,7 @@ Deno.serve(async (req) => {
       const corteEspera = String(estado.contexto?.ultimo_envio_ia || estado.created_at);
       const { data: novasSaidas } = await supabase
         .from('meta_whatsapp_mensagens')
-        .select('id, criado_em')
+        .select('id, criado_em, user_id, origem_envio')
         .eq('instancia_id', (contato as any).instancia_id)
         .eq('telefone', (contato as any).telefone || '')
         .eq('direcao', 'saida')
@@ -911,7 +914,7 @@ Deno.serve(async (req) => {
         .order('criado_em', { ascending: false })
         .limit(10);
       const idsIAAtuais: string[] = Array.isArray(estado.contexto?.msgs_ia) ? estado.contexto.msgs_ia : [];
-      const humanaNova = ((novasSaidas || []) as any[]).find((m) => !idsIAAtuais.includes(m.id));
+      const humanaNova = ((novasSaidas || []) as any[]).find((m) => !idsIAAtuais.includes(m.id) && ehSaidaHumana(m, iago.id));
       if (humanaNova) {
         await supabase.from('iago_conversa_estado')
           .update({ followup_em: null }).eq('id', estado.id);
@@ -926,7 +929,7 @@ Deno.serve(async (req) => {
     {
       const { data: msgsAtualizadas } = await supabase
         .from('meta_whatsapp_mensagens')
-        .select('id, wa_message_id, direcao, conteudo, criado_em, tipo_conteudo, transcricao, template_nome')
+        .select('id, wa_message_id, direcao, conteudo, criado_em, tipo_conteudo, transcricao, template_nome, user_id, origem_envio')
         .eq('instancia_id', (contato as any).instancia_id)
         .eq('telefone', (contato as any).telefone || '')
         .order('criado_em', { ascending: false })
@@ -1306,9 +1309,9 @@ Deno.serve(async (req) => {
     const escolhaAnterior = String(ctxAnterior.opcao_escolhida || '');
     const etapaAnterior = String(estado.etapa || 'inicio');
 
-    // Clique no botão do template: apresenta a proposta autorizada sem gastar IA
-    // e sem alterar as condições. A proposta anterior tem prioridade absoluta.
-    const dadosPropostaBotao = dadosPropostaBotaoAtendente({
+    // Botão ou intenção curta de renegociar: apresenta a proposta autorizada sem
+    // gastar IA e sem alterar as condições. A proposta anterior tem prioridade absoluta.
+    const dadosPropostaBotao = dadosPropostaNegociacaoAtendente({
       texto: textoAtual,
       modoCaixaPadrao,
       temAcordo,
@@ -1322,7 +1325,9 @@ Deno.serve(async (req) => {
       ? {
           mensagens: [textoPropostaAtendente(dadosPropostaBotao, String(iago.nome || 'IAGO').trim().toUpperCase())],
           escalar: false,
-          motivo: 'cliente tocou em Falar com atendente; proposta apresentada',
+          motivo: botaoFalarAtendente
+            ? 'cliente tocou em Falar com atendente; proposta apresentada'
+            : 'cliente demonstrou intenção de renegociar; proposta apresentada',
         }
       : await gerarResposta({
       cfg, itens: temAcordo && atendimentoTotal ? [...itens, { tipo: 'regra', gatilho: 'acordo ativo', conteudo: 'Este cliente JÁ TEM ACORDO ATIVO. Não ofereça nova proposta nem desconto. Ajude com o que ele pedir: se quiser alterar a data, pergunte para qual dia (até 7 dias) e confirme; se pedir boleto/PIX, diga que vai enviar a parcela atualizada; tire dúvidas sobre parcelas com educação. Sempre responda, nunca deixe sem retorno.', ativo: true }] : itens, historico, texto: textoAtual, proposta: temAcordo && atendimentoTotal ? null : proposta, temAcordo: false, credorCaixa, credorAmbiguo,

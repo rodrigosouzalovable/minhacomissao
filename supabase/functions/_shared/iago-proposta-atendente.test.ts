@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertFalse } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { dadosPropostaBotaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente } from './iago-proposta-atendente.ts';
+import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, ehIntencaoRenegociacao, textoPropostaAtendente } from './iago-proposta-atendente.ts';
 import { extrairPropostaDoTexto } from './proposta-previa.ts';
 
 const normalizarEspacos = (texto: string) => texto.replace(/\u00a0/g, ' ');
@@ -10,6 +10,15 @@ Deno.test('botão exato não se confunde com pedido digitado de humano', () => {
   }
   for (const texto of ['Quero falar com um atendente', 'Pode me passar para um atendente?', 'Falar com atendente por favor']) {
     assertFalse(ehBotaoFalarAtendente(texto), texto);
+  }
+});
+
+Deno.test('intenção clara de renegociar apresenta proposta sem aceitar recusa ou pergunta', () => {
+  for (const texto of ['Gostaria de renegociar', 'Quero renegociar minha dívida', 'Preciso negociar meu débito.']) {
+    assert(ehIntencaoRenegociacao(texto), texto);
+  }
+  for (const texto of ['Não quero renegociar', 'Como posso renegociar?', 'Gostaria de falar com atendente']) {
+    assertFalse(ehIntencaoRenegociacao(texto), texto);
   }
 });
 
@@ -82,18 +91,19 @@ Deno.test('seleção do botão preserva a proposta anterior e mantém todas as p
     proposta: { nomeCliente: 'Outro Nome', total: 9999, valorAvista: 9000, opcoes: [{ parcelas: 2, valorParcela: 4999.50 }] },
     nomeCliente: 'Samella Silva',
   };
-  const selecionada = dadosPropostaBotaoAtendente(base);
+  const selecionada = dadosPropostaNegociacaoAtendente(base);
   assert(selecionada);
   assertEquals(selecionada.nomeCliente, 'Samella Silva');
   assertEquals(selecionada.total, 2772);
   assertEquals(selecionada.valorAvista, 2772);
   assertEquals(selecionada.opcoes, [{ parcelas: 2, valorParcela: 1524.60 }]);
 
-  assertEquals(dadosPropostaBotaoAtendente({ ...base, temAcordo: true }), null);
-  assertEquals(dadosPropostaBotaoAtendente({ ...base, multiplosCandidatos: true }), null);
-  assertEquals(dadosPropostaBotaoAtendente({ ...base, modoCaixaPadrao: false }), null);
-  assertEquals(dadosPropostaBotaoAtendente({ ...base, texto: 'Quero falar com um atendente' }), null);
-  assertEquals(dadosPropostaBotaoAtendente({ ...base, propostaPrevia: null, proposta: null }), null);
+  assertEquals(dadosPropostaNegociacaoAtendente({ ...base, temAcordo: true }), null);
+  assertEquals(dadosPropostaNegociacaoAtendente({ ...base, multiplosCandidatos: true }), null);
+  assertEquals(dadosPropostaNegociacaoAtendente({ ...base, modoCaixaPadrao: false }), null);
+  assert(dadosPropostaNegociacaoAtendente({ ...base, texto: 'Gostaria de renegociar' }));
+  assertEquals(dadosPropostaNegociacaoAtendente({ ...base, texto: 'Quero falar com um atendente' }), null);
+  assertEquals(dadosPropostaNegociacaoAtendente({ ...base, propostaPrevia: null, proposta: null }), null);
 });
 
 Deno.test('total ausente não é inventado na apresentação', () => {

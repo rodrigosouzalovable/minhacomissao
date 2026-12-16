@@ -13,8 +13,15 @@ export function ehBotaoFalarAtendente(texto: unknown): boolean {
   return /^\s*falar\s+com\s+(o\s+)?atendente\s*[.!]?\s*$/i.test(String(texto || ''));
 }
 
+/** Intenção curta e inequívoca de negociar; recusas e perguntas não entram. */
+export function ehIntencaoRenegociacao(texto: unknown): boolean {
+  const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ').trim();
+  return /^(?:gostaria|quero|preciso)(?:\s+de)?\s+(?:renegociar|negociar)(?:\s+(?:meu|minha)\s+(?:debito|divida))?\s*[.!]?$/.test(t);
+}
+
 /** Seleciona a oferta autorizada para o botão, sem recalcular uma proposta anterior válida. */
-export function dadosPropostaBotaoAtendente(args: {
+export function dadosPropostaNegociacaoAtendente(args: {
   texto: unknown;
   modoCaixaPadrao: boolean;
   temAcordo: boolean;
@@ -23,7 +30,7 @@ export function dadosPropostaBotaoAtendente(args: {
   proposta: DadosPropostaAtendente | null;
   nomeCliente: string;
 }): DadosPropostaAtendente | null {
-  if (!ehBotaoFalarAtendente(args.texto) || !args.modoCaixaPadrao || args.temAcordo || args.multiplosCandidatos) return null;
+  if (!(ehBotaoFalarAtendente(args.texto) || ehIntencaoRenegociacao(args.texto)) || !args.modoCaixaPadrao || args.temAcordo || args.multiplosCandidatos) return null;
 
   const previa = args.propostaPrevia && args.propostaPrevia.valorAvistaNumero > 0
     ? args.propostaPrevia
