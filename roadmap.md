@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir prioridade de contato errado e pagamento informado no IAGO; bloqueio silencioso com gravação conferida e interpretação de texto/áudio/complementos. Dois exemplos corrigidos sem envios; Inbox real conferido, atendimento/follow-up publicados e testes/tipos/compilação verificados.
 - [x] Fazer o IAGO interpretar pedido e data do PIX em mensagens consecutivas; caso do print resolve sexta 18/12, última data prevalece e turnos antigos ficam fora. Função publicada, 64 testes passaram, tipos e compilação OK; nenhuma cobrança real emitida.
 - [x] Otimizar Acordos da Equipe e Inbox Meta: 40 cards por página, filtros/totais completos, consultas e concorrência reduzidas, três índices aplicados; paginação, pesquisa, conversa e Meus Clientes verificados no login real sem envios, seis testes passaram e compilação OK. Memória não alterada; melhora global em horário de pico ainda requer acompanhamento.
 - [x] Corrigir credores na recuperação/repescagem; oito testes passaram, função publicada e execução única cobrindo novembro confirmada HTTP 200. Campanha rodando com 948 contatos (UME 518, Novo Mundo 188, Odres 242) e 125 na repescagem após filtros; primeiros envios e painel autenticado conferidos, sem alterar horários.

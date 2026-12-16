@@ -1,3 +1,4 @@
+import { alegaPagamentoRealizado, pagamentoInformado } from '../_shared/iago-protecao.ts';
 // Deterministic payment-date dialogue: no AI and no accounting due-date edits.
 export type EtapaPix = 'hoje' | 'data' | null;
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -32,7 +33,7 @@ export function dataPix(texto: string, hoje: string): string | null {
   if (/\bhoje\b/.test(t) && !/nao/.test(t)) return hoje;
   return null;
 }
-export type DecisaoPix = { acao: 'perguntar'; etapa: Exclude<EtapaPix, null>; mensagem: string } | { acao: 'emitir'; data: string };
+export type DecisaoPix = { acao: 'perguntar'; etapa: Exclude<EtapaPix, null>; mensagem: string } | { acao: 'emitir'; data: string } | { acao: 'encerrar'; motivo: 'pagamento_informado' };
 
 export type MensagemTurnoPix = {
   direcao?: string | null;
@@ -73,6 +74,7 @@ export function pedidoPixNoTurno(mensagens: string[]): boolean {
 /** A intenção pode estar em uma mensagem e a data em outra; a data explícita mais recente prevalece. */
 export function decidirPixTurno(mensagens: string[], etapa: EtapaPix, hoje: string): DecisaoPix {
   const textos = mensagens.map((texto) => String(texto || '').trim()).filter(Boolean);
+  if (pagamentoInformado(textos)) return { acao: 'encerrar', motivo: 'pagamento_informado' };
   const pedido = pedidoPixNoTurno(textos);
   let escolhida: { texto: string; data: string; indice: number } | null = null;
   textos.forEach((texto, indice) => {
@@ -92,6 +94,7 @@ export function decidirPixTurno(mensagens: string[], etapa: EtapaPix, hoje: stri
 }
 
 export function decidirPixData(texto: string, etapa: EtapaPix, hoje: string): DecisaoPix {
+  if (alegaPagamentoRealizado(texto)) return { acao: 'encerrar', motivo: 'pagamento_informado' };
   // An explicit payment date in free text already answers the question; the button alone does not.
   const dataConfirmada = dataPix(texto, hoje);
   if (pedidoPixData(texto) && dataConfirmada && dataConfirmada >= hoje && !/\bnao\b/.test(norm(texto))) return { acao: 'emitir', data: dataConfirmada };
@@ -110,7 +113,9 @@ export async function executarPixData(decisao: DecisaoPix, deps: {
   enviar: (texto: string) => Promise<void>;
   emitir: (data: string) => Promise<string>;
 }): Promise<void> {
-  if (decisao.acao === 'perguntar') {
+  if (decisao.acao === 'encerrar') {
+    await deps.salvar(null);
+  } else if (decisao.acao === 'perguntar') {
     await deps.salvar(decisao.etapa);
     await deps.enviar(decisao.mensagem);
   } else {

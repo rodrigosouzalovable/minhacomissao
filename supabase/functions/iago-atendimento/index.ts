@@ -1,3 +1,4 @@
+import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { garantirEstadoPix } from './estado-pix.ts';
 import { resolverCredorPix } from '../_shared/iago-credor-pix.ts';
 import { dispensarRespostaReaquecimento } from '../_shared/reaquecimento-dispensa.ts';
@@ -39,7 +40,6 @@ import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago } from '../_
 import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
 import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente } from '../_shared/iago-proposta-atendente.ts';
 
-const MSG_NUMERO_ERRADO = 'Entendi, obrigado pela atenção e desculpe o incômodo. Tenha um ótimo dia! 🙏';
 
 // Pedido explícito de boleto/PIX/segunda via (não confundir com "quero pagar"
 // genérico, que pode estar no meio da negociação de parcelamento).
@@ -196,17 +196,37 @@ Deno.serve(async (req) => {
     const etapaPix = (estadoPix?.contexto?.pix_data_etapa || null) as EtapaPix;
     const textoEntrada = String(texto || '');
     let entradasPix = textoEntrada ? [textoEntrada] : [];
-    const podeTerContextoPix = !!etapaPix || pedidoPixData(textoEntrada) || dataPix(textoEntrada, hojeSP()) !== null;
+    const podeTerContextoPix = !modoAquecimento && !modoVendas;
+    let recentesProtecao: any[] = [];
     if (podeTerContextoPix && !modoAquecimento && !modoVendas) {
       const { data: recentesPix, error: erroRecentesPix } = await supabase.from('meta_whatsapp_mensagens')
         .select('id, direcao, conteudo, transcricao, criado_em')
         .eq('instancia_id', contato.instancia_id).eq('telefone', contato.telefone || '')
         .order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(25);
       if (erroRecentesPix) throw erroRecentesPix;
-      entradasPix = entradasTurnoPix(((recentesPix || []) as any[]).reverse(), textoEntrada);
+      recentesProtecao = ((recentesPix || []) as any[]).reverse();
+      entradasPix = entradasTurnoPix(recentesProtecao, textoEntrada);
     }
     const textoTurnoPix = entradasPix.join('\n');
-    const pedidoPagamento = !!etapaPix || pedidoPixNoTurno(entradasPix);
+    // Payment allegations survive an intervening bot question, but not an explicit new installment.
+    const textosProtecao = recentesProtecao.filter(m => m.direcao === 'entrada' && Date.parse(m.criado_em) >= Date.now() - 24 * 3600_000)
+      .map(m => String(m.transcricao || m.conteudo || ''));
+    if (textoEntrada && textosProtecao[textosProtecao.length - 1] !== textoEntrada) textosProtecao.push(textoEntrada);
+    const protecao = !modoAquecimento && !modoVendas ? decidirProtecao({
+      numeroErrado: entradasPix.some(ehNumeroErrado), qualificacoes: await qualificacoesProtecao(supabase, contato_id, contato.telefone || ''),
+      textos: textosProtecao, pagamentoPersistido: !!estadoPix?.contexto?.pagamento_informado,
+    }) : null;
+    // Silence/block confirmed wrong contacts even when their current attendant isn't IAGO.
+    if (protecao === 'numero_errado') {
+      await encerrarProtecao(supabase, contato, estadoPix, protecao, iago.id, textoTurnoPix);
+      return json({ success: true, etapa: protecao, enviadas: 0 });
+    }
+    if (!protecao && estadoPix?.contexto?.pagamento_informado && textosProtecao.some(reabrePagamento)) {
+      estadoPix.contexto = { ...estadoPix.contexto, pagamento_informado: false };
+      const { error } = await supabase.from('iago_conversa_estado').update({ contexto: estadoPix.contexto }).eq('contato_id', contato_id);
+      if (error) throw error;
+    }
+    const pedidoPagamento = protecao !== 'pagamento_informado' && (!!etapaPix || pedidoPixNoTurno(entradasPix));
     if (pedidoPagamento && !modoAquecimento && !modoVendas && !contato.credor) {
       let cpf = soDigitos(String(contato.cpf || ''));
       const inverso = soDigitos(contato.telefone || '').slice(-8).split('').reverse().join('');
@@ -273,6 +293,20 @@ Deno.serve(async (req) => {
         }
         return json({ success: true, skipped: 'IAGO sem etiqueta ou operador ativo nos últimos 10 min' });
       }
+    }
+
+    if (protecao === 'pagamento_informado') {
+      const { data: claimed, error } = await supabase.rpc('iago_claim_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+      if (error) throw error;
+      if (!claimed) return json({ success: true, skipped: 'mensagem duplicada ou conversa em processamento' });
+      travaContatoId = String(contato_id); travaEntradaId = String(entrada_id);
+      const { data: atual, error: erroAtual } = await supabase.from('iago_conversa_estado').select('*').eq('contato_id', contato_id).single();
+      if (erroAtual) throw erroAtual;
+      await encerrarProtecao(supabase, contato, atual, protecao, iago.id, textoTurnoPix);
+      const { error: erroFim } = await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+      if (erroFim) throw erroFim;
+      travaContatoId = null; travaEntradaId = null;
+      return json({ success: true, etapa: protecao, enviadas: 0 });
     }
 
     // Expediente (seg–sex 08h–17h BRT): conversa com etiqueta de funcionário fica só com o funcionário.
@@ -359,6 +393,10 @@ Deno.serve(async (req) => {
         if (est.optout) return json({ success: true, skipped: 'contato bloqueado' });
         if ((est.msgs_dia === hojeSP() ? Number(est.msgs_hoje || 0) : 0) >= Number(cfg.limite_msgs_dia ?? 20)) return json({ success: true, skipped: 'limite diário atingido' });
         const decisao = decidirPixTurno(entradasPix, (est.contexto?.pix_data_etapa || null) as EtapaPix, hojeSP());
+        if (decisao.acao === 'encerrar') {
+          await encerrarProtecao(supabase, contato, est, 'pagamento_informado', iago.id, textoTurnoPix);
+          return json({ success: true, etapa: 'pagamento_informado', enviadas: 0 });
+        }
         const enviarSeguro = async (txt: string) => {
           const r = await enviarTexto(supabase, contato, txt);
           if (r.erro) throw new Error(r.erro);
@@ -916,45 +954,17 @@ Deno.serve(async (req) => {
 
     // ===== "não sou essa pessoa / número errado" => agradece, encerra e nunca mais contata =====
     const encerrarNumeroErrado = async (origem: string) => {
-      const jaEncerrou = historico.some(
-        (m: any) => m.direcao === 'saida' && /desculpe o inc[oô]modo/i.test(String(m.conteudo || '')),
-      );
-      if (!jaEncerrou) {
-        try {
-          await enviarTexto(supabase, contato, MSG_NUMERO_ERRADO);
-        } catch (e: any) {
-          console.error('[IAGO] falha ao enviar encerramento de número errado', e?.message || e);
-        }
-      }
-      await supabase.from('iago_conversa_estado').update({
-        etapa: 'numero_errado',
-        aguardando_humano: travaHumano(),
-        followup_em: null,
-        followup_feito: true,
-        followup_etapa: 3,
-        ultima_msg_em: new Date().toISOString(),
-        ultima_msg_cliente_em: new Date().toISOString(),
-        contexto: { ...(estado.contexto || {}), ultimo_motivo: 'cliente informou que não é a pessoa procurada' },
-      }).eq('id', estado.id);
-      await etiquetarAguardandoHumano(supabase, contato_id);
-      await qualificar('Não é o Cliente');
-      await suprimirDestinatario(
-        supabase,
-        (contato as any).telefone || (contato as any).bsuid,
-        'pessoa_errada: cliente informou que não é a pessoa procurada',
-      );
+      await encerrarProtecao(supabase, contato, estado, 'numero_errado', iago.id, textoAtual);
       await finalizarEntrada();
 
       console.log('[IAGO] número errado — conversa encerrada', { contato_id, origem });
       return json({ success: true, etapa: 'numero_errado', origem });
     };
 
-    // Em etapa de negociação (escolha/data já em curso ou proposta enviada), identidade negada
-    // NÃO encerra a conversa: segue o fluxo normal e, no limite, escala para o humano.
     const emNegociacao = ['escolha_feita', 'aguardando_data', 'proposta'].includes(String(estado.etapa || '')) ||
-      !!(estado.contexto as any)?.proposta_enviada || !!(estado.contexto as any)?.opcao_escolhida;
+      !!estado.contexto?.proposta_enviada || !!estado.contexto?.opcao_escolhida;
 
-    if (!emNegociacao && ehNumeroErrado(textoAtual)) {
+    if (ehNumeroErrado(textoAtual)) {
       return await encerrarNumeroErrado('texto');
     }
 
@@ -1835,7 +1845,7 @@ Deno.serve(async (req) => {
 
     // ===== Qualificação da conversa pelo próprio IAGO =====
     // Casos determinísticos primeiro; depois o que a IA escolheu (só nomes cadastrados).
-    const alegaPagamento = ehComprovante || /(j[áa] paguei|paguei|efetuei o pagamento|comprovante)/i.test(textoAtual);
+    const alegaPagamento = ehComprovante || alegaPagamentoRealizado(textoAtual);
     if (acordoFechado) {
       await qualificar('Acordo Fechado');
     } else if (alegaPagamento) {

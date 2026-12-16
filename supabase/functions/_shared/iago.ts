@@ -1,3 +1,4 @@
+import { identidadeErradaExplicita, contestacaoSemIdentidade } from './iago-protecao.ts';
 // Helpers compartilhados do atendente de IA "IAGO".
 // Usado por iago-atendimento, iago-followup-tick e iago-aprender.
 import { notificarAdmin } from './notificar-admin.ts';
@@ -211,6 +212,8 @@ export function ehContextoNegociacao(texto: string): boolean {
 
 /** Cliente avisou que não é a pessoa procurada / número errado. */
 export function ehNumeroErrado(texto: string): boolean {
+  if (identidadeErradaExplicita(texto)) return true;
+  if (contestacaoSemIdentidade(texto)) return false;
   const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (!t.trim()) return false;
   // Tolerante a erros de digitação: "pessoo errada", "pesoa erada", "num errado", "numro errado"

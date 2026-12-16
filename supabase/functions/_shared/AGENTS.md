@@ -4,3 +4,5 @@
 - The exact Falar com atendente button or a short explicit renegotiation intent uses iago-proposta-atendente.ts to send the existing authorized offer without AI; typed human requests still transfer, and identity/human-ownership safeguards remain mandatory.
 - Human-message detection checks origem_envio before user_id because internal IAGO sends are stored under the admin user; an IAGO greeting must never silence the next client reply.
 - BM selection may reuse a short service/owner-scoped cache, but owner sends reserve an exact rolling quota atomically immediately before Graph; uncertain acceptance stays reserved and partners keep their legacy path.
+
+- IAGO safety decisions live in iago-protecao.ts and run before PIX questions and follow-ups; confirmed wrong contacts are silently suppressed with checked writes, while payment allegations cancel collection without changing accounting records.

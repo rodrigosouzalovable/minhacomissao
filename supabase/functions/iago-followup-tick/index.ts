@@ -1,3 +1,4 @@
+import { decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { iagoPodeResponder, ehSaidaHumana } from '../_shared/iago-pode-responder.ts';
 // Follow-ups do IAGO: até 3 retomadas dentro da MESMA janela de 24h da Meta, cada uma
@@ -234,7 +235,7 @@ Deno.serve(async (req) => {
       if (etapa) candidatos.set(est.id, { est, etapa });
     }
 
-    const ETAPAS_ENCERRADAS = new Set(['numero_errado', 'falecido', 'optout']);
+    const ETAPAS_ENCERRADAS = new Set(['numero_errado', 'falecido', 'optout', 'pagamento_informado']);
 
     // Orçamento de tempo: evita 504 quando há muitos candidatos (IA + envio por conversa).
     const inicioRun = Date.now();
@@ -253,7 +254,7 @@ Deno.serve(async (req) => {
 
       const { data: contato } = await supabase
         .from('meta_whatsapp_contatos')
-        .select('id, instancia_id, telefone, bsuid, nome, folder_id, credor, ultima_msg_entrada_em')
+        .select('id, instancia_id, telefone, bsuid, nome, user_id, folder_id, credor, ultima_msg_entrada_em')
         .eq('id', est.contato_id)
         .maybeSingle();
       if (!contato) { pulados.push('contato inexistente'); continue; }
@@ -314,31 +315,20 @@ Deno.serve(async (req) => {
       // ===== Histórico real da conversa =====
       const { data: msgs } = await supabase
         .from('meta_whatsapp_mensagens')
-        .select('direcao, conteudo, criado_em')
+        .select('direcao, conteudo, transcricao, criado_em')
         .eq('instancia_id', (contato as any).instancia_id)
         .eq('telefone', (contato as any).telefone || '')
         .order('criado_em', { ascending: false })
         .limit(14);
       const historico = ((msgs || []) as any[]).slice().reverse();
 
-      // ===== Cliente avisou que não é a pessoa procurada => nunca fazer follow-up =====
-      const negouIdentidade = historico.some((m) => m.direcao === 'entrada' && ehNumeroErrado(String(m.conteudo || '')))
-        || historico.some((m) => m.direcao === 'saida' && /desculpe o inc[oô]modo/i.test(String(m.conteudo || '')));
-      if (negouIdentidade) {
-        await supabase.from('iago_conversa_estado').update({
-          followup_feito: true,
-          followup_em: null,
-          followup_etapa: 3,
-          aguardando_humano: true,
-          etapa: 'numero_errado',
-        }).eq('id', est.id);
-        try { await etiquetarAguardandoHumano(supabase, (contato as any).id); } catch (_) { /* noop */ }
-        await suprimirDestinatario(
-          supabase,
-          (contato as any).telefone || (contato as any).bsuid,
-          'pessoa_errada: cliente informou que não é a pessoa procurada',
-        );
-        pulados.push('número errado');
+      const textos = historico.filter(m => m.direcao === 'entrada').map(m => String(m.transcricao || m.conteudo || ''));
+      const protecao = decidirProtecao({ numeroErrado: textos.some(ehNumeroErrado),
+        qualificacoes: await qualificacoesProtecao(supabase, contato.id, contato.telefone || ''), textos,
+        pagamentoPersistido: !!est.contexto?.pagamento_informado });
+      if (protecao) {
+        await encerrarProtecao(supabase, contato, est, protecao, iago.id, textos.join('\n'));
+        pulados.push(protecao);
         continue;
       }
 
