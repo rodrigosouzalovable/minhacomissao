@@ -6,6 +6,8 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir lote das 15h para preencher base enriquecida insuficiente com carteira UME/Odres, descontando reservas anteriores e preservando teto/deduplicação; cinco testes passaram, tipos e compilação OK, função publicada e painel autenticado conferido.
+- [ ] Conferir resultado do complemento da tarde de 16/12 solicitado com sessão do proprietário: simulação encontrou 1.902 contatos; aguardando resposta da execução e primeiros envios, sem repetir a solicitação.
 - [x] Corrigir prioridade de contato errado e pagamento informado no IAGO; bloqueio silencioso com gravação conferida e interpretação de texto/áudio/complementos. Dois exemplos corrigidos sem envios; Inbox real conferido, atendimento/follow-up publicados e testes/tipos/compilação verificados.
 - [x] Fazer o IAGO interpretar pedido e data do PIX em mensagens consecutivas; caso do print resolve sexta 18/12, última data prevalece e turnos antigos ficam fora. Função publicada, 64 testes passaram, tipos e compilação OK; nenhuma cobrança real emitida.
 - [x] Otimizar Acordos da Equipe e Inbox Meta: 40 cards por página, filtros/totais completos, consultas e concorrência reduzidas, três índices aplicados; paginação, pesquisa, conversa e Meus Clientes verificados no login real sem envios, seis testes passaram e compilação OK. Memória não alterada; melhora global em horário de pico ainda requer acompanhamento.
@@ -182,7 +184,7 @@
 
 ## Lote extra das 15h — reta final de dezembro/2026
 - [x] Lote diário às 15h BRT (16 a 31/12, seg–sáb, sem 25/12), até 2.000 contatos, base enriquecida primeiro e depois carteira UME/Odres; 3 testes da regra passaram e a função respondeu "fora do período" em 15/12.
-- [ ] Conferir a primeira execução real em 16/12 às 15h (campanha "... 15h" criada); só pode ser verificada nesse horário.
+- [x] Primeira execução de 16/12 conferida: 90 contatos selecionados em duas campanhas às 15h01/15h02, 78 envios registrados; pequeno saldo enriquecido impediu completar com a carteira, agora corrigido.
 - [ ] Remover o agendamento carteira-sftp-lote-15h-dez2026 depois de 31/12/2026 (fora do período ele não envia nada).
 
 ## Inbox Meta sem Arquivados

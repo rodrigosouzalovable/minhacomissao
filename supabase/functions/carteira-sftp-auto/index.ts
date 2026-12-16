@@ -7,7 +7,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { authenticateCronRequest } from '../_shared/cron-auth.ts';
-import { planoLoteTarde } from '../_shared/carteira-lote-tarde.ts';
+import { planoLoteTarde, saldoLoteTarde, combinarLoteTarde } from '../_shared/carteira-lote-tarde.ts';
 import { textoCondicaoOdres, textoCondicaoUme, textoOferta } from '../_shared/oferta-carteira.ts';
 import { dividirNumeros } from '../_shared/carteira-divisao.ts';
 import { semInstanciasSoLembrete } from '../_shared/instancias-so-lembrete.ts';
@@ -50,6 +50,7 @@ Deno.serve(async (req) => {
   const extraLimite = Math.min(5000, Math.max(1, Number(body?.limite) || 0));
   // Lote extra das 15h (16 a 31/12/2026): base enriquecida enquanto houver; depois, carteira UME + Odres.
   const tarde15 = body?.tarde15 === true;
+  const complemento15 = tarde15 && body?.complemento15 === true;
 
   const brt = agoraBRT();
   const hoje = brt.toISOString().slice(0, 10);
@@ -119,22 +120,28 @@ Deno.serve(async (req) => {
   if (tarde15) {
     const plano = planoLoteTarde(hoje, Number(body?.limite));
     if (!plano.ativo) return json({ success: true, pulado: plano.motivo });
-    if (!simular) {
-      const { data: ja } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
-        .or(`nome_campanha.ilike.Enriquecimento UME ${hoje} 15h%,nome_campanha.ilike.${prefixo} extra 15h%`).limit(1);
-      if (ja?.length) return json({ success: true, pulado: 'lote das 15h já criado', job_id: ja[0].id });
-    }
-    const enr = await candidatosEnriquecimento(db, plano.limite);
-    if (enr.length) { candTarde = enr; nomeTarde = `Enriquecimento UME ${hoje} 15h`; }
-    else {
+    const { data: ja, error: erroTarde } = await db.from('envio_meta_job').select('id,total,status').eq('user_id', DONO)
+      .or(`nome_campanha.ilike.Enriquecimento UME ${hoje} 15h%,nome_campanha.ilike.${prefixo} extra 15h%`);
+    if (erroTarde) return json({ success: false, error: erroTarde.message }, 500);
+    if (!simular && ja?.length && !complemento15) return json({ success: true, pulado: 'lote das 15h já criado', job_id: ja[0].id });
+    // Never complement a still-running job: its recipients remain reserved even if not sent yet.
+    if (ja?.some((j) => !['concluido', 'cancelado'].includes(j.status))) return json({ success: true, pulado: 'lote das 15h ainda em execução' });
+    const reservados = (ja || []).reduce((n, j) => n + Number(j.total || 0), 0);
+    const restante = saldoLoteTarde(plano.limite, reservados, 0).restante;
+    if (!restante) return json({ success: true, pulado: 'limite do lote das 15h já reservado', reservados });
+    const enr = combinarLoteTarde(await candidatosEnriquecimento(db, restante) as Array<{ cpf: string; telefone: string }>, [], restante);
+    const saldo = saldoLoteTarde(plano.limite, reservados, enr.length);
+    let carteira: Array<{ cpf: string; telefone: string }> = [];
+    if (saldo.carteira.ume + saldo.carteira.odres_cred > 0) {
       const { data, error: e } = await db.rpc('carteira_sftp_candidatos_json', {
         p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,
-        p_limite_ume: plano.carteira.ume, p_limite_odres: plano.carteira.odres_cred,
+        p_limite_ume: saldo.carteira.ume, p_limite_odres: saldo.carteira.odres_cred,
       });
       if (e) return json({ success: false, error: e.message }, 500);
-      candTarde = Array.isArray(data) ? data : [];
-      nomeTarde = `${prefixo} extra 15h`;
+      carteira = Array.isArray(data) ? data : [];
     }
+    candTarde = combinarLoteTarde(enr, carteira, restante);
+    nomeTarde = `${prefixo} extra 15h${reservados ? ` complemento ${reservados}` : ''}`;
   }
   const { data: cand, error } = candTarde ? { data: candTarde, error: null } : candFoco ? { data: candFoco, error: null } : higienizacao ? { data: origem === 'enriquecimento_ume' ? await candidatosEnriquecimento(db, limiteHig) : await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
     p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,

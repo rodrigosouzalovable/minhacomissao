@@ -1,0 +1,3 @@
+# Afternoon portfolio campaign
+- The `tarde15` lot fills enrichment shortfalls from the portfolio RPC in a 40/60 split, deduplicating CPF and phone suffix, so a small enrichment remainder never discards the available portfolio capacity.
+- `complemento15` subtracts all owner-scoped afternoon job totals, including errors, and refuses while a previous job is running; normal callbacks refuse existing lots to preserve the approved cap and schedule without retries to failed clients.

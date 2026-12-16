@@ -16,3 +16,26 @@ export function planoLoteTarde(hoje: string, limitePedido: number): PlanoLoteTar
   const ume = Math.round(limite * 0.4);
   return { ativo: true, limite, carteira: { ume, odres_cred: limite - ume } };
 }
+
+/** Count all reserved recipients, including errors, so a complement never expands the daily cap. */
+export function saldoLoteTarde(limite: number, reservados: number, enriquecidos: number) {
+  const restante = Math.max(0, limite - reservados);
+  const carteira = Math.max(0, restante - enriquecidos);
+  const ume = Math.round(carteira * 0.4);
+  return { restante, carteira: { ume, odres_cred: carteira - ume } };
+}
+
+/** Preserve enrichment priority and never put a CPF or phone suffix in both sources. */
+export function combinarLoteTarde<T extends { cpf: string; telefone: string }>(enriquecidos: T[], carteira: T[], limite: number): T[] {
+  const cpfs = new Set<string>();
+  const sufixos = new Set<string>();
+  const saida: T[] = [];
+  for (const c of [...enriquecidos, ...carteira]) {
+    const cpf = String(c.cpf || '').replace(/\D/g, '');
+    const sufixo = String(c.telefone || '').replace(/\D/g, '').slice(-8);
+    if (!cpf || sufixo.length !== 8 || cpfs.has(cpf) || sufixos.has(sufixo)) continue;
+    if (saida.length >= limite) break;
+    cpfs.add(cpf); sufixos.add(sufixo); saida.push(c);
+  }
+  return saida;
+}
