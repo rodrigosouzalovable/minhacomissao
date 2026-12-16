@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir encaminhamento silencioso do IAGO e proteção de conferência no plantão/varredura; 195 testes passaram, quatro funções publicadas e duas chamadas reais retornaram zero mensagens. Inbox conferido com Aguardando Humano e resposta de Rodrigo preservados; links oficiais exigem emissão comprovada. Sem cobranças ou mudanças no histórico.
 - [x] Corrigir plantão PADRÃO 17h–08h: atribuição atômica, autorização compartilhada e botão com acolhimento sem transferência; 128 testes passaram, tipos/compilação OK e quatro funções publicadas. Quatro clientes do print já atendidos por Rodrigo foram preservados; David recuperado uma vez, mensagem entregue e etiqueta IAGO conferida no Inbox. Wesley protegido por negociação humana finalizada; sem novo agendamento ou aumento de instância.
 - [x] Impedir cobrança UME/Odres com CPF de outro cliente: conversa real corrigida para 105.525.953-81 e conferida no Inbox; enriquecimento sem confirmação bloqueado em campanhas, envios, COBMAIS, IAGO, Inbox e portal. Testes compartilhados, tipos e compilação passaram; CPF antigo recusado em consulta/acordo/boleto publicados e CPF correto aceito, sem envios ou cobranças reais.
 - [x] Impedir fechamento prematuro do IAGO: confirmação explícita, entrada até D+10, leitura conjunta e encerramento com portal/0202 fora do prazo; 56 testes e tipos passaram, função publicada. Nenhum acordo/PIX real criado nos testes; acordo anterior da cliente não alterado.

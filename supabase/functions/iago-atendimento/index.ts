@@ -1,4 +1,6 @@
-import { decidirNegociacaoData, dataClienteNaNegociacao, MSG_CONFERIR_IDENTIDADE, fecharNegociacaoAutorizada } from './negociacao-data.ts';
+import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada } from './negociacao-data.ts';
+import { esperaHumanaProtegida, registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
+import { perguntaSobreGolpe, respostaLinkOficial } from '../_shared/iago-link-oficial.ts';
 import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { garantirEstadoPix } from './estado-pix.ts';
 import { resolverCredorPix } from '../_shared/iago-credor-pix.ts';
@@ -142,7 +144,7 @@ Deno.serve(async (req) => {
     // ===== Contato / caixa =====
     const { data: contato } = await supabase
       .from('meta_whatsapp_contatos')
-      .select('id, instancia_id, telefone, bsuid, nome, nome_perfil, cpf, folder_id, credor, origem_aquecimento, user_id')
+      .select('id, instancia_id, telefone, bsuid, nome, nome_perfil, cpf, cpf_confirmado_em, cpf_confirmado_origem, folder_id, credor, origem_aquecimento, user_id')
       .eq('id', contato_id)
       .maybeSingle();
     if (!contato) return json({ success: false, error: 'contato não encontrado' }, 404);
@@ -195,6 +197,9 @@ Deno.serve(async (req) => {
       .select('*').eq('contato_id', contato_id).maybeSingle();
     if (erroEstadoPix) throw erroEstadoPix;
     estadoPix = await garantirEstadoPix(supabase, contato_id, contato.telefone || '', estadoPix);
+    if (!modoAquecimento && !modoVendas && esperaHumanaProtegida(estadoPix)) {
+      return json({ success: true, skipped: 'conferência humana pendente', enviadas: 0 });
+    }
     const etapaPix = (estadoPix?.contexto?.pix_data_etapa || null) as EtapaPix;
     const textoEntrada = String(texto || '');
     let entradasPix = textoEntrada ? [textoEntrada] : [];
@@ -354,10 +359,7 @@ Deno.serve(async (req) => {
           etiqueta_id: '7ae954f5-3587-40a3-bb0d-9a3af1bd9448', origem: 'manual' }, { onConflict: 'contato_id,etiqueta_id', ignoreDuplicates: true });
         if (erroTag) throw erroTag;
       }
-      const { error: erroEstado } = await supabase.from('iago_conversa_estado').upsert({ contato_id,
-        telefone: contato.telefone || '', aguardando_humano: true, followup_em: null, followup_feito: true,
-      }, { onConflict: 'contato_id' });
-      if (erroEstado) throw erroEstado;
+      await registrarEsperaHumana(supabase, contato_id, nm ? 'boleto Novo Mundo requer humano' : 'credor indefinido requer conferência');
       if (!nm) {
         await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
         return json({ success: true, etapa: 'credor_revisao_humana' });
@@ -402,13 +404,14 @@ Deno.serve(async (req) => {
         const { data: atual, error: erroAtual } = await supabase.from('iago_conversa_estado').select('*').eq('contato_id', contato_id).maybeSingle();
         if (erroAtual) throw erroAtual;
         est = atual;
+        if (esperaHumanaProtegida(est)) return json({ success: true, skipped: 'conferência humana pendente', enviadas: 0 });
         if (!est) {
           const { data: novo, error } = await supabase.from('iago_conversa_estado').insert({ contato_id, telefone: contato.telefone || '' }).select('*').single();
           if (error) throw error;
           est = novo;
         }
         if (entradasPix.some(t => !ehBotaoFalarAtendente(t) && ehPedidoAtendenteHumano(t))) {
-          await supabase.from('iago_conversa_estado').update({ contexto: { ...(est.contexto || {}), pix_data_etapa: null }, followup_em: null }).eq('id', est.id);
+          await registrarEsperaHumana(supabase, contato_id, 'cliente pediu atendimento humano');
           await etiquetarAguardandoHumano(supabase, contato_id);
           return json({ success: true, etapa: 'pix_data_pediu_humano' });
         }
@@ -498,14 +501,12 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.error('[IAGO] fluxo data PIX falhou', String((e as Error)?.message || e));
         await liberar();
-        await supabase.from('iago_conversa_estado').update({
-          contexto: { ...(est?.contexto || {}), pix_data_etapa: null }, aguardando_humano: true,
-          followup_em: null, followup_feito: true,
-        }).eq('contato_id', contato_id);
+        await registrarEsperaHumana(supabase, contato_id, String((e as Error)?.message || e), 'pix_data_revisao_humana');
         await etiquetarAguardandoHumano(supabase, contato_id);
+        const { error: transferencia } = await supabase.rpc('transferir_iago_para_humano_rodizio', { p_contato_id: contato_id });
+        if (transferencia) throw transferencia;
         // Do not retry financial POSTs or enter the old immediate-emission paths.
-        await enviarTexto(supabase, contato, 'Não consegui emitir o PIX com a data escolhida. O atendimento precisa conferir a cobrança antes de enviar.');
-        return json({ success: false, etapa: 'pix_data_revisao_humana' });
+        return json({ success: false, etapa: 'pix_data_revisao_humana', enviadas: 0 });
       } finally {
         await liberar();
         await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
@@ -727,6 +728,14 @@ Deno.serve(async (req) => {
     if (!claimed) return json({ success: true, skipped: 'mensagem duplicada ou conversa em processamento' });
     travaContatoId = String(contato_id);
     travaEntradaId = String(entrada_id);
+    const { data: estadoReservado, error: erroReservado } = await supabase.from('iago_conversa_estado')
+      .select('*').eq('contato_id', contato_id).single();
+    if (erroReservado) throw erroReservado;
+    estado = estadoReservado;
+    if (!modoAquecimento && !modoVendas && esperaHumanaProtegida(estado)) {
+      await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+      return json({ success: true, skipped: 'conferência humana pendente', enviadas: 0 });
+    }
 
 
     // Pequena janela para incorporar ao histórico mensagens enviadas em sequência pelo cliente.
@@ -791,6 +800,7 @@ Deno.serve(async (req) => {
         });
         return json({ success: true, enviadas: 1, motivo: 'aquecimento_midia_sem_texto' });
       }
+      await registrarEsperaHumana(supabase, contato_id, 'mídia sem texto legível');
       await etiquetarAguardandoHumano(supabase, contato_id);
       await supabase.rpc('iago_finish_message', {
         p_contato_id: contato_id,
@@ -1222,20 +1232,35 @@ Deno.serve(async (req) => {
         cpf = '';
         cpfPorTelefone = false;
         await supabase.from('iago_conversa_estado').update({ cpf: null }).eq('id', estado.id);
-        // Stop before old campaign offers or AI can promise an unauthorized agreement.
-        const envio = await enviarTexto(supabase, contato, MSG_CONFERIR_IDENTIDADE);
+        // Persist silence before tag rotation, even if the rotation fails.
+        await registrarEsperaHumana(supabase, contato_id, `cadastro precisa de conferência: ${identidade.motivo}`, 'identidade_nao_confirmada');
         await transferirParaHumano(`cadastro precisa de conferência: ${identidade.motivo}`);
-        const { error } = await supabase.from('iago_conversa_estado').update({
-          etapa: 'identidade_nao_confirmada', aguardando_humano: true,
-          followup_em: null, followup_feito: true, followup_etapa: 3,
-          contexto: { ...(estado.contexto || {}), entrada_pendente: null,
-            transferencia_humana_definitiva: true, ultimo_motivo: identidade.motivo,
-            msgs_ia: [...(estado.contexto?.msgs_ia || []), ...(envio.mensagemId ? [envio.mensagemId] : [])].slice(-30) },
-        }).eq('id', estado.id);
-        if (error) throw error;
         await finalizarEntrada();
-        return json({ success: true, etapa: 'identidade_nao_confirmada', enviadas: envio.mensagemId ? 1 : 0 });
+        return json({ success: true, etapa: 'identidade_nao_confirmada', enviadas: 0 });
       }
+    }
+
+    if (!modoAquecimento && !modoVendas && perguntaSobreGolpe(textoAtual)) {
+      const identidade = !credorAmbiguo && cpf ? await verificarIdentidadeCobranca(supabase, {
+        cpf, telefone: contato.telefone || '', contato,
+      }) : { ok: false };
+      const { data: registros, error: erroLinks } = identidade.ok ? await supabase.from('ume_boleto_log')
+        .select('invoice_url, origem, ambiente').eq('cpf', cpf).not('invoice_url', 'is', null)
+        .order('criado_em', { ascending: false }).limit(5) : { data: [], error: null };
+      const resposta = !erroLinks ? respostaLinkOficial(textoAtual, credorCaixa || '', identidade.ok, historico, registros || []) : null;
+      if (!resposta) {
+        await registrarEsperaHumana(supabase, contato_id, 'origem do link de pagamento requer conferência');
+        await transferirParaHumano('origem do link de pagamento requer conferência');
+        await finalizarEntrada();
+        return json({ success: true, etapa: 'aguardando_humano', enviadas: 0 });
+      }
+      const repetida = historico.some(m => m.direcao === 'saida' && m.conteudo === resposta);
+      if (!repetida) {
+        const envio = await enviarTexto(supabase, contato, resposta);
+        if (envio.erro) throw new Error(envio.erro);
+      }
+      await finalizarEntrada();
+      return json({ success: true, etapa: 'link_oficial_verificado', enviadas: repetida ? 0 : 1 });
     }
 
     let temAcordo = false;
@@ -1391,6 +1416,10 @@ Deno.serve(async (req) => {
             await finalizarEntrada();
             return json({ success: true, etapa: 'repescagem_boleto_hoje' });
           }
+          await registrarEsperaHumana(supabase, contato_id, 'emissão de parcela não concluída');
+          await transferirParaHumano('emissão de parcela não concluída');
+          await finalizarEntrada();
+          return json({ success: true, etapa: 'aguardando_humano', enviadas: 0 });
         } else if (ehAlterar && !aguardandoData) {
           await enviarTexto(supabase, contato,
             `Claro! Qual a melhor data para o pagamento? Consigo prorrogar até *${br(limite)}* (no máximo 7 dias).`);
@@ -1405,6 +1434,10 @@ Deno.serve(async (req) => {
               await finalizarEntrada();
               return json({ success: true, etapa: 'repescagem_boleto_nova_data' });
             }
+            await registrarEsperaHumana(supabase, contato_id, 'emissão de parcela não concluída');
+            await transferirParaHumano('emissão de parcela não concluída');
+            await finalizarEntrada();
+            return json({ success: true, etapa: 'aguardando_humano', enviadas: 0 });
           } else if (dt) {
             await enviarTexto(supabase, contato,
               `Para manter as condições do seu acordo, consigo prorrogar no máximo até *${br(limite)}*. Pode ser alguma data até lá?`);
@@ -1626,12 +1659,14 @@ Deno.serve(async (req) => {
     let motivo = String(resultado?.motivo || '');
     if (modoCaixaPadrao && !acolhimentoBotao && cpf && !temAcordo && !proposta && !propostaPrevia) {
       escalar = true;
+      escalouPorDuvida = true;
       motivo = 'Nenhum débito em aberto localizado no sistema; conferência humana necessária';
       mensagens = ['Não localizei débitos em aberto com esses dados. Vou chamar uma pessoa da nossa equipe para conferir e continuar com você.'];
     }
     // Identidade negada durante a negociação: não encerra, chama o humano.
     if (naoEhTitular && !modoAquecimento) {
       escalar = true;
+      escalouPorDuvida = true;
       if (!motivo) motivo = 'cliente questionou a identidade durante a negociação';
     }
 
@@ -1743,12 +1778,14 @@ Deno.serve(async (req) => {
           mensagens = [mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome)), mensagemPosPixIago(r)].filter(Boolean) as string[];
           console.log('[IAGO] acordo formalizado automaticamente', { contato_id, cpf: mask(cpf), credor: r.credor, parcelas: r.parcelas });
         } else {
-          mensagens = [fechamento.mensagem];
+          mensagens = [];
+          escalouPorDuvida = true;
           motivo = `${motivo}; fechamento automático recusado (${r?.motivo || 'falha_inconclusiva'})`;
           console.log('[IAGO] fechamento automático recusado', { contato_id, motivo: r?.motivo });
         }
       } catch (e) {
-        mensagens = ['Não consegui concluir a confirmação agora. Vou encaminhar para nossa equipe conferir o resultado e continuar por aqui, antes de qualquer nova tentativa.'];
+        mensagens = [];
+        escalouPorDuvida = true;
         console.error('[IAGO] falha no fechamento automático', String((e as Error)?.message || e));
       }
     }
@@ -1810,7 +1847,7 @@ Deno.serve(async (req) => {
       }
       void ultSaida;
     }
-    if (escalouPorDuvida && !escolha && !ehComprovante) {
+    if (escalar && escalouPorDuvida && !ehComprovante) {
       // Sem aviso ao cliente: só etiqueta Aguardando Humano + atendente do rodízio.
       mensagens = [];
       console.log('[IAGO] escalada por dúvida', { contato_id, motivo, avisouCliente: mensagens.length > 0 });
@@ -1931,6 +1968,7 @@ Deno.serve(async (req) => {
     }
 
     if (escalar) {
+      if (escalouPorDuvida) await registrarEsperaHumana(supabase, contato_id, motivo || 'dúvida fora do que foi ensinado');
       const etiquetaAtendenteId = await transferirParaHumano(motivo || 'dúvida fora do que foi ensinado');
       if (acordoFechado) {
         await etiquetarAcordoFechado(supabase, contato_id);
@@ -1992,13 +2030,7 @@ Deno.serve(async (req) => {
       // Sem resposta automática: um humano precisa ver essa conversa.
       try {
         if (modoCaixaPadrao) {
-          await supabase.from('iago_conversa_estado').update({
-            aguardando_humano: true,
-            etapa: 'aguardando_humano',
-            followup_em: null,
-            followup_feito: true,
-            followup_etapa: 3,
-          }).eq('contato_id', travaContatoId);
+          await registrarEsperaHumana(supabase, travaContatoId, motivoFalha);
           const { data: etiqueta, error: transferError } = await supabase.rpc('transferir_iago_para_humano_rodizio', { p_contato_id: travaContatoId });
           if (transferError || !etiqueta) {
             console.error('[IAGO] falha ao atribuir humano após erro', transferError?.message || 'sem atendente apto');

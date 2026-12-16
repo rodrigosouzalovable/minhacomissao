@@ -3,7 +3,6 @@ const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 export const limiteEntrada = (hoje: string) => new Date(Date.parse(`${hoje}T12:00:00Z`) + 10 * 86400000).toISOString().slice(0, 10);
 const br = (d: string) => d.split('-').reverse().join('/');
 export type DecisaoNegociacao = { acao: 'confirmar' | 'perguntar' | 'limite' | 'encerrar' | 'fechar'; data: string | null; mensagem: string };
-export const MSG_CONFERIR_IDENTIDADE = 'Antes de continuar, preciso que nossa equipe confira o vínculo do seu cadastro com este telefone. Não formalizei nenhum acordo nem emiti PIX neste atendimento. Vou encaminhar a conversa para essa conferência.';
 
 /** Customer dates survive IAGO's intermediate questions, never a human reply,
  * new campaign, closure or a previous day's negotiation. No outgoing date is evidence. */
@@ -26,15 +25,14 @@ export function dataClienteNaNegociacao(mensagens: Array<MensagemTurnoPix & { or
   return data;
 }
 
-/** A blocked identity never invokes the financial dependency; refusals and
- * uncertain failures always produce a neutral, explicit handoff message. */
+/** A blocked identity never invokes finance; doubts hand off silently. */
 export async function fecharNegociacaoAutorizada<T extends { ok: boolean; motivo?: string }>(identidadeOk: boolean, fechar: () => Promise<T>): Promise<{ resultado: T | null; mensagem: string }> {
-  if (!identidadeOk) return { resultado: null, mensagem: MSG_CONFERIR_IDENTIDADE };
+  if (!identidadeOk) return { resultado: null, mensagem: '' };
   try {
     const resultado = await fechar();
-    return { resultado, mensagem: resultado.ok ? '' : 'Não consegui concluir a formalização e disponibilizar o PIX agora. Vou encaminhar para nossa equipe conferir o resultado antes de tentar novamente. Não faça pagamento sem receber o documento correto.' };
+    return { resultado, mensagem: '' };
   } catch {
-    return { resultado: null, mensagem: 'A confirmação não pôde ser concluída agora. Nossa equipe vai conferir se houve registro antes de qualquer nova tentativa e continuar o atendimento por aqui.' };
+    return { resultado: null, mensagem: '' };
   }
 }
 /** Only customer text can select a date; AI fields never authorize a financial POST. */

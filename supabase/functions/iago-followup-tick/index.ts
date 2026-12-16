@@ -1,4 +1,5 @@
 import { assumirPlantaoPadrao } from '../_shared/iago-plantao-noturno.ts';
+import { esperaHumanaProtegida } from '../_shared/iago-espera-humana.ts';
 import { decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { iagoPodeResponder, ehSaidaHumana } from '../_shared/iago-pode-responder.ts';
@@ -121,8 +122,8 @@ async function varrerSemResposta(supabase: any): Promise<number> {
     !c.ultima_msg_saida_em || new Date(c.ultima_msg_entrada_em) > new Date(c.ultima_msg_saida_em)).slice(0, 30);
   let n = 0;
   for (const c of alvos) {
-    const { data: est } = await supabase.from('iago_conversa_estado').select('id, contexto, optout').eq('contato_id', c.id).maybeSingle();
-    if ((est as any)?.optout) continue;
+    const { data: est } = await supabase.from('iago_conversa_estado').select('id, contexto, optout, etapa, aguardando_humano').eq('contato_id', c.id).maybeSingle();
+    if ((est as any)?.optout || esperaHumanaProtegida(est)) continue;
     const { data: ult } = await supabase.from('meta_whatsapp_mensagens')
       .select('wa_message_id, conteudo, transcricao, criado_em, direcao')
       .eq('instancia_id', c.instancia_id).eq('telefone', c.telefone || '')
@@ -287,7 +288,7 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      if (est.contexto?.transferencia_humana_definitiva) { pulados.push('transferência humana protegida'); continue; }
+      if (esperaHumanaProtegida(est)) { pulados.push('transferência humana protegida'); continue; }
 
       // A conversa continua sendo do IAGO e na caixa dele?
       const atende = await iagoAtendeCaixa(supabase, iago.id, (contato as any).folder_id ?? null);

@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert';
-import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, MSG_CONFERIR_IDENTIDADE } from './negociacao-data.ts';
+import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada } from './negociacao-data.ts';
 import { entradasTurnoPix } from './pix-data.ts';
 const H = '2026-12-16';
 const decidir = (textos: string[], etapa = 'proposta', data: string | null = null, hoje = H) => decidirNegociacaoData(textos, hoje, '11x', etapa, data, 'Odres Cred');
@@ -78,15 +78,15 @@ Deno.test('Sim com resumo válido formaliza a data 18 e devolve PIX', async () =
   assertEquals(chamadas, ['fechar:2026-12-18']);
   assertEquals(fechado.resultado?.pixCode, 'PIX_SIMULADO'); assertEquals(fechado.mensagem, '');
 });
-Deno.test('identidade bloqueada não chama financeiro e avisa conferência', async () => {
+Deno.test('identidade bloqueada não chama financeiro nem envia aviso', async () => {
   let chamadas = 0;
   const r = await fecharNegociacaoAutorizada(false, async () => { chamadas++; return { ok: true }; });
-  assertEquals(chamadas, 0); assertEquals(r.resultado, null); assertEquals(r.mensagem, MSG_CONFERIR_IDENTIDADE);
+  assertEquals(chamadas, 0); assertEquals(r.resultado, null); assertEquals(r.mensagem, '');
 });
-Deno.test('recusa e falha inconclusiva avisam o cliente sem repetir POST', async () => {
+Deno.test('recusa e falha inconclusiva silenciam sem repetir POST', async () => {
   for (const falha of [false, true]) {
     let chamadas = 0;
     const r = await fecharNegociacaoAutorizada(true, async () => { chamadas++; if (falha) throw new Error('timeout'); return { ok: false, motivo: 'ume_fechamento' }; });
-    assertEquals(chamadas, 1); assertEquals(r.mensagem.length > 0, true);
+    assertEquals(chamadas, 1); assertEquals(r.mensagem, '');
   }
 });

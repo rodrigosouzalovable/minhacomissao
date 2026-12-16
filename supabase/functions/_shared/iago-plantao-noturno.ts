@@ -1,4 +1,5 @@
 // IAGO assume, das 17h às 08h (BRT), novas entradas da PADRÃO, inclusive com atendente vinculado.
+import { esperaHumanaProtegida } from './iago-espera-humana.ts';
 export const ETIQUETA_IAGO_ID = '45a84789-38ec-4612-addc-7cb58832aafb';
 export const PLANTAO_INICIO_HORA = 17;
 export const PLANTAO_FIM_HORA = 8;
@@ -32,6 +33,10 @@ export function iagoAtendeEtiquetaFuncionario(agora: Date = new Date()): boolean
 /** O servidor valida proprietário, horário, elegibilidade e pausa humana atomicamente. */
 export async function assumirPlantaoPadrao(sb: any, contatoId: string, folderId: string | null): Promise<boolean> {
   if (folderId !== null || !deveIagoAssumirForaHorario()) return false;
+  const { data: estado, error: leitura } = await sb.from('iago_conversa_estado')
+    .select('etapa, aguardando_humano, contexto').eq('contato_id', contatoId).maybeSingle();
+  if (leitura) throw leitura;
+  if (esperaHumanaProtegida(estado)) return false;
   const { data, error } = await sb.rpc('iago_assumir_plantao_padrao', { p_contato_id: contatoId });
   if (error) throw new Error(`Falha ao assumir plantão: ${error.message}`);
   return data === true;
