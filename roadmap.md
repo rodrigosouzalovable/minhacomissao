@@ -7,7 +7,7 @@
 
 # Roadmap
 - [x] Corrigir lote das 15h para preencher base enriquecida insuficiente com carteira UME/Odres, descontando reservas anteriores e preservando teto/deduplicação; cinco testes passaram, tipos e compilação OK, função publicada e painel autenticado conferido.
-- [ ] Conferir resultado do complemento da tarde de 16/12 solicitado com sessão do proprietário: simulação encontrou 1.902 contatos; aguardando resposta da execução e primeiros envios, sem repetir a solicitação.
+- [x] Complemento da tarde de 16/12 confirmado apesar do timeout HTTP: duas campanhas rodando, UME 635 contatos e Odres 593; primeiros 85 envios registrados (39 UME/46 Odres), sete erros UME. Não repetir a solicitação; total final menor que a simulação, com proteções preservadas.
 - [x] Corrigir prioridade de contato errado e pagamento informado no IAGO; bloqueio silencioso com gravação conferida e interpretação de texto/áudio/complementos. Dois exemplos corrigidos sem envios; Inbox real conferido, atendimento/follow-up publicados e testes/tipos/compilação verificados.
 - [x] Fazer o IAGO interpretar pedido e data do PIX em mensagens consecutivas; caso do print resolve sexta 18/12, última data prevalece e turnos antigos ficam fora. Função publicada, 64 testes passaram, tipos e compilação OK; nenhuma cobrança real emitida.
 - [x] Otimizar Acordos da Equipe e Inbox Meta: 40 cards por página, filtros/totais completos, consultas e concorrência reduzidas, três índices aplicados; paginação, pesquisa, conversa e Meus Clientes verificados no login real sem envios, seis testes passaram e compilação OK. Memória não alterada; melhora global em horário de pico ainda requer acompanhamento.
