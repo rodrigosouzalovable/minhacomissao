@@ -1,3 +1,4 @@
+import { credorPixData, pedidoPixData, decidirPixData, executarPixData, type EtapaPix } from './pix-data.ts';
 import { ehCredorNovoMundo, aplicarPrazoNovoMundo, novoMundoPrazoEncerrado, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
@@ -181,6 +182,23 @@ Deno.serve(async (req) => {
     let credorAmbiguo = credorResolvido.ambiguo;
 
 
+    // Reuse the existing persistent state; Rodrigo is authorized only for this payment dialogue.
+    const { data: estadoPix, error: erroEstadoPix } = await supabase.from('iago_conversa_estado')
+      .select('*').eq('contato_id', contato_id).maybeSingle();
+    if (erroEstadoPix) throw erroEstadoPix;
+    const etapaPix = (estadoPix?.contexto?.pix_data_etapa || null) as EtapaPix;
+    if (!contato.credor && (pedidoPixData(String(texto || '')) || etapaPix)) {
+      const { data: campanha, error: erroCampanha } = await supabase.from('meta_whatsapp_mensagens')
+        .select('direcao, conteudo, template_nome').eq('instancia_id', contato.instancia_id)
+        .eq('telefone', contato.telefone || '').eq('direcao', 'saida').not('template_nome', 'is', null)
+        .order('criado_em', { ascending: false }).limit(20);
+      if (erroCampanha) throw erroCampanha;
+      const credorMsg = credorDasMensagensEnviadas((campanha || []).slice().reverse());
+      if (credorMsg) { credorCaixa = credorMsg; credorAmbiguo = false; }
+    }
+    const fluxoPix = !modoAquecimento && !modoVendas && !credorAmbiguo && credorPixData(credorCaixa || '') &&
+      (pedidoPixData(String(texto || '')) || etapaPix === 'hoje' || etapaPix === 'data');
+
     // ===== Trava geral: IAGO só responde conversa com a etiqueta dele e sem operador nos últimos 10 min =====
     if (!modoAquecimento && !modoVendas) {
       const tagsGate = await etiquetasAtendente(supabase, contato_id);
@@ -189,7 +207,7 @@ Deno.serve(async (req) => {
         .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
         .or('origem_envio.is.null,origem_envio.neq.iago')
         .order('criado_em', { ascending: false }).limit(1);
-      if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null })) {
+      if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), permitirRodrigoPix: fluxoPix, ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null })) {
         if (/novo\s*mundo/i.test(credorCaixa || '') && (ehBotaoQueroBoleto(String(texto || '')) || ehBotaoSegundaVia(String(texto || '')) || ehPedidoBoleto(String(texto || '')))) {
           try {
             const cpfNm = soDigitos(String((contato as any).cpf || ''));
@@ -211,87 +229,125 @@ Deno.serve(async (req) => {
       conversaDeFuncionario = tg.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() !== nm);
     }
 
-    // ===== Pedido de boleto/PIX (UME/Odres Cred): responde na hora, mesmo com atendente humano =====
-    if (!modoAquecimento && !conversaDeFuncionario && (ehBotaoQueroBoleto(String(texto || '')) || (ehBotaoSegundaVia(String(texto || '')) && deveIagoAssumirForaHorario()) || ((contato as any).folder_id == null && ehPedidoBoleto(String(texto || '')))) && credorBoletoAutomatico(credorCaixa || '') && !/novo\s*mundo/i.test(credorCaixa || '')) {
+    // Date confirmation supersedes every immediate UME/Odres button/text path.
+    if (fluxoPix) {
+      if (ehOptOut(String(texto || ''))) {
+        const { error } = await supabase.from('iago_conversa_estado').upsert({ contato_id,
+          telefone: contato.telefone || '', optout: true, followup_feito: true, followup_em: null,
+          etapa: 'optout', contexto: { ...(estadoPix?.contexto || {}), pix_data_etapa: null },
+        }, { onConflict: 'contato_id' });
+        if (error) throw error;
+        return json({ success: true, etapa: 'optout' });
+      }
+      if (estadoPix?.optout || ehOptOut(String(texto || '')) || ehNumeroErrado(String(texto || '')) || ehFalecido(String(texto || ''))) {
+        return json({ success: true, skipped: 'contato protegido' });
+      }
+      const { data: claimed, error: claimError } = await supabase.rpc('iago_claim_message', {
+        p_contato_id: contato_id, p_entrada_id: String(entrada_id),
+      });
+      if (claimError) throw claimError;
+      if (!claimed) return json({ success: true, skipped: 'mensagem duplicada ou conversa em processamento' });
+      let reservado = false;
+      let cpfBol = soDigitos(String(contato.cpf || ''));
+      let est = estadoPix;
+      const liberar = async () => { if (reservado) { reservado = false; await supabase.rpc('iago_liberar_boleto_diario', { p_cpf: cpfBol }); } };
       try {
-        let cpfBol = soDigitos(String((contato as any).cpf || ''));
-        if (cpfBol.length !== 11 && cpfBol.length !== 14) {
-          const res = await resolverTelefone(supabase, (contato as any).telefone);
-          cpfBol = res?.cpf && res.candidatos.length <= 1 ? res.cpf : '';
+        // Re-read AFTER claiming: concurrent entries must not use an old dialogue stage.
+        const { data: atual, error: erroAtual } = await supabase.from('iago_conversa_estado').select('*').eq('contato_id', contato_id).maybeSingle();
+        if (erroAtual) throw erroAtual;
+        est = atual;
+        if (!est) {
+          const { data: novo, error } = await supabase.from('iago_conversa_estado').insert({ contato_id, telefone: contato.telefone || '' }).select('*').single();
+          if (error) throw error;
+          est = novo;
         }
-        if (!cpfBol) console.warn('[IAGO] boleto imediato sem CPF único', { contato_id });
-        let reservado = false;
-        if (cpfBol) {
-          // Um único boleto automático por CPF por dia: cliques repetidos chegam em paralelo.
-          const { data: ok } = await supabase.rpc('iago_reservar_boleto_diario', { p_cpf: cpfBol });
-          if (!ok) {
-            console.log('[IAGO] boleto já enviado hoje — clique repetido ignorado', { contato_id, cpf: mask(cpfBol) });
-            return json({ success: true, skipped: 'boleto já enviado hoje' });
-          }
-          reservado = true;
+        if (ehPedidoAtendenteHumano(String(texto || ''))) {
+          await supabase.from('iago_conversa_estado').update({ contexto: { ...(est.contexto || {}), pix_data_etapa: null }, followup_em: null }).eq('id', est.id);
+          await etiquetarAguardandoHumano(supabase, contato_id);
+          return json({ success: true, etapa: 'pix_data_pediu_humano' });
         }
-        const liberar = async () => { if (reservado) { reservado = false; await supabase.rpc('iago_liberar_boleto_diario', { p_cpf: cpfBol }); } };
-        try {
-        if (cpfBol) {
-          const idSftp = await borrowerIdSftp(supabase, cpfBol);
-          const consulta = idSftp ?? await consultarUme(supabase, cpfBol, { perfil: 'essencial', aguardarCache: false });
-          if (consulta.encontrado && consulta.borrowerId) {
+        if (est.optout) return json({ success: true, skipped: 'contato bloqueado' });
+        if ((est.msgs_dia === hojeSP() ? Number(est.msgs_hoje || 0) : 0) >= Number(cfg.limite_msgs_dia ?? 20)) return json({ success: true, skipped: 'limite diário atingido' });
+        const decisao = decidirPixData(String(texto || ''), (est.contexto?.pix_data_etapa || null) as EtapaPix, hojeSP());
+        const enviarSeguro = async (txt: string) => {
+          const r = await enviarTexto(supabase, contato, txt);
+          if (r.destinatarioInvalido) throw new Error('Destinatário inválido');
+          const agora = new Date().toISOString();
+          est.contexto = { ...(est.contexto || {}), ultimo_envio_ia: agora,
+            msgs_ia: [...(est.contexto?.msgs_ia || []), ...(r.mensagemId ? [r.mensagemId] : [])].slice(-30) };
+          const msgs = est.msgs_dia === hojeSP() ? Number(est.msgs_hoje || 0) : 0;
+          est.msgs_dia = hojeSP(); est.msgs_hoje = msgs + 1;
+          const { error } = await supabase.from('iago_conversa_estado').update({ contexto: est.contexto,
+            msgs_dia: est.msgs_dia, msgs_hoje: est.msgs_hoje, ultima_msg_cliente_em: agora,
+          }).eq('id', est.id);
+          if (error) throw error;
+        };
+        await executarPixData(decisao, {
+          salvar: async (etapa) => {
+            const contexto = { ...(est.contexto || {}), pix_data_etapa: etapa,
+              ...(etapa == null ? { pix_enviado_em: new Date().toISOString() } : {}) };
+            const { error } = await supabase.from('iago_conversa_estado').update({ contexto,
+              followup_em: etapa == null ? new Date(Date.now() + 2 * 3600_000).toISOString() : null,
+              followup_feito: etapa != null, followup_etapa: 0,
+              ultima_msg_em: new Date().toISOString(),
+            }).eq('id', est.id);
+            if (error) throw error;
+            est.contexto = contexto;
+          },
+          enviar: enviarSeguro,
+          emitir: async (venc) => {
+            if (cpfBol.length !== 11 && cpfBol.length !== 14) {
+              const res = await resolverTelefone(supabase, contato.telefone);
+              cpfBol = res?.cpf && res.candidatos.length <= 1 ? res.cpf : '';
+            }
+            if (!cpfBol) throw new Error('CPF único não localizado');
+            const { data: ok, error } = await supabase.rpc('iago_reservar_boleto_diario', { p_cpf: cpfBol });
+            if (error || !ok) throw new Error('Cobrança já emitida hoje ou reserva indisponível');
+            reservado = true;
+            const consulta = await borrowerIdSftp(supabase, cpfBol) ?? await consultarUme(supabase, cpfBol, { perfil: 'essencial', aguardarCache: false });
+            if (!consulta.encontrado || !consulta.borrowerId) throw new Error('Cliente não localizado na UME');
             const ambiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
-            const venc = vencimentoDiaUtil(hojeSP());
-            const r = await gerarBoletoCpf(supabase, alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), {
+            const r = await gerarBoletoCpf(supabase, alvoUme(ambiente, await contaUmeDaInstancia(supabase, contato.instancia_id)), {
               cpf: cpfBol, borrowerId: consulta.borrowerId, vencimento: venc,
             });
-            if (r.ok) {
-              const d = r.data as Record<string, unknown>;
-              if (!d.pixCode && !d.invoiceUrl && !d.barcode) {
-                console.error('[IAGO] boleto imediato sem meio de pagamento', { contato_id });
-                await liberar();
-                return json({ success: false, skipped: 'UME não devolveu meio de pagamento' });
-              }
-              const valor = Number(d.invoiceTotalValue ?? 0) || null;
-              const vencIso = String(d.invoiceDueDate ?? venc).slice(0, 10);
-              const parcelaAc = await valorParcelaAcordo(supabase, cpfBol);
-              if (!valorCompativelComParcela(valor, parcelaAc)) {
-                console.warn('[IAGO] boleto bloqueado: valor diferente da parcela', { contato_id, valor, parcelaAc });
-                await liberar();
-                return json({ success: false, skipped: 'valor da cobrança não confere com a parcela do acordo' });
-              }
-              const nome = String((contato as any).nome || consulta.nome || '').trim();
-              const txt = [
-                `Prontinho${nome ? `, ${primeiroNome(nome)}` : ''}! Segue sua parcela atualizada da ${credorCaixa} 🙏`,
-                '',
-                valor ? `💰 *Valor:* ${fmtBRL(Number(valor))}` : null,
-                `📅 *Vencimento:* ${vencIso.split('-').reverse().join('/')}`,
-                d.pixCode ? `\n🔑 *PIX copia e cola:*\n${d.pixCode}` : null,
-                d.invoiceUrl ? `\n📄 *Boleto (PDF):* ${d.invoiceUrl}` : null,
-                !d.invoiceUrl && d.barcode ? `\n📄 *Linha digitável do boleto:*\n${d.barcode}` : null,
-              ].filter(Boolean).join('\n');
-              await enviarTexto(supabase, contato, txt.slice(0, 3500));
-              reservado = false; // enviado: mantém a reserva do dia
-              await supabase.from('ume_boleto_log').insert({
-                user_id: null, cpf: cpfBol, borrower_id: consulta.borrowerId, invoice_id: String(d.id ?? '') || null,
-                valor, vencimento: vencIso, invoice_url: String(d.invoiceUrl ?? '') || null, origem: 'iago_boleto_imediato', ambiente,
-              });
-              await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
-              // Lembrete único 2h depois se o cliente não voltar a falar (janela de 24h aberta, sem custo de modelo).
-              try {
-                const { data: est } = await supabase.from('iago_conversa_estado').select('id,contexto').eq('contato_id', contato_id).maybeSingle();
-                if (est?.id) await supabase.from('iago_conversa_estado').update({
-                  followup_em: new Date(Date.now() + 2 * 3600_000).toISOString(), followup_feito: false, followup_etapa: 0,
-                  contexto: { ...((est as any).contexto || {}), pix_enviado_em: new Date().toISOString() },
-                }).eq('id', est.id);
-              } catch (_) { /* noop */ }
-              console.log('[IAGO] boleto imediato enviado', { contato_id, cpf: mask(cpfBol), credor: credorCaixa });
-              return json({ success: true, etapa: 'boleto_imediato' });
-            }
-            console.error('[IAGO] boleto imediato recusado', r.status, JSON.stringify(r.data).slice(0, 300));
-          }
-        }
-        } finally { await liberar(); }
+            if (!r.ok) throw new Error(`UME recusou emissão (${r.status})`);
+            const d = r.data as Record<string, unknown>;
+            const valor = Number(d.invoiceTotalValue ?? d.totalValue ?? 0) || null;
+            const vencIso = String(d.invoiceDueDate ?? d.dueDate ?? '').slice(0, 10);
+            if (vencIso !== venc) throw new Error('UME retornou uma data diferente da escolhida');
+            if (!d.pixCode) throw new Error('UME não devolveu PIX');
+            if (!valorCompativelComParcela(valor, await valorParcelaAcordo(supabase, cpfBol))) throw new Error('Valor não confere com a parcela');
+            const { error: logError } = await supabase.from('ume_boleto_log').insert({
+              user_id: null, cpf: cpfBol, borrower_id: consulta.borrowerId, invoice_id: String(d.invoiceId ?? d.id ?? '') || null,
+              valor, vencimento: vencIso, invoice_url: String(d.invoiceUrl ?? '') || null, origem: 'iago_boleto_imediato', ambiente,
+            });
+            if (logError) throw logError;
+            return [
+              `Prontinho! Segue sua parcela atualizada da ${credorCaixa} 🙏`,
+              `💰 *Valor:* ${fmtBRL(Number(valor))}`,
+              `📅 *Vencimento:* ${vencIso.split('-').reverse().join('/')}`,
+              `🔑 *PIX copia e cola:*\n${d.pixCode}`,
+              d.invoiceUrl ? `📄 *Boleto (PDF):* ${d.invoiceUrl}` : null,
+            ].filter(Boolean).join('\n\n');
+          },
+        });
+        if (decisao.acao === 'emitir') reservado = false; // Successful send retains the daily reservation.
+        return json({ success: true, etapa: decisao.acao === 'emitir' ? 'pix_data_enviado' : 'pix_data_pergunta' });
       } catch (e) {
-        console.error('[IAGO] falha no boleto imediato', String((e as Error)?.message || e));
+        console.error('[IAGO] fluxo data PIX falhou', String((e as Error)?.message || e));
+        await liberar();
+        await supabase.from('iago_conversa_estado').update({
+          contexto: { ...(est?.contexto || {}), pix_data_etapa: null }, aguardando_humano: true,
+          followup_em: null, followup_feito: true,
+        }).eq('contato_id', contato_id);
+        await etiquetarAguardandoHumano(supabase, contato_id);
+        // Do not retry financial POSTs or enter the old immediate-emission paths.
+        await enviarTexto(supabase, contato, 'Não consegui emitir o PIX com a data escolhida. O atendimento precisa conferir a cobrança antes de enviar.');
+        return json({ success: false, etapa: 'pix_data_revisao_humana' });
+      } finally {
+        await liberar();
+        await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
       }
-      // Falha => segue o fluxo normal (atendente humano continua responsável)
     }
 
     // ===== Novo Mundo: IAGO não emite boleto => avisa o admin (1x/dia por contato) e acolhe o cliente =====

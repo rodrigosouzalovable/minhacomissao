@@ -207,3 +207,7 @@
 - [x] Critério conferido com amostras reais e 24 testes isolados: custos, respostas, acordos, evidências e parceiros preservados; o total bruto não representa elegibilidade definitiva.
 - [x] Exclusão restrita aplicada com cursor, limite de 1.000 examinadas/12s e proteção de novas mensagens; agendamento diário 03h26 BRT ativo (job 169), sem encadeamento.
 - [x] Primeira limpeza removeu 575 conversas/mensagens e preservou 369 candidatas nas duas amostras; 26 testes passaram e quatro verificações do navegador confirmaram Padrão/NM UME e atualização sem trocar de caixa. Build OK. Estoque antigo segue gradualmente; primeiro cron aguarda 17/12 às 03h26. Ajuste visual de atualização depende de publicar; erros 400 de pagamentos foram observados fora da lista do Inbox.
+
+## IAGO — data do PIX
+- [x] Confirmar pagamento hoje ou data escolhida, preservar proteções e atender etiquetas Rodrigo/IAGO.
+- [x] 28 testes passaram, tipagem completa verificada e iago-atendimento disponibilizado; chamada sem contato recusada HTTP 400, sem mensagens ou cobranças reais. Emissão real aguarda próximo atendimento e retorno da UME.

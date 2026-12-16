@@ -10,10 +10,10 @@ export function ehSaidaHumana(
   return !!mensagem.user_id && mensagem.user_id !== iagoUserId;
 }
 
-export function iagoPodeResponder(args: { tags: string[]; nomeIago: string; ultimaHumanaEm?: string | null; agora?: number }): boolean {
+export function iagoPodeResponder(args: { tags: string[]; nomeIago: string; ultimaHumanaEm?: string | null; agora?: number; permitirRodrigoPix?: boolean }): boolean {
   const nome = String(args.nomeIago || '').trim().toLowerCase();
   const ehDoIago = !!nome && args.tags.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() === nome);
-  if (!ehDoIago) return false;
+  if (!ehDoIago && !(args.permitirRodrigoPix && args.tags.some(t => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() === 'rodrigo ribeiro de souza'))) return false;
   if (!args.ultimaHumanaEm) return true;
   return (args.agora ?? Date.now()) - new Date(args.ultimaHumanaEm).getTime() >= IAGO_JANELA_HUMANO_MS;
 }
