@@ -260,6 +260,9 @@ export default function InboxMeta() {
   const buscaTelefoneGlobal = inboxPhoneSearch(busca) !== null;
   const [buscandoTelefone, setBuscandoTelefone] = useState(false);
   const [erroBuscaTelefone, setErroBuscaTelefone] = useState(false);
+  const [erroLista, setErroLista] = useState(false);
+  const [listaRecarregando, setListaRecarregando] = useState(false);
+  const fetchContatosRef = useRef<null | (() => Promise<void>)>(null);
 
   // texto local vive no Composer (evita re-render do inbox inteiro por tecla)
   const [enviando, setEnviando] = useState(false);
@@ -612,8 +615,15 @@ export default function InboxMeta() {
   const atualizarCaixas = useCallback(async () => {
     escolhaManualFolderRef.current = false;
     setCurrentFolderId(null);
-    await refetchRole();
-    await fetchFolders();
+    setListaRecarregando(true);
+    try {
+      await refetchRole();
+      await fetchFolders();
+      // Já na PADRÃO, trocar a caixa para null não muda estado: recarrega as conversas explicitamente.
+      await fetchContatosRef.current?.();
+    } finally {
+      setListaRecarregando(false);
+    }
   }, [fetchFolders, refetchRole]);
 
   // Deep links select only folders already returned by the viewer's RLS.
@@ -985,8 +995,10 @@ export default function InboxMeta() {
 
 
     // Lista base paginada: todas as conversas ficam na caixa principal.
+    // arquivado=false vale para todas as linhas, mas mantém os índices (que começam por essa coluna).
     let q = supabase.from('meta_whatsapp_contatos')
       .select(selectCols)
+      .eq('arquivado', false)
       .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
       .limit(limiteContatos);
 
@@ -1002,7 +1014,7 @@ export default function InboxMeta() {
     // Total da visualização: contagem leve só no primeiro lote (sem polling).
     if (limiteContatos === PAGE_CONTATOS) {
       setTotalContatos(null);
-      let qc = supabase.from('meta_whatsapp_contatos').select('id', { count: 'exact', head: true });
+      let qc = supabase.from('meta_whatsapp_contatos').select('id', { count: 'estimated', head: true }).eq('arquivado', false);
       if (filtroInstancia !== 'todas') qc = qc.eq('instancia_id', filtroInstancia);
       if (filtroLeitura === 'nao_lidas') qc = qc.gt('nao_lido', 0);
       if (separarCampanhas) {
@@ -1012,8 +1024,10 @@ export default function InboxMeta() {
       qc = currentFolderId === null ? qc.is('folder_id', null) : qc.eq('folder_id', currentFolderId);
       void qc.then(({ count }) => { if (request === contatosRequestRef.current) setTotalContatos(count ?? null); });
     }
-    const { data: base } = await q;
+    const { data: base, error: erroBase } = await q;
     if (request !== contatosRequestRef.current) return;
+    setErroLista(!!erroBase);
+    if (erroBase) console.error('[inbox-meta] lista', erroBase.message);
     let combinados: MetaContato[] = (base as MetaContato[]) ?? [];
 
     // Busca server-side: se usuário digitou algo, procura no banco inteiro
@@ -1036,6 +1050,7 @@ export default function InboxMeta() {
         let qs = supabase.from('meta_whatsapp_contatos')
           .select(selectCols)
           .or(orParts.join(','))
+          .eq('arquivado', false)
           .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
           .limit(200);
 
@@ -1065,6 +1080,7 @@ export default function InboxMeta() {
     // Etiquetas apenas dos contatos que entraram na lista
     void Promise.all([fetchContatoEtiquetas(contatoIdsRef.current), fetchQualifContatos(contatoIdsRef.current), fetchContatosNaoCliente(contatoIdsRef.current)]);
   }, [user, filtroInstancia, buscaDebounced, currentFolderId, limiteContatos, fetchContatoEtiquetas, fetchQualifContatos, fetchContatosNaoCliente, modoMeusClientes, minhaEtiquetaId, mcDataIni, mcDataFim, mcMarcadores, filtroEtiqueta, filtroLeitura, instancias, toast, separarCampanhas]);
+  fetchContatosRef.current = fetchContatos;
 
   // Debounce da busca — evita bater no banco a cada tecla
   useEffect(() => {
@@ -2312,12 +2328,12 @@ export default function InboxMeta() {
               <button
                 type="button"
                 onClick={() => { void atualizarCaixas(); }}
-                disabled={caixasCarregando}
+                disabled={caixasCarregando || listaRecarregando}
                 className="text-[11px] px-1.5 py-1 rounded border border-transparent bg-muted/40 text-muted-foreground hover:bg-accent disabled:opacity-60"
                 title={tr('Atualizar caixas de mensagens')}
                 aria-label={tr('Atualizar caixas de mensagens')}
               >
-                <RefreshCw className={cn('h-3 w-3', caixasCarregando && 'animate-spin')} />
+                <RefreshCw className={cn('h-3 w-3', (caixasCarregando || listaRecarregando) && 'animate-spin')} />
               </button>
               {podeVerPadrao && (
                 <ContextMenu>
@@ -2493,6 +2509,11 @@ export default function InboxMeta() {
                   <p>Não foi possível concluir a pesquisa.</p>
                   <Button variant="outline" size="sm" onClick={() => void fetchContatos()}>Tentar novamente</Button>
                 </div>
+              ) : erroLista && contatosFiltrados.length === 0 ? (
+                <div role="alert" className="p-6 text-center text-xs text-muted-foreground space-y-2">
+                  <p>Não foi possível carregar as conversas.</p>
+                  <Button variant="outline" size="sm" onClick={() => void fetchContatos()}>Tentar novamente</Button>
+                </div>
               ) : contatosFiltrados.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted-foreground">
                 {tr(buscaTelefoneGlobal ? 'Nenhuma conversa encontrada.' : 'Nenhuma conversa.')}
@@ -2658,7 +2679,7 @@ export default function InboxMeta() {
                 </Button>
                 <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
                   {!buscaTelefoneGlobal && !(modoMeusClientes || filtroEtiqueta.size > 0) && totalContatos != null && totalContatos >= contatos.length
-                    ? `${contatos.length} de ${totalContatos} conversas carregadas`
+                    ? `${contatos.length} de ${totalContatos > 1000 ? 'cerca de ' : ''}${totalContatos.toLocaleString('pt-BR')} conversas carregadas`
                     : `${contatos.length} conversas carregadas`}
                 </p>
               </div>

@@ -199,3 +199,6 @@
 ## Confirmação pelo 0202 (à vista / parcela > R$ 300) — 16/12/2026
 - [x] Acordos do portal à vista ou com parcela acima de R$ 300,00 confirmam só pelo 62 98181-0202, sem reserva Meta
 - [ ] Acompanhar o próximo acordo real à vista no aviso do admin ("Confirmação enviada pelo número 62 98181-0202")
+
+## Inbox Meta voltou a carregar — 16/12/2026
+- [x] Lista, filtros e botão de atualizar da PADRÃO recarregam as conversas, sem tempo esgotado
