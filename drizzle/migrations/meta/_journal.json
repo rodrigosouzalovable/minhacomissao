@@ -2199,6 +2199,62 @@
       "when": 1797427896468,
       "tag": "0313_paginar_limpeza_inbox_por_data",
       "breakpoints": true
+    },
+    {
+      "idx": 314,
+      "version": "7",
+      "when": 1797433893902,
+      "tag": "0314_resumo_cotas_bm_operacao_propria",
+      "breakpoints": true
+    },
+    {
+      "idx": 315,
+      "version": "7",
+      "when": 1797433910182,
+      "tag": "0315_atualizar_cota_bm_por_evento",
+      "breakpoints": true
+    },
+    {
+      "idx": 316,
+      "version": "7",
+      "when": 1797433923428,
+      "tag": "0316_faxina_unica_campanhas_sete_dias",
+      "breakpoints": true
+    },
+    {
+      "idx": 317,
+      "version": "7",
+      "when": 1797433947273,
+      "tag": "0317_proteger_entradas_faxina_sete_dias",
+      "breakpoints": true
+    },
+    {
+      "idx": 318,
+      "version": "7",
+      "when": 1797433958385,
+      "tag": "0318_remover_indice_envios_duplicado",
+      "breakpoints": true
+    },
+    {
+      "idx": 319,
+      "version": "7",
+      "when": 1797434081922,
+      "tag": "0319_ler_cotas_bm_em_lote",
+      "breakpoints": true
+    },
+    {
+      "idx": 320,
+      "version": "7",
+      "when": 1797434189779,
+      "tag": "0320_remover_indices_mensagens_cobertos",
+      "breakpoints": true
+    },
+    {
+      "idx": 321,
+      "version": "7",
+      "when": 1797434226538,
+      "tag": "0321_compartilhar_protecao_limpeza_inbox",
+      "breakpoints": true
     }
   ]
 }

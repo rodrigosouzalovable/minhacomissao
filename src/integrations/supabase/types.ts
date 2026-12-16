@@ -6198,6 +6198,46 @@ export type Database = {
         }
         Relationships: []
       }
+      meta_bm_cota_reservas: {
+        Row: {
+          bm_id: string
+          criado_em: string
+          estado: string
+          id: string
+          instancia_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bm_id: string
+          criado_em?: string
+          estado?: string
+          id: string
+          instancia_id: string
+        }
+        Update: {
+          bm_id?: string
+          criado_em?: string
+          estado?: string
+          id?: string
+          instancia_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_bm_cota_reservas_bm_id_fkey"
+            columns: ["bm_id"]
+            isOneToOne: false
+            referencedRelation: "meta_business_managers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meta_bm_cota_reservas_instancia_id_fkey"
+            columns: ["instancia_id"]
+            isOneToOne: false
+            referencedRelation: "meta_whatsapp_instances"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       meta_bm_escalada_diaria: {
         Row: {
           atualizado_em: string
@@ -6314,6 +6354,57 @@ export type Database = {
             columns: ["bm_id"]
             isOneToOne: true
             referencedRelation: "meta_business_managers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meta_bm_resumo_horas: {
+        Row: {
+          hora: string
+          instancia_id: string
+          quantidade: number
+        }
+        ComputedFields: never
+        Insert: {
+          hora: string
+          instancia_id: string
+          quantidade?: number
+        }
+        Update: {
+          hora?: string
+          instancia_id?: string
+          quantidade?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_bm_resumo_horas_instancia_id_fkey"
+            columns: ["instancia_id"]
+            isOneToOne: false
+            referencedRelation: "meta_whatsapp_instances"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meta_bm_resumo_instancias: {
+        Row: {
+          inicializado_em: string
+          instancia_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          inicializado_em?: string
+          instancia_id: string
+        }
+        Update: {
+          inicializado_em?: string
+          instancia_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_bm_resumo_instancias_instancia_id_fkey"
+            columns: ["instancia_id"]
+            isOneToOne: true
+            referencedRelation: "meta_whatsapp_instances"
             referencedColumns: ["id"]
           },
         ]
@@ -7157,6 +7248,55 @@ export type Database = {
           admin?: boolean
           criado_em?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      meta_inbox_faxina_estado: {
+        Row: {
+          concluido: boolean
+          cursor_em: string | null
+          cursor_id: string | null
+          duracao_ms: number
+          examinadas: number
+          executado_em: string | null
+          id: boolean
+          mensagens_removidas: number
+          protegidas: number
+          referencia: string
+          removidas: number
+          simulacao: boolean
+          total_removidas: number
+        }
+        ComputedFields: never
+        Insert: {
+          concluido?: boolean
+          cursor_em?: string | null
+          cursor_id?: string | null
+          duracao_ms?: number
+          examinadas?: number
+          executado_em?: string | null
+          id?: boolean
+          mensagens_removidas?: number
+          protegidas?: number
+          referencia?: string
+          removidas?: number
+          simulacao?: boolean
+          total_removidas?: number
+        }
+        Update: {
+          concluido?: boolean
+          cursor_em?: string | null
+          cursor_id?: string | null
+          duracao_ms?: number
+          examinadas?: number
+          executado_em?: string | null
+          id?: boolean
+          mensagens_removidas?: number
+          protegidas?: number
+          referencia?: string
+          removidas?: number
+          simulacao?: boolean
+          total_removidas?: number
         }
         Relationships: []
       }
@@ -15569,6 +15709,30 @@ export type Database = {
         Args: { p_token: string }
         Returns: boolean
       }
+      meta_bm_cotas_owner: {
+        Args: { p_bm?: string; p_owner: string }
+        Returns: {
+          bm_id: string
+          enviados_24h: number
+          instancias: number
+          nome: string
+          restantes: number
+          tier_diario: number
+          tier_ilimitado: boolean
+        }[]
+      }
+      meta_bm_finalizar_cota: {
+        Args: { p_estado: string; p_id: string }
+        Returns: undefined
+      }
+      meta_bm_inicializar_resumo: {
+        Args: { p_instancia: string }
+        Returns: undefined
+      }
+      meta_bm_reservar_cota: {
+        Args: { p_id: string; p_instancia: string }
+        Returns: Json
+      }
       meta_bm_uso_24h: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -15581,6 +15745,7 @@ export type Database = {
           tier_ilimitado: boolean
         }[]
       }
+      meta_bm_uso_instancia: { Args: { p_instancia: string }; Returns: number }
       meta_conversa_custo_detalhes: {
         Args: { p_contato_id: string; p_mes?: string }
         Returns: {
@@ -15668,6 +15833,17 @@ export type Database = {
         Args: { _uid: string }
         Returns: boolean
       }
+      meta_inbox_faxina_lote: { Args: { limite?: number }; Returns: Json }
+      meta_inbox_faxina_pode_limpar: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["meta_whatsapp_contatos"]["Row"],
+            Database["public"]["Tables"]["meta_whatsapp_contatos"]["ComputedFields"]
+          >
+          referencia: string
+        }
+        Returns: boolean
+      }
       meta_inbox_folder_can_manage: {
         Args: { _folder: string; _uid: string }
         Returns: boolean
@@ -15713,6 +15889,17 @@ export type Database = {
             Database["public"]["Tables"]["meta_whatsapp_contatos"]["Row"],
             Database["public"]["Tables"]["meta_whatsapp_contatos"]["ComputedFields"]
           >
+          referencia: string
+        }
+        Returns: boolean
+      }
+      meta_inbox_pode_limpar_apos: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["meta_whatsapp_contatos"]["Row"],
+            Database["public"]["Tables"]["meta_whatsapp_contatos"]["ComputedFields"]
+          >
+          p_dias: number
           referencia: string
         }
         Returns: boolean

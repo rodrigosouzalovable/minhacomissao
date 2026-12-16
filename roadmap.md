@@ -215,3 +215,10 @@
 ## IAGO — atendimento completo e reaquecimento
 - [x] Liberar Rodrigo/IAGO para qualquer mensagem, resolver credor conservadoramente e encaminhar Novo Mundo pelo rodízio humano da caixa; manter proteção humana e deduplicação.
 - [x] 32 testes locais e 28 testes Deno passaram; três funções disponibilizadas. 2.167 pendências de reaquecimento dispensadas sem apagar histórico e zero restantes no recorte próprio. Naiara/Odres e Marcos/UME receberam a pergunta de pagamento hoje; pedido Novo Mundo marcado com humano, NOVO MUNDO e Aguardando Humano. Outros textos sem pedido explícito não reprocessados. Nenhum PIX real emitido; próxima emissão depende da resposta do cliente e da UME.
+
+## Otimização WhatsApp — 16/12/2026
+- [x] Faxina única de 7 dias preparada em simulação, com cursor separado e critérios compartilhados; lote real examinou 1.000, encontrou 568 elegíveis e protegeu 432, sem exclusão.
+- [ ] Executar faxina efetiva e concluir a simulação paginada; aguarda data/hora da cópia disponível em Backups, perguntada ao proprietário. Não alterar a rotina de 30 dias.
+- [x] Remover uma duplicação de envios (~86 MB) e dois índices cobertos de mensagens (~72 MB e ~127 MB), mantendo índices compostos/únicos; planos e Inbox autenticado (40 conversas, atualizar/abrir) conferidos sem envios.
+- [x] Resumo exato por hora/fronteira, reservas atômicas e cache de seleção 15s disponíveis nas cinco funções; comparação real zero divergências, leitura 45,5ms antiga vs 16,8ms resumida em amostras não equivalentes de 38/36 BMs. 53 testes passaram e deno check completo passou com resolução npm isolada; nenhum envio real nos testes.
+- [ ] Acompanhar a primeira rotina diária de limpeza posterior (17/12 03h26 BRT) e carga representativa após otimização; aguarda o horário e tráfego real. Sem aumento da instância ou novos agendamentos.

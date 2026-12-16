@@ -35,9 +35,13 @@ describe('limpeza real em PostgreSQL: campanhas sem resposta após 30 dias',()=>
   `);
   await db.exec(readFileSync('scripts/inbox-meta-limpeza.sql','utf8'));
   await db.exec(readFileSync('scripts/inbox-meta-limpeza-protecao.sql','utf8'));
+  await db.exec(readFileSync('scripts/inbox-meta-faxina-7-dias.sql','utf8'));
+  await db.exec(readFileSync('scripts/inbox-meta-faxina-protecao.sql','utf8'));
+  await db.exec(readFileSync('scripts/inbox-meta-limpeza-criterio.sql','utf8'));
  });
  afterAll(async()=>{await db.close();});
  beforeEach(async()=>{
+  await db.exec(`UPDATE meta_inbox_faxina_estado SET cursor_em=null,cursor_id=null,total_removidas=0,concluido=false,simulacao=true,referencia='2026-12-16T12:00:00Z'`);
   await db.exec(`TRUNCATE meta_mensagem_custos,meta_whatsapp_mensagens,meta_whatsapp_contatos,meta_whatsapp_instances,acordos,acordos_devedor,retornos,whatsapp_chamadas,meta_recuperacao_log,meta_contato_qualificacao,meta_whatsapp_contato_etiquetas,meta_ia_conversas_estado,clara_conversa_estado,meta_call_permissions,iago_conversa_estado,higienizacao_contatos_inbox CASCADE;
    UPDATE meta_inbox_limpeza_estado SET cursor_em=null,cursor_id=null,total_removidas=0;
    INSERT INTO meta_whatsapp_instances VALUES('${inst}','${owner}');
@@ -46,7 +50,10 @@ describe('limpeza real em PostgreSQL: campanhas sem resposta após 30 dias',()=>
    UPDATE meta_whatsapp_contatos SET ultima_mensagem_em='2026-11-16T12:00:00Z';
   `);
  });
- const eligible=async()=> (await db.query<{ok:boolean}>('SELECT meta_inbox_pode_limpar(c,$1::timestamptz) AS ok FROM meta_whatsapp_contatos c WHERE id=$2',[reference,id])).rows[0].ok;
+ const eligible=async()=> {
+  const r=(await db.query<{ok:boolean,faxina:boolean}>('SELECT meta_inbox_pode_limpar(c,$1::timestamptz) AS ok, meta_inbox_faxina_pode_limpar(c,$1::timestamptz) faxina FROM meta_whatsapp_contatos c WHERE id=$2',[reference,id])).rows[0];
+  return r.ok;
+ };
  it('limpa uma campanha aos 30 dias',async()=>{expect(await eligible()).toBe(true);});
  it('preserva aos 29 dias',async()=>{await db.exec("UPDATE meta_whatsapp_contatos SET ultima_mensagem_em='2026-11-17T12:00:00Z'");expect(await eligible()).toBe(false);});
  it('novo envio reinicia o prazo mesmo com marcador desatualizado',async()=>{await db.exec("UPDATE meta_whatsapp_mensagens SET timestamp_msg='2026-12-15T12:00:00Z'");expect(await eligible()).toBe(false);});
@@ -82,4 +89,43 @@ describe('limpeza real em PostgreSQL: campanhas sem resposta após 30 dias',()=>
   const r=await db.query<{ok:boolean}>("SELECT has_function_privilege('authenticated','meta_inbox_limpar_lote(integer)','execute') AS ok");
   expect(r.rows[0].ok).toBe(false);
  });
+ it('faxina aceita exatamente 7 dias, mas a rotina diária preserva',async()=>{
+  await db.exec("UPDATE meta_whatsapp_contatos SET ultima_mensagem_em='2026-12-09T12:00:00Z'; UPDATE meta_whatsapp_mensagens SET timestamp_msg='2026-12-09T12:00:00Z'");
+  const r=await db.query<{ok:boolean}>('SELECT meta_inbox_faxina_pode_limpar(c,$1::timestamptz) ok FROM meta_whatsapp_contatos c',[reference]);
+  expect(r.rows[0].ok).toBe(true);expect(await eligible()).toBe(false);
+ });
+ it('faxina preserva menos de 7 dias',async()=>{
+  await db.exec("UPDATE meta_whatsapp_contatos SET ultima_mensagem_em='2026-12-09T12:00:01Z'");
+  expect((await db.query<{ok:boolean}>('SELECT meta_inbox_faxina_pode_limpar(c,$1::timestamptz) ok FROM meta_whatsapp_contatos c',[reference])).rows[0].ok).toBe(false);
+ });
+ it('simulação não apaga e não altera o cursor diário',async()=>{
+  await db.exec(`UPDATE meta_inbox_limpeza_estado SET cursor_em='2026-01-01',cursor_id='${id}'`);
+  const r=(await db.query<{r:{simulacao:boolean,removidas:number}}>('SELECT meta_inbox_faxina_lote(5000) r')).rows[0].r;
+  expect(r.simulacao).toBe(true);expect(r.removidas).toBe(1);
+  expect((await db.query<{n:number}>('SELECT count(*)::int n FROM meta_whatsapp_contatos')).rows[0].n).toBe(1);
+  expect((await db.query<{ok:boolean}>("SELECT cursor_em='2026-01-01'::timestamptz ok FROM meta_inbox_limpeza_estado")).rows[0].ok).toBe(true);
+ });
+ it('nova resposta protege uma conversa de 8 dias',async()=>{
+  await db.exec("UPDATE meta_whatsapp_contatos SET ultima_mensagem_em=now()-interval '8 days'");
+  await db.exec(`INSERT INTO meta_whatsapp_mensagens VALUES(gen_random_uuid(),'${inst}','62999987654','entrada',null,null,now())`);
+  expect((await db.query<{ok:boolean}>('SELECT ultima_msg_entrada_em IS NOT NULL ok FROM meta_whatsapp_contatos')).rows[0].ok).toBe(true);
+ });
+ it('faxina efetiva remove só elegíveis e termina sem duplicar',async()=>{
+  await db.exec('UPDATE meta_inbox_faxina_estado SET simulacao=false');
+  const run=async()=>(await db.query<{r:{removidas:number,concluido:boolean}}>('SELECT meta_inbox_faxina_lote(5000) r')).rows[0].r;
+  expect((await run()).removidas).toBe(1);expect((await run()).concluido).toBe(true);expect((await run()).concluido).toBe(true);
+ });
+
+ it.each(['acordos','acordos_devedor','retornos'])('faxina preserva histórico financeiro em %s',async(table)=>{
+  const field=table==='acordos_devedor'?'devedor_cpf':'cliente_cpf';
+  await db.exec(`INSERT INTO ${table}(${field}) VALUES('123.456.789-01')`);
+  expect((await db.query<{ok:boolean}>('SELECT meta_inbox_faxina_pode_limpar(c,$1::timestamptz) ok FROM meta_whatsapp_contatos c',[reference])).rows[0].ok).toBe(false);
+ });
+ it('faxina preserva custos e resposta antiga mesmo sem marcador',async()=>{
+  await db.exec(`INSERT INTO meta_mensagem_custos VALUES(gen_random_uuid(),'${msg}',null,0.035)`);
+  expect((await db.query<{ok:boolean}>('SELECT meta_inbox_faxina_pode_limpar(c,$1::timestamptz) ok FROM meta_whatsapp_contatos c',[reference])).rows[0].ok).toBe(false);
+  await db.exec("DELETE FROM meta_mensagem_custos;UPDATE meta_whatsapp_mensagens SET direcao='entrada'");
+  expect((await db.query<{ok:boolean}>('SELECT meta_inbox_faxina_pode_limpar(c,$1::timestamptz) ok FROM meta_whatsapp_contatos c',[reference])).rows[0].ok).toBe(false);
+ });
+
 });

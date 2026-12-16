@@ -1,0 +1,30 @@
+import {PGlite} from '@electric-sql/pglite';
+import {readFileSync} from 'node:fs';
+import {beforeAll,beforeEach,afterAll,describe,it,expect} from 'vitest';
+const owner='ee649720-b8ce-47a2-859e-100a3a9ae6bb',inst='00000000-0000-0000-0000-000000000001',bm='00000000-0000-0000-0000-000000000002';
+describe('cota exata e reserva SQL',()=>{
+ let db:PGlite;
+ beforeAll(async()=>{db=new PGlite();await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;
+ CREATE TABLE meta_whatsapp_instances(id uuid PRIMARY KEY,user_id uuid,meta_bm_id uuid,ativo boolean DEFAULT true,provider text DEFAULT 'meta',messaging_limit_manual text,saude_tier text);
+ CREATE TABLE meta_business_managers(id uuid PRIMARY KEY,nome text,ativo boolean DEFAULT true,criado_por uuid,tier_diario integer DEFAULT 2,tier_ilimitado boolean DEFAULT false,tier_manual boolean DEFAULT true);
+ CREATE TABLE meta_whatsapp_envios_log(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),instancia_id uuid,status text DEFAULT 'sent',enviado_em timestamptz DEFAULT now());
+ CREATE FUNCTION meta_tier_valor(text) RETURNS integer IMMUTABLE LANGUAGE sql AS $$SELECT COALESCE($1::integer,2)$$;`);await db.exec(readFileSync('scripts/meta-bm-cotas-resumo.sql','utf8'));await db.exec(readFileSync('scripts/meta-bm-cotas-trigger.sql','utf8'));});
+ afterAll(async()=>{await db.close()});
+ beforeEach(async()=>{await db.exec(`TRUNCATE meta_bm_cota_reservas,meta_bm_resumo_horas,meta_bm_resumo_instancias,meta_whatsapp_envios_log,meta_whatsapp_instances,meta_business_managers CASCADE;INSERT INTO meta_business_managers(id,nome,criado_por) VALUES('${bm}','BM','${owner}');INSERT INTO meta_whatsapp_instances(id,user_id,meta_bm_id) VALUES('${inst}','${owner}','${bm}');`)});
+ const quota=async()=> (await db.query<{enviados_24h:number,restantes:number}>(`SELECT * FROM meta_bm_cotas_owner('${owner}','${bm}')`)).rows[0];
+ const log=async(age:string,status='sent',id?:string)=>db.query(`INSERT INTO meta_whatsapp_envios_log(id,instancia_id,status,enviado_em) VALUES(COALESCE($1::uuid,gen_random_uuid()),'${inst}',$2,now()-$3::interval)`,[id||null,status,age]);
+ const reserve=async(id:string)=>(await db.query<{r:{ok:boolean}}>(`SELECT meta_bm_reservar_cota('${inst}',$1::uuid) r`,[id])).rows[0].r;
+ it('inicializa e conta a fronteira exata da janela',async()=>{await log('23 hours 59 minutes');await log('24 hours 1 minute');expect(Number((await quota()).enviados_24h)).toBe(1)});
+ it('trigger atualiza inserts, falhas, data e exclusão',async()=>{await quota();await log('1 hour');expect(Number((await quota()).enviados_24h)).toBe(1);await db.exec("UPDATE meta_whatsapp_envios_log SET status='failed'");expect(Number((await quota()).enviados_24h)).toBe(0);await db.exec("UPDATE meta_whatsapp_envios_log SET status='sent',enviado_em=now()-interval '25 hours'");expect(Number((await quota()).enviados_24h)).toBe(0);await db.exec('DELETE FROM meta_whatsapp_envios_log');expect(Number((await quota()).enviados_24h)).toBe(0)});
+ it('reserva contabiliza o último lugar sem permitir duplicação',async()=>{await log('1 hour');const id='00000000-0000-0000-0000-000000000010';expect((await reserve(id)).ok).toBe(true);expect((await reserve(id)).ok).toBe(false);expect((await reserve('00000000-0000-0000-0000-000000000011')).ok).toBe(false)});
+ it('registro não duplica a reserva e falha libera',async()=>{const id='00000000-0000-0000-0000-000000000010';await reserve(id);await log('0 seconds','sent',id);expect(Number((await quota()).enviados_24h)).toBe(1);await db.exec(`SELECT meta_bm_finalizar_cota('${id}','registrado')`);expect(Number((await quota()).enviados_24h)).toBe(1)});
+ it('incerteza continua protegida, falha confirmada libera',async()=>{const id='00000000-0000-0000-0000-000000000010';await reserve(id);await db.exec(`SELECT meta_bm_finalizar_cota('${id}','incerto')`);expect(Number((await quota()).enviados_24h)).toBe(1);await db.exec(`SELECT meta_bm_finalizar_cota('${id}','falhou')`);expect(Number((await quota()).enviados_24h)).toBe(0)});
+ it('instância inativa não conta e vínculo atual é respeitado',async()=>{await log('1 hour');await quota();await db.exec('UPDATE meta_whatsapp_instances SET ativo=false');expect(Number((await quota()).enviados_24h)).toBe(0);await db.exec('UPDATE meta_whatsapp_instances SET ativo=true,meta_bm_id=null');expect(Number((await quota()).enviados_24h)).toBe(0)});
+ it('tier ilimitado e manual mantidos',async()=>{await db.exec('UPDATE meta_business_managers SET tier_ilimitado=true');expect(Number((await quota()).restantes)).toBe(999999)});
+ it('usuários comuns não executam cotas nem reservas',async()=>{expect((await db.query<{ok:boolean}>("SELECT has_function_privilege('authenticated','meta_bm_reservar_cota(uuid,uuid)','execute') ok")).rows[0].ok).toBe(false)});
+ it('parceiro não inicializa resumo',async()=>{await db.exec("UPDATE meta_whatsapp_instances SET user_id=gen_random_uuid()");await expect(db.exec(`SELECT meta_bm_inicializar_resumo('${inst}')`)).rejects.toThrow('fora da operação')});
+ it('duas reservas simultâneas não ultrapassam o último saldo',async()=>{await log('1 hour');const result=await Promise.all([reserve('00000000-0000-0000-0000-000000000020'),reserve('00000000-0000-0000-0000-000000000021')]);expect(result.filter(r=>r.ok)).toHaveLength(1)});
+ it('mudança de BM usa o vínculo atual dos logs',async()=>{await log('1 hour');await quota();const other='00000000-0000-0000-0000-000000000030';await db.exec(`INSERT INTO meta_business_managers(id,nome,criado_por) VALUES('${other}','Outra','${owner}');UPDATE meta_whatsapp_instances SET meta_bm_id='${other}'`);expect(Number((await quota()).enviados_24h)).toBe(0);expect(Number((await db.query<{n:number}>(`SELECT enviados_24h n FROM meta_bm_cotas_owner('${owner}','${other}')`)).rows[0].n)).toBe(1)});
+ it('resumo expira horários antigos ao registrar um novo envio',async()=>{await quota();await db.exec(`INSERT INTO meta_bm_resumo_horas VALUES('${inst}',now()-interval '72 hours',1)`);await log('0 seconds');expect((await db.query<{n:number}>("SELECT count(*)::int n FROM meta_bm_resumo_horas WHERE hora<now()-interval '48 hours'")).rows[0].n).toBe(0)});
+
+});

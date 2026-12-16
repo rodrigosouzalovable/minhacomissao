@@ -1,0 +1,1 @@
+CREATE TRIGGER meta_bm_atualizar_resumo AFTER INSERT OR DELETE OR UPDATE OF instancia_id,enviado_em,status ON public.meta_whatsapp_envios_log FOR EACH ROW EXECUTE FUNCTION public.meta_bm_atualizar_resumo();

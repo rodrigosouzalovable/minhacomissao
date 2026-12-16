@@ -1,8 +1,8 @@
 // Escolhe a melhor instância Meta para o próximo envio baseado em score de saúde.
 // Regras: só considera estado_pool='ativo', não pausada, dentro do horário e cota.
 // Fórmula: quality × tier × idade × (1 - uso_hoje/cota_efetiva)
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { carregarCotasBm, motivoBloqueioBm } from './bm-cotas.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
+import { carregarCotasBm, motivoBloqueioBm, OWNER_COTAS } from './bm-cotas.ts';
 import { enviadosHojeBrtLote, tetoBase } from './meta-freio.ts';
 import { THIAGO_NOGUEIRA_USER_ID, instanciasLiberadasThiago } from './thiago-meta-override.ts';
 import { isDisplayNameOrQualityRestriction, isNovoMundo3144Connected } from './novo-mundo-3144.ts';
@@ -162,7 +162,7 @@ export async function handlePickMetaInstance(req: Request): Promise<Response> {
     const cotaMaxHora = Math.max(1, Number(cfg?.cota_max_hora ?? 12));
 
     // Cotas por BM (janela móvel de 24h)
-    const cotasBm = await carregarCotasBm(supabase);
+    const cotasBm = await carregarCotasBm(supabase, user_id);
 
     // Contagem de envios do dia/última hora de TODAS as candidatas em uma só
     // consulta (antes eram 2 consultas por instância, em fila — atrasava o envio).
@@ -196,7 +196,7 @@ export async function handlePickMetaInstance(req: Request): Promise<Response> {
       if (excluidas.includes(inst.id)) { descartados.push(`${rotulo}: já falhou na entrega para este contato`); continue; }
       // O nome de exibição é informativo: a tentativa segue e uma eventual
       // recusa real da Meta é registrada pelo envio.
-      const motivoBm = motivoBloqueioBm(cotasBm, inst.meta_bm_id);
+      const motivoBm = motivoBloqueioBm(cotasBm, inst.meta_bm_id, user_id === OWNER_COTAS);
       if (motivoBm && !liberacaoTotalThiago) { descartados.push(`${rotulo}: ${motivoBm}`); continue; }
 
       // ===== CAMPANHA: só GREEN com leitura recente e bem-sucedida =====

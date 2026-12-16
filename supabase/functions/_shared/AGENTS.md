@@ -3,3 +3,4 @@
 - Persist UME renegotiationId/paymentId for exact invoices; missing legacy IDs require backoffice, and timeout/5xx never auto-retries financial POSTs.
 - The exact Falar com atendente button or a short explicit renegotiation intent uses iago-proposta-atendente.ts to send the existing authorized offer without AI; typed human requests still transfer, and identity/human-ownership safeguards remain mandatory.
 - Human-message detection checks origem_envio before user_id because internal IAGO sends are stored under the admin user; an IAGO greeting must never silence the next client reply.
+- BM selection may reuse a short service/owner-scoped cache, but owner sends reserve an exact rolling quota atomically immediately before Graph; uncertain acceptance stays reserved and partners keep their legacy path.

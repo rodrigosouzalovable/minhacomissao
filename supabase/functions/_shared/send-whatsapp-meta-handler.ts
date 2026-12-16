@@ -1,9 +1,9 @@
 // Envio unitário (1 mensagem por chamada). O loop, delay, pausa e round-robin
 // vivem no frontend para permitir pausar/retomar/cancelar sem servidor extra.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { aplicarEtiquetaAtendente } from './etiqueta-atendente.ts';
 import { rotuloInstancia } from './rotulo-instancia.ts';
-import { carregarCotasBm, motivoBloqueioBm } from './bm-cotas.ts';
+import { carregarCotasBm, motivoBloqueioBm, OWNER_COTAS } from './bm-cotas.ts';
 import { ehNumeroInacessivel, MSG_NUMERO_INACESSIVEL, tratarNumeroInacessivel } from './meta-numero-inacessivel.ts';
 import { THIAGO_NOGUEIRA_USER_ID, instanciasLiberadasThiago } from './thiago-meta-override.ts';
 import { isDisplayNameOrQualityRestriction, isNovoMundo3144Connected } from './novo-mundo-3144.ts';
@@ -731,7 +731,7 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
     }
 
     // ===== Cota da BM (janela móvel de 24h) =====
-    if (!isTeste && inst.meta_bm_id && !liberarTudoThiago) {
+    if (!isTeste && inst.meta_bm_id && !liberarTudoThiago && inst.user_id !== OWNER_COTAS) {
       const cotas = await carregarCotasBm(supabase);
       const motivoBm = motivoBloqueioBm(cotas, inst.meta_bm_id);
       if (motivoBm) {
@@ -829,8 +829,23 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
       }
     }
 
+    const cotaReservaId = !isTeste && inst.meta_bm_id && inst.user_id === OWNER_COTAS
+      ? crypto.randomUUID() : null;
+    if (cotaReservaId) {
+      const { data: cota, error: erroCota } = await supabase.rpc('meta_bm_reservar_cota', {
+        p_instancia: inst.id, p_id: cotaReservaId,
+      });
+      if (erroCota || cota?.ok !== true) {
+        if (aplicaTrava) await supabase.rpc('liberar_envio_diario_telefone', { p_telefone: formatTelefone(cliente.telefone) });
+        return new Response(JSON.stringify({ success: false, bm_quota_blocked: true,
+          error: cota?.motivo || 'Não foi possível confirmar a cota da BM', instancia_id }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+    }
+    let aceitoMeta = false;
     try {
       const { waId, formatUsed } = await sendOne(inst, template, cliente, supabase);
+      aceitoMeta = true;
       await supabase.from('meta_whatsapp_instances')
         .update({ enviados_hoje: (inst.enviados_hoje || 0) + 1 }).eq('id', inst.id);
 
@@ -840,13 +855,17 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
           .update({ variaveis: { ...currentVars, _format: formatUsed } }).eq('id', template.id);
       }
 
-      await supabase.from('meta_whatsapp_envios_log').insert({
+      const { error: erroLog } = await supabase.from('meta_whatsapp_envios_log').insert({
+        ...(cotaReservaId ? { id: cotaReservaId } : {}),
         instancia_id: inst.id,
         user_id: user_id || inst.user_id,
         telefone: formatTelefone(cliente.telefone),
         template_nome: template.nome_template,
         status: 'sent',
         wa_message_id: waId,
+      });
+      if (cotaReservaId) await supabase.rpc('meta_bm_finalizar_cota', {
+        p_id: cotaReservaId, p_estado: erroLog ? 'incerto' : 'registrado',
       });
 
       // Espelha o envio no Inbox Meta (mensagem saída + upsert contato)
@@ -998,6 +1017,11 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'erro';
+      // Only a confirmed Graph refusal releases quota. Network/5xx uncertainty is retained.
+      if (cotaReservaId) await supabase.rpc('meta_bm_finalizar_cota', {
+        p_id: cotaReservaId,
+        p_estado: !aceitoMeta && (/^__RATE_LIMIT__:/.test(msg) || /\(#\d+\)/.test(msg) && !/^__TRANSIENT__:/.test(msg)) ? 'falhou' : 'incerto',
+      });
       if (aplicaTrava) {
         try { await supabase.rpc('liberar_envio_diario_telefone', { p_telefone: formatTelefone(cliente.telefone) }); } catch (_) { /* ignore */ }
       }

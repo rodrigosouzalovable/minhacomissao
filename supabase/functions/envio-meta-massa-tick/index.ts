@@ -2,7 +2,7 @@
 // campanha elegível e encerra; o pg_cron agenda o próximo tick sem manter uma
 // função ociosa durante o delay configurado pelo usuário.
 import { requireCaller } from '../_shared/auth-guard.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { THIAGO_NOGUEIRA_USER_ID } from '../_shared/thiago-meta-override.ts';
 import { esperaAteJanela } from '../_shared/metaJanelaEnvio.ts';
 import { isDisplayNameOrQualityRestriction, isNovoMundo3144Connected } from '../_shared/novo-mundo-3144.ts';
@@ -981,7 +981,7 @@ async function processarItem(job: any, opts: { ignorarProximoEm?: boolean } = {}
       for (const id of idsBloqueadosPorBm) {
         if (!(job.instancia_ids || []).includes(id)) continue;
         if (!bloqueadasRunAtual.includes(id)) bloqueadasRunAtual.push(id);
-        falhasMap[`mot:${id}`] = 'Business Account locked (#131031) — número recusado pela Meta';
+        (falhasMap as Record<string, number | string>)[`mot:${id}`] = 'Business Account locked (#131031) — número recusado pela Meta';
       }
     }
     if (job.user_id !== THIAGO_NOGUEIRA_USER_ID && falhasMap[instId] >= MAX_FALHAS_CONSECUTIVAS && !bloqueadasRunAtual.includes(instId)) {

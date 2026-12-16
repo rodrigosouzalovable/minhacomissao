@@ -1,8 +1,9 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { brtDate, greenSender, reminderValues, reminderWindow } from './meta-atrasados-rules.ts';
 import { carregarParcelasPagas, parcelaJaPaga } from './parcela-ja-paga.ts';
 import { handleSendWhatsAppMeta } from './send-whatsapp-meta-handler.ts';
+import { carregarCotasBm, motivoBloqueioBm, OWNER_COTAS } from './bm-cotas.ts';
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers:{...corsHeaders,'Content-Type':'application/json'}});
 const must = (result: any) => { if(result.error) throw new Error(result.error.message); return result.data; };
@@ -39,6 +40,7 @@ export async function handleMetaAtrasados(req: Request): Promise<Response> {
       try {
         const candidates=must(await db.rpc('meta_atrasados_candidatos',{p_owner:cfg.owner_id,p_tenant:cfg.tenant_id,p_dia:today,p_template:cfg.template_nome,p_idioma:cfg.idioma,p_limite:preview?50:20}))||[];
         const pagas=await carregarParcelasPagas(db,candidates.map((c:any)=>c.cliente_cpf));
+        const cotasBm=await carregarCotasBm(db,cfg.owner_id);
         for(const candidate of candidates){
           if(!preview && Date.now()-start>65000) break;
           const sender=candidate.sender; let reason: string|null=null;
@@ -53,7 +55,7 @@ export async function handleMetaAtrasados(req: Request): Promise<Response> {
             if(!inst||!greenSender(inst)) reason=reason||'GREEN recente e disponibilidade não confirmados';
             const components=sender.variaveis?._components||[];
             if(components.some((c:any)=>c.type==='HEADER')||components.some((c:any)=>c.type==='BUTTONS'&&c.buttons?.some((b:any)=>b.type==='URL'&&String(b.url).includes('{{')))) reason=reason||'Template exige cabeçalho ou link adicional; selecione um modelo apenas com as variáveis mapeadas';
-            if(sender.meta_bm_id){const quotas=must(await db.rpc('meta_bm_uso_24h'));const quota=quotas?.find((q:any)=>q.bm_id===sender.meta_bm_id);if(!quota||(!quota.tier_ilimitado&&Number(quota.restantes)<=0))reason=reason||'Cota da BM indisponível ou esgotada';}
+            if(sender.meta_bm_id){const q=cotasBm.get(sender.meta_bm_id);reason=reason||(!q?'Cota da BM indisponível ou esgotada':motivoBloqueioBm(cotasBm,sender.meta_bm_id,cfg.owner_id===OWNER_COTAS));}
           }
           const legacyQueue=must(await db.from('whatsapp_fila').select('id').eq('pagamento_id',candidate.pagamento_id).like('tipo_lembrete','vencido%').eq('status','pendente').limit(1));
           const legacyLog=must(await db.from('whatsapp_lembretes_log').select('id').eq('pagamento_id',candidate.pagamento_id).like('tipo_lembrete','vencido%').eq('sucesso',true).gte('enviado_em',today+'T03:00:00Z').limit(1));
