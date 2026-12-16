@@ -9,13 +9,14 @@ import { traduzirErroUme } from '../_shared/ume-erros.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { gerarBoletoCpf, vencimentoParaCobranca } from '../_shared/ume-cobranca.ts';
 import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
+import { verificarIdentidadeCobranca } from '../_shared/identidade-ume.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-const Body = z.object({ cpf: z.string().min(11).max(14), vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
+const Body = z.object({ cpf: z.string().min(11).max(14), vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), conversaId: z.string().uuid().nullish() });
 
 import { contaUmeDoUsuario, alvoUme, usaContaUnica } from '../_shared/ume-conta.ts';
 
@@ -31,6 +32,13 @@ Deno.serve(async (req) => {
     if (!(await callerCanAccessUmeCpf(caller, cpf))) return json({ success: false, message: 'Sem permissão para este cliente' }, 403);
 
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    if (parsed.data.conversaId) {
+      const { data: contato, error } = await db.from('meta_whatsapp_contatos')
+        .select('id, instancia_id, telefone, cpf, cpf_confirmado_em').eq('id', parsed.data.conversaId).maybeSingle();
+      if (error || !contato) return json({ success: false, error: 'identidade_nao_confirmada', message: 'Conversa não encontrada para confirmar a identidade.' }, 403);
+      const identidade = await verificarIdentidadeCobranca(db, { cpf, telefone: contato.telefone, contato });
+      if (!identidade.ok) return json({ success: false, error: 'identidade_nao_confirmada', message: 'O CPF não está confirmado para o telefone desta conversa. Nenhum PIX ou boleto foi gerado.' }, 409);
+    }
     const rls = asCaller(caller);
     const fmtCpf = `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`;
     const { data: acordos } = await rls.from('acordos').select('id, cliente_nome, criado_em, ume_renegotiation_id')

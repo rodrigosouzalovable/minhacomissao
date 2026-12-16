@@ -94,7 +94,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   }, [open, cpfInicial, JSON.stringify(proposta ?? null)]);
 
   const chamar = async (body: Record<string, unknown>) => {
-    const { data, error } = await supabase.functions.invoke('ume-acordo-api', { body });
+    const { data, error } = await supabase.functions.invoke('ume-acordo-api', { body: { conversaId: conversaId || null, ...body } });
     if (error) throw error;
     if (!(data as any)?.success) throw new Error((data as any)?.message || (data as any)?.error || 'Falha');
     return data as any;
@@ -194,6 +194,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
         cpf: soDigitos(cpf),
         vencimento: primeiroVenc,
         origem: 'atendente',
+        conversaId: conversaId || null,
         renegotiationId: String(efetivado?.renegotiationId ?? '') || undefined,
         paymentId: String(pagamento1?.paymentId ?? '') || undefined,
       } });

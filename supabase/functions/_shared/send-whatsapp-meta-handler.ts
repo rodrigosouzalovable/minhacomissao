@@ -12,6 +12,7 @@ import { classifyMessagingHealth, hasBan, isQualityOnlyHold } from './meta-messa
 import { authorizeMetaInboxSend } from './meta-inbox-send-auth.ts';
 import { getMetaButtonLink, resolveButtonUrlParam } from './meta-button-url.ts';
 import { CAMPAIGN_IMAGE_BUCKET, campaignImageForTemplate, campaignImagePathAllowed, withCampaignImage } from './meta-campaign-image.ts';
+import { verificarIdentidadeCobranca } from './identidade-ume.ts';
 
 
 const corsHeaders = {
@@ -815,6 +816,29 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
     // Cotas de ramp-up removidas: o usuário controla volume via delay e planilha.
     // Bloqueios reais (pool/pausa/qualidade/horário/domingo) permanecem acima.
 
+    // UME/Odres do proprietário: telefone enriquecido sozinho não autoriza cobrança.
+    // A trava fica antes da reserva diária, da Meta e de qualquer escrita no Inbox.
+    const cpfIdentidade = getCpfCnpj(cliente);
+    const exigeIdentidade = user_id === OWNER_COTAS
+      && (credor === 'ume' || credor === 'odres_cred') && cpfIdentidade.length === 11;
+    let identidadeFonte = '';
+    if (exigeIdentidade) {
+      const identidade = await verificarIdentidadeCobranca(supabase, {
+        cpf: cpfIdentidade, telefone: cliente.telefone, instanciaId: inst.id,
+      });
+      if (!identidade.ok) {
+        return new Response(JSON.stringify({
+          success: false,
+          blocked: 'identidade_nao_confirmada',
+          identidade_nao_confirmada: true,
+          error: identidade.motivo === 'conflito_com_cpf_confirmado'
+            ? 'Esta conversa já tem outro CPF confirmado. Revise o cadastro antes de cobrar.'
+            : 'Não foi possível confirmar que este CPF pertence ao telefone. Cobrança bloqueada para revisão.',
+        }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      identidadeFonte = identidade.fonte;
+    }
+
     // ===== Trava diária: 1 template proativo por telefone (sufixo) por dia BRT =====
     const aplicaTrava = !isTeste && manual_inbox !== true && proativo !== false && ignorar_trava_diaria !== true;
     if (aplicaTrava) {
@@ -979,6 +1003,10 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
           if (folder_id) updContato.folder_id = folder_id;
           // Só preenche o CPF quando vier da planilha; nunca sobrescreve com vazio.
           if (cpfValido) updContato.cpf = cpfValido;
+          if (exigeIdentidade && identidadeFonte) {
+            updContato.cpf_confirmado_em = nowIso;
+            updContato.cpf_confirmado_origem = identidadeFonte;
+          }
           if (credor === 'novo_mundo' || credor === 'ume') updContato.credor = credor;
           await supabase.from('meta_whatsapp_contatos').update(updContato).eq('id', ex.id);
         } else {
@@ -988,6 +1016,8 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
             telefone: tel,
             nome: (cliente.nome || '').trim() || null,
             cpf: cpfValido,
+            cpf_confirmado_em: exigeIdentidade && identidadeFonte ? nowIso : null,
+            cpf_confirmado_origem: exigeIdentidade && identidadeFonte ? identidadeFonte : null,
             ultima_mensagem: preview,
             ultima_mensagem_em: nowIso,
             folder_id: folder_id || null,

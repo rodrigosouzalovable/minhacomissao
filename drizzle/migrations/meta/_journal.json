@@ -2255,6 +2255,20 @@
       "when": 1797434226538,
       "tag": "0321_compartilhar_protecao_limpeza_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 322,
+      "version": "7",
+      "when": 1797450036637,
+      "tag": "0322_confirmar_identidade_cpf_telefone_meta",
+      "breakpoints": true
+    },
+    {
+      "idx": 323,
+      "version": "7",
+      "when": 1797450307168,
+      "tag": "0323_cobmais_telefone_confirma_cpf_apenas_carteira",
+      "breakpoints": true
     }
   ]
 }

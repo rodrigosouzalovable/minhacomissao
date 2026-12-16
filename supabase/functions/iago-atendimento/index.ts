@@ -22,6 +22,7 @@ import { notificarAdmin } from '../_shared/notificar-admin.ts';
 // Na PADRÃO pode escalar; na AQUECIMENTO responde curto, sem humano e sem follow-up.
 import { requireCaller, mask } from '../_shared/auth-guard.ts';
 import { borrowerIdSftp } from '../_shared/ume-carteira.ts';
+import { verificarIdentidadeCobranca, confirmarIdentidadeOficial, telefonesEquivalentes } from '../_shared/identidade-ume.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import {
   corsHeaders, json, fmtBRL, soDigitos, primeiroNome, cpfFormatado, agoraSP, sleep,
@@ -426,6 +427,17 @@ Deno.serve(async (req) => {
           },
           enviar: enviarSeguro,
           emitir: async (venc) => {
+            let identidade = await verificarIdentidadeCobranca(supabase, {
+              cpf: cpfBol, telefone: contato.telefone || '', contato,
+            });
+            if (!identidade.ok && cpfBol.length === 11) {
+              const oficial = await consultarUme(supabase, cpfBol, { perfil: 'essencial', aguardarCache: false }).catch(() => null);
+              if (oficial?.encontrado && telefonesEquivalentes(contato.telefone, oficial.telefone)
+                && await confirmarIdentidadeOficial(supabase, { contatoId: contato_id, cpf: cpfBol, telefoneConversa: contato.telefone, telefoneOficial: oficial.telefone })) {
+                identidade = { ok: true, fonte: 'contato_confirmado' };
+              }
+            }
+            if (!identidade.ok) throw new Error('identidade_nao_confirmada');
             if (cpfBol.length !== 11 && cpfBol.length !== 14) {
               const res = await resolverTelefone(supabase, contato.telefone);
               cpfBol = res?.cpf && res.candidatos.length <= 1 ? res.cpf : '';
@@ -1167,6 +1179,28 @@ Deno.serve(async (req) => {
         multiplosCandidatos = res.candidatos.length > 1;
         // grava já na primeira interação para não perder a identificação
         await supabase.from('iago_conversa_estado').update({ cpf }).eq('id', estado.id);
+      }
+    }
+
+    // CPF vindo de campanha/enriquecimento não basta para expor dívida ou negociar.
+    // Novo Mundo segue suas regras próprias; UME/Odres exigem vínculo confirmado.
+    if (cpf && !modoAquecimento && !modoVendas && !/novo\s*mundo/i.test(credorCaixa || '')) {
+      let identidade = await verificarIdentidadeCobranca(supabase, {
+        cpf, telefone: String((contato as any).telefone || ''), contato,
+      });
+      if (!identidade.ok && cpf.length === 11) {
+        const oficial = await consultarUme(supabase, cpf, { perfil: 'essencial', aguardarCache: false }).catch(() => null);
+        if (oficial?.encontrado && telefonesEquivalentes((contato as any).telefone, oficial.telefone)
+          && await confirmarIdentidadeOficial(supabase, { contatoId: contato_id, cpf, telefoneConversa: (contato as any).telefone, telefoneOficial: oficial.telefone })) {
+          identidade = { ok: true, fonte: 'contato_confirmado' };
+          (contato as any).cpf_confirmado_em = new Date().toISOString();
+        }
+      }
+      if (!identidade.ok) {
+        console.warn('[IAGO] identidade CPF+telefone não confirmada; dívida e operações bloqueadas', { contato_id, motivo: identidade.motivo });
+        cpf = '';
+        cpfPorTelefone = false;
+        await supabase.from('iago_conversa_estado').update({ cpf: null }).eq('id', estado.id);
       }
     }
 

@@ -8,6 +8,25 @@ Deno.test('confirmação desatualizada impede qualquer fechamento ou gravação'
     telefone: '5565992919154', instanciaId: null, confirmacaoAtual: async () => false });
   assertEquals(r, { ok: false, motivo: 'confirmacao_desatualizada' });
 });
+Deno.test('CPF enriquecido com telefone divergente não formaliza acordo', async () => {
+  const chamadas: string[] = [];
+  const query = (data: unknown): any => ({
+    select: () => query(data), eq: () => query(data), in: () => query(data), like: () => query(data), limit: () => query(data),
+    maybeSingle: async () => ({ data, error: null }),
+    then: (resolve: any, reject: any) => Promise.resolve({ data: [], error: null }).then(resolve, reject),
+  });
+  const db = { from: (table: string) => {
+    chamadas.push(table);
+    if (table === 'ume_carteira_clientes') return query({ telefone: '5588981768091', telefones: ['5588981768091'] });
+    if (table === 'acordos') return query([]);
+    throw new Error(`Não pode acessar ${table} com identidade divergente`);
+  } };
+  const r = await efetivarAcordoIago(db, { cpf: '82508445304', escolha: '11x', vencimento: H, hoje: H,
+    telefone: '5585991650720', instanciaId: null, confirmacaoAtual: async () => true });
+  assertEquals(r, { ok: false, motivo: 'identidade_nao_confirmada' });
+  assertEquals(chamadas.includes('ume_acordo_api_log'), false);
+});
+
 Deno.test('à vista paga o principal', () => {
   const p = planoAcordoIago('à vista', 1000, H, H);
   assertEquals(p.ok && p.total, 1000);

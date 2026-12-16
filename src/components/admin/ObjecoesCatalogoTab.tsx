@@ -51,7 +51,7 @@ export function ObjecoesCatalogoTab() {
   };
 
   const alternar = async (it: Item, campo: 'ativo' | 'fixada', valor: boolean) => {
-    const { error } = await supabase.from('objecao_catalogo').update({ [campo]: valor }).eq('id', it.id);
+    const { error } = await supabase.from('objecao_catalogo').update(campo === 'ativo' ? { ativo: valor } : { fixada: valor }).eq('id', it.id);
     if (error) return toast({ title: 'Erro', description: error.message, variant: 'destructive' });
     setItens((prev) => prev.map((x) => (x.id === it.id ? { ...x, [campo]: valor } : x)));
   };

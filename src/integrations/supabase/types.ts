@@ -9081,6 +9081,8 @@ export type Database = {
           atualizado_em: string
           bsuid: string | null
           cpf: string | null
+          cpf_confirmado_em: string | null
+          cpf_confirmado_origem: string | null
           credor: string | null
           criado_em: string
           fixado: boolean
@@ -9113,6 +9115,8 @@ export type Database = {
           atualizado_em?: string
           bsuid?: string | null
           cpf?: string | null
+          cpf_confirmado_em?: string | null
+          cpf_confirmado_origem?: string | null
           credor?: string | null
           criado_em?: string
           fixado?: boolean
@@ -9144,6 +9148,8 @@ export type Database = {
           atualizado_em?: string
           bsuid?: string | null
           cpf?: string | null
+          cpf_confirmado_em?: string | null
+          cpf_confirmado_origem?: string | null
           credor?: string | null
           criado_em?: string
           fixado?: boolean

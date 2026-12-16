@@ -607,19 +607,37 @@ Deno.serve(async (req) => {
     // Em modo rajada: pré-atribui instância em round-robin para permitir workers paralelos.
     // Credor do acordo ativo (por CPF) prevalece sobre o credor da planilha.
     const empresaPorCpf = new Map<string, Set<string>>();
+    const telefonesConfirmadosPorCpf = new Map<string, Set<string>>();
+    const confirmarTelefone = (cpfRaw: unknown, telefoneRaw: unknown) => {
+      const cpf = soDigitos(cpfRaw);
+      const suf = soDigitos(telefoneRaw).slice(-8);
+      if (cpf.length !== 11 || suf.length !== 8) return;
+      if (!telefonesConfirmadosPorCpf.has(cpf)) telefonesConfirmadosPorCpf.set(cpf, new Set());
+      telefonesConfirmadosPorCpf.get(cpf)!.add(suf);
+    };
     {
       const cpfs = [...new Set(clientesEnvio.map((c: any) => soDigitos(c.cpf)).filter((d) => d.length === 11))];
       const fmt = (d: string) => `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
       for (let k = 0; k < cpfs.length; k += 300) {
         const lote = cpfs.slice(k, k + 300);
-        const { data: acs, error: acErr } = await supabase.from('acordos')
-          .select('cliente_cpf, empresa').eq('status', 'ativo')
-          .in('cliente_cpf', [...lote, ...lote.map(fmt)]);
-        if (acErr) { console.error('[iniciar] credor por acordo falhou', acErr); break; }
-        for (const a of acs || []) if (a.empresa) {
-          const d = soDigitos(a.cliente_cpf);
-          if (!empresaPorCpf.has(d)) empresaPorCpf.set(d, new Set());
-          empresaPorCpf.get(d)!.add(a.empresa);
+        const [{ data: acs, error: acErr }, { data: carteira, error: cartErr }] = await Promise.all([
+          supabase.from('acordos').select('cliente_cpf, empresa, cliente_telefone').eq('status', 'ativo')
+            .in('cliente_cpf', [...lote, ...lote.map(fmt)]),
+          supabase.from('ume_carteira_clientes').select('cpf, telefone, telefones').in('cpf', lote),
+        ]);
+        if (acErr) console.error('[iniciar] credor por acordo falhou', acErr);
+        if (cartErr) console.error('[iniciar] confirmação da carteira falhou', cartErr);
+        for (const a of acs || []) {
+          confirmarTelefone(a.cliente_cpf, a.cliente_telefone);
+          if (a.empresa) {
+            const d = soDigitos(a.cliente_cpf);
+            if (!empresaPorCpf.has(d)) empresaPorCpf.set(d, new Set());
+            empresaPorCpf.get(d)!.add(a.empresa);
+          }
+        }
+        for (const c of carteira || []) {
+          confirmarTelefone(c.cpf, c.telefone);
+          for (const t of c.telefones || []) confirmarTelefone(c.cpf, t);
         }
       }
     }
@@ -665,6 +683,13 @@ Deno.serve(async (req) => {
     // diário de acionamentos conseguir atribuir o disparo à carteira do credor.
     try {
       const pares = clientesEnvio
+        .filter((c: any) => {
+          const cr = ['ume', 'odres_cred'].includes(c.credor) ? c.credor : credorCampanha;
+          if (user.id !== 'ee649720-b8ce-47a2-859e-100a3a9ae6bb' || !['ume', 'odres_cred'].includes(cr)) return true;
+          const cpf = soDigitos(c.cpf);
+          const suf = soDigitos(c.telefone).slice(-8);
+          return telefonesConfirmadosPorCpf.get(cpf)?.has(suf) === true;
+        })
         .map((c: any) => ({ telefone: c.telefone, cpf: String(c.cpf ?? '').replace(/\D/g, ''), origem: 'mailing' }))
         .filter((p: any) => p.cpf.length === 11 && p.telefone);
       for (let i = 0; i < pares.length; i += 1000) {

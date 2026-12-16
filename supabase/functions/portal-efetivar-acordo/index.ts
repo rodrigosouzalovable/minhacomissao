@@ -12,6 +12,7 @@ import { notificarAdmin } from '../_shared/notificar-admin.ts';
 import { enviarConfirmacaoPortal } from '../_shared/portal-confirmacao-cliente.ts';
 import { usaOdres0202, confirmacaoExclusiva0202, ehFimDeSemanaBRT, ehDepoisDas17BRT, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
 import { pagamentoRenegociacao } from '../_shared/ume-cobranca.ts';
+import { telefoneConstaNaCarteira, telefonesEquivalentes } from '../_shared/identidade-ume.ts';
 
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const CARTEIRA: Record<'ume' | 'odres_cred', string> = { ume: '201845262', odres_cred: '217490215' };
@@ -58,7 +59,7 @@ Deno.serve(async (req) => {
     const { data: ativos } = await db.from('acordos').select('id').eq('cliente_cpf', b.cpf).eq('status', 'ativo').limit(1);
     if (ativos?.length) return fallback('Já existe uma negociação em andamento para o seu CPF. Fale com nossa equipe para formalizar a nova proposta.', 'acordo_existente');
 
-    const { data: cli } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira').eq('cpf', b.cpf).maybeSingle();
+    const { data: cli } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira, telefone, telefones').eq('cpf', b.cpf).maybeSingle();
     // Usa a carteira real do SFTP (UME e Odres usam a mesma API UME e o mesmo borrowerId)
     const credorReal = (Object.keys(CARTEIRA) as Array<'ume' | 'odres_cred'>).find((k) => CARTEIRA[k] === cli?.carteira);
     if (!cli?.borrower_id || !credorReal) { console.log('[portal-efetivar] carteira', b.credor, cli?.carteira ?? 'nenhuma'); return fallback(NAO, 'fora_carteira'); }
@@ -68,6 +69,9 @@ Deno.serve(async (req) => {
 
     // Principal recalculado no servidor (nunca confia no valor do navegador)
     const consulta = await consultarUme(db, b.cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true });
+    if (!telefonesEquivalentes(b.telefone, consulta?.telefone) && !telefoneConstaNaCarteira(b.telefone, cli)) {
+      return fallback(NAO, 'identidade_telefone_cpf');
+    }
     const principal = Number(consulta?.valorSemJuros);
     if (!Number.isFinite(principal) || principal <= 0) return fallback(NAO, 'sem_principal');
     const total = b.modo === 'avista' ? r2(principal) : r2(principal * 1.1);

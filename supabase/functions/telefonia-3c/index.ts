@@ -84,7 +84,8 @@ Deno.serve(async req => {
       const {data:f,error} = await own.rpc('cobmais_ficha',{p_cpf:b.cpf});
       const ficha = f as any;
       if (error || !ficha?.cliente) return json({error:'Ficha sem autorização.'},403);
-      const phones = [...(ficha.cliente.telefones || []),ficha.cliente.telefone,...(ficha.telefones_extra || []).map((x:any)=>x.telefone)].filter(Boolean);
+      // Telefones enriquecidos são pistas não confirmadas; não autorizam ligar pela ficha do CPF.
+      const phones = [...(ficha.cliente.telefones || []),ficha.cliente.telefone].filter(Boolean);
       if (!pertenceAosTelefones(tel,phones)) return json({error:'O telefone não pertence a esta ficha.'},403);
       cpf = b.cpf;
     }

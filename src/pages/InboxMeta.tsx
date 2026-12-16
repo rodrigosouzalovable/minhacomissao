@@ -3331,6 +3331,7 @@ export default function InboxMeta() {
         open={consultaUmeOpen}
         onOpenChange={setConsultaUmeOpen}
         cpfInicial={cpfDoContato ?? null}
+        conversaId={contatoAtivo?.id ?? null}
         onEnviar={(texto) => { void enviar(texto); }}
         folderId={currentFolderId}
         podeDefinirTeto={currentFolderId === null ? isAdmin : podeAdministrarCaixaAtual}

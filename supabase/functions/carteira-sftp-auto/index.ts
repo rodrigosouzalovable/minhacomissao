@@ -13,6 +13,7 @@ import { dividirNumeros } from '../_shared/carteira-divisao.ts';
 import { semInstanciasSoLembrete } from '../_shared/instancias-so-lembrete.ts';
 import { ODRES_TEMPLATE_NOVO, podeUsarNovoTemplateOdres } from '../_shared/odres-template.ts';
 import { UME_TEMPLATE_NOVO, podeUsarNovoTemplateUme } from '../_shared/ume-template.ts';
+import { telefoneConstaNaCarteira } from '../_shared/identidade-ume.ts';
 
 const DONO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const INICIO = '2026-11-14';
@@ -248,12 +249,12 @@ async function candidatosHigienizacao(db: any, desde?: string) {
     if (!data || data.length < 1000) break;
   }
   const cpfs = [...new Set(extras.map((e) => e.cpf))];
-  const cli: Record<string, { nome: string; carteira: string }> = {};
+  const cli: Record<string, { nome: string; carteira: string; telefone?: string; telefones?: string[] }> = {};
   const par: Record<string, { soma: number; venc: string }> = {};
   const ativos = new Set<string>();
   for (let i = 0; i < cpfs.length; i += 200) {
     const lote = cpfs.slice(i, i + 200);
-    const { data: c } = await db.from('ume_carteira_clientes').select('cpf, nome, carteira').in('cpf', lote);
+    const { data: c } = await db.from('ume_carteira_clientes').select('cpf, nome, carteira, telefone, telefones').in('cpf', lote);
     for (const r of c || []) cli[r.cpf] = r;
     for (let de = 0; ; de += 1000) {
       const { data: p } = await db.from('ume_carteira_parcelas').select('cpf, valor, vencimento').in('cpf', lote).order('installment_id').range(de, de + 999);
@@ -273,7 +274,7 @@ async function candidatosHigienizacao(db: any, desde?: string) {
     for (const r of data || []) sup.add(r.telefone_sufixo);
   }
   const hoje = Date.now();
-  return extras.filter((e) => cli[e.cpf] && par[e.cpf]?.soma > 0 && !ativos.has(e.cpf) && !sup.has(e.telefone.slice(-8)))
+  return extras.filter((e) => cli[e.cpf] && telefoneConstaNaCarteira(e.telefone, cli[e.cpf]) && par[e.cpf]?.soma > 0 && !ativos.has(e.cpf) && !sup.has(e.telefone.slice(-8)))
     .map((e) => ({ cpf: e.cpf, nome: cli[e.cpf].nome, telefone: e.telefone,
       credor: cli[e.cpf].carteira === '201845262' ? 'ume' : 'odres_cred', avista: Math.round(par[e.cpf].soma * 100) / 100,
       atraso: Math.floor((hoje - Date.parse(par[e.cpf].venc)) / 86400000), novo: false, score: 0 }));
@@ -304,7 +305,15 @@ async function candidatosEnriquecimento(db: any, limite: number) {
       if (!data || data.length < 1000) break;
     }
   }
-  const livres = extras.filter((e) => !secundarios.has(e.cpf + e.telefone.slice(-8)) && !jaCpf.has(e.cpf) && !jaSuf.has(e.telefone.slice(-8)));
+  const cpfsPorSufixo = new Map<string, Set<string>>();
+  for (const e of extras) {
+    const suf = e.telefone.slice(-8);
+    const cpfsDoTelefone = cpfsPorSufixo.get(suf) || new Set<string>();
+    cpfsDoTelefone.add(e.cpf);
+    cpfsPorSufixo.set(suf, cpfsDoTelefone);
+  }
+  const livres = extras.filter((e) => (cpfsPorSufixo.get(e.telefone.slice(-8))?.size || 0) === 1
+    && !secundarios.has(e.cpf + e.telefone.slice(-8)) && !jaCpf.has(e.cpf) && !jaSuf.has(e.telefone.slice(-8)));
   // Pula já aqui quem a economia Meta cortaria no envio (4+ disparos sem resposta ou sem entrega),
   // para o limite pedido ser preenchido com contatos que realmente saem.
   const esgotados = new Set<string>();
@@ -333,10 +342,10 @@ async function candidatosEnriquecimento(db: any, limite: number) {
   for (let i = 0; i < cpfs.length && saida.length < limite; i += 200) {
     const lote = cpfs.slice(i, i + 200);
     const [{ data: c }, { data: a }] = await Promise.all([
-      db.from('ume_carteira_clientes').select('cpf, nome, carteira').in('cpf', lote),
+      db.from('ume_carteira_clientes').select('cpf, nome, carteira, telefone, telefones').in('cpf', lote),
       db.from('acordos').select('cliente_cpf').eq('status', 'ativo').in('cliente_cpf', lote),
     ]);
-    const cli: Record<string, { nome: string; carteira: string }> = {};
+    const cli: Record<string, { nome: string; carteira: string; telefone?: string; telefones?: string[] }> = {};
     for (const r of c || []) cli[r.cpf] = r;
     const ativos = new Set((a || []).map((r: any) => String(r.cliente_cpf).replace(/\D/g, '')));
     const par: Record<string, { soma: number; venc: string }> = {};
@@ -354,6 +363,9 @@ async function candidatosEnriquecimento(db: any, limite: number) {
     for (const cpf of lote) {
       const tel = porCpf.get(cpf)!;
       if (!cli[cpf] || !(par[cpf]?.soma > 0) || ativos.has(cpf) || sup.has(tel.slice(-8))) continue;
+      // Enriquecimento é apenas uma pista: sem o mesmo telefone na carteira atual,
+      // não se pode expor dívida nem vincular o CPF à pessoa que atende o WhatsApp.
+      if (!telefoneConstaNaCarteira(tel, cli[cpf])) continue;
       if (!/^55[1-9][0-9]9[0-9]{8}$/.test(tel)) continue;
       saida.push({ cpf, nome: cli[cpf].nome, telefone: tel, credor: cli[cpf].carteira === '201845262' ? 'ume' : 'odres_cred',
         avista: Math.round(par[cpf].soma * 100) / 100, atraso: Math.floor((hoje - Date.parse(par[cpf].venc)) / 86400000),

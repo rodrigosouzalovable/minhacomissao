@@ -51,7 +51,7 @@ export default function Loterias(){
     setOcupado(acao);
     try{const d=await chamar(acao,acao==='historico'?modalidade:undefined);if(d.pausado)toast.info('Rotina pausada');else if(d.ocupado)toast.info('Atualização já em andamento');else{const erros=d.resultados?.filter((r:any)=>r.erro)||[];toast[erros.length?'warning':'success'](acao==='historico'?`${d.importados} concursos importados${d.invalidos?`; ${d.invalidos} incompletos` : ''}`:erros.length?`Atualizado; ${erros.length} modalidade(s) indisponível(is)`:'Resultados e palpites atualizados');}await qc.invalidateQueries({queryKey:['loterias']});}catch(e){toast.error(e instanceof Error?e.message:'Falha na atualização');}finally{setOcupado(null);}
   };
-  const configurar=async(campo:'ativo'|'alertas',valor:boolean)=>{setOcupado(campo);const {error}=await supabase.from('loterias_config').update({[campo]:valor}).eq('id',1);if(error)toast.error(error.message);await qc.invalidateQueries({queryKey:['loterias','config']});setOcupado(null);};
+  const configurar=async(campo:'ativo'|'alertas',valor:boolean)=>{setOcupado(campo);const {error}=await supabase.from('loterias_config').update(campo==='ativo'?{ativo:valor}:{alertas:valor}).eq('id',1);if(error)toast.error(error.message);await qc.invalidateQueries({queryKey:['loterias','config']});setOcupado(null);};
   const data=q.data;const ultimo=data?.ultimo;const m=MODALIDADES.find(v=>v.id===modalidade);const estado=sync.data?.find(s=>s.modalidade===modalidade);
   const pendentes=data?.palpites.filter(p=>!p.conferido_em)||[];
   const principal=pendentes.find(p=>p.estrategia==='principal');

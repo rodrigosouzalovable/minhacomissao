@@ -182,6 +182,7 @@ export function ConsultaUmeDialog({
   onOpenChange,
   cpfInicial,
   onEnviar,
+  conversaId = null,
   folderId = null,
   podeDefinirTeto = false,
 }: {
@@ -189,6 +190,7 @@ export function ConsultaUmeDialog({
   onOpenChange: (v: boolean) => void;
   cpfInicial?: string | null;
   onEnviar?: (texto: string) => void;
+  conversaId?: string | null;
   folderId?: string | null;
   podeDefinirTeto?: boolean;
 }) {
@@ -282,7 +284,7 @@ export function ConsultaUmeDialog({
     if (exigirLogin()) return;
     setParcelaLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('ume-parcela-atraso', { body: vencimento ? { cpf: digitos, vencimento } : { cpf: digitos } });
+      const { data, error } = await supabase.functions.invoke('ume-parcela-atraso', { body: vencimento ? { cpf: digitos, vencimento, conversaId } : { cpf: digitos, conversaId } });
       if (error) throw error;
       if (!(data as any)?.success) { tratarLogin(data); throw new Error((data as any)?.message || 'Falha ao atualizar a parcela'); }
       const p = data as ParcelaAtualizada;
@@ -325,7 +327,7 @@ export function ConsultaUmeDialog({
     setBoleto(null);
     try {
       const { data, error } = await supabase.functions.invoke('ume-boleto', {
-        body: { acao: 'gerar', cpf: digitos, vencimento: vencimentoBoleto, origem: 'atendente' },
+        body: { acao: 'gerar', cpf: digitos, vencimento: vencimentoBoleto, origem: 'atendente', conversaId },
       });
       if (error) throw error;
       if (!(data as any)?.success) {
@@ -365,7 +367,7 @@ export function ConsultaUmeDialog({
     setErro('');
     try {
       const { data, error } = await supabase.functions.invoke('consultar-ume-desconto', {
-        body: { cpf: digitos, forcar, perfil },
+        body: { cpf: digitos, forcar, perfil, conversaId },
       });
       if (error) throw error;
       if ((data as any)?.error === 'layout_ume_mudou') {

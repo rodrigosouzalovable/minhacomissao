@@ -189,7 +189,8 @@ function Ficha({ cpf }: { cpf: string }) {
   const acordos: any[] = data?.acordos ?? [];
   const telefones: string[] = Array.from(new Set([...(c?.telefones ?? []), ...(c?.telefone ? [c.telefone] : [])]));
   const telefonesExtra: string[] = ((data?.telefones_extra ?? []) as any[]).map((e) => String(e.telefone)).filter((t) => !telefones.some((x) => x.slice(-8) === t.slice(-8)));
-  const todosTel = [...telefones, ...telefonesExtra];
+  // Telefones enriquecidos ficam visíveis como pista, mas não autorizam ligação pela ficha do CPF.
+  const todosTel = [...telefones];
   const sufixos = todosTel.map((t) => t.replace(/\D/g, '').slice(-8));
   const qc = useQueryClient();
   const { data: bloqueados } = useQuery({
@@ -274,7 +275,7 @@ function Ficha({ cpf }: { cpf: string }) {
               <Card><CardContent className="pt-4">
                 {telefones.length || telefonesExtra.length ? <ul className="space-y-1">
                   {telefones.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Ligar3c telefone={t} origem="cobmais" cpf={cpf} bloqueado={bloqueados?.get(t.replace(/\D/g, '').slice(-8))?.categoria !== 'sem_whatsapp' && !!bloqueados?.get(t.replace(/\D/g, '').slice(-8))} />{acaoTel(t)}</li>)}
-                  {telefonesExtra.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Ligar3c telefone={t} origem="cobmais" cpf={cpf} bloqueado={bloqueados?.get(t.replace(/\D/g, '').slice(-8))?.categoria !== 'sem_whatsapp' && !!bloqueados?.get(t.replace(/\D/g, '').slice(-8))} /><Badge variant="outline">Higienização</Badge>{acaoTel(t)}</li>)}
+                  {telefonesExtra.map((t) => <li key={t} className="flex items-center gap-2">{fmtTel(t)}<Badge variant="outline">Não confirmado</Badge>{acaoTel(t)}</li>) }
                 </ul>
                   : <p className="text-muted-foreground">-</p>}
               </CardContent></Card>
