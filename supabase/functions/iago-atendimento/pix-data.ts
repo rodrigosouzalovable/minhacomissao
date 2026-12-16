@@ -9,7 +9,7 @@ export function pedidoPixData(texto: string): boolean {
   if (/^(quero o boleto|sim[,! ]*enviar pix agora|preciso da (2[aª]?|segunda) via)[.!?]*$/.test(t)) return true;
   if (/mensagem automatica|resposta automatica|fora do horario|promocao|oferta imperdivel/.test(t)) return false;
   if (/\b(nao quero|nao preciso|ja paguei|paguei|comprovante)\b/.test(t)) return false;
-  return /\b(pix|boleto|segunda via|2ª via|linha digitavel)\b/.test(t) && /\b(quero|preciso|manda|mande|envia|envie|enviar|pode|gerar|gera|solicito|me passa|me da|cad[eê])\b/.test(t);
+  return /\b(pix|boleto|segunda via|2ª via|linha digitavel)\b/.test(t) && /\b(quero|preciso|manda|mande|envia|envie|enviar|pode|gerar|gera|solicito|me passa|me da|pagar|pagamento|cad[eê])\b/.test(t);
 }
 function isoValido(y: number, m: number, d: number): string | null {
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -34,7 +34,9 @@ export function dataPix(texto: string, hoje: string): string | null {
 }
 export type DecisaoPix = { acao: 'perguntar'; etapa: Exclude<EtapaPix, null>; mensagem: string } | { acao: 'emitir'; data: string };
 export function decidirPixData(texto: string, etapa: EtapaPix, hoje: string): DecisaoPix {
-  // A new request always asks first, even the button containing "SIM".
+  // An explicit payment date in free text already answers the question; the button alone does not.
+  const dataConfirmada = dataPix(texto, hoje);
+  if (pedidoPixData(texto) && dataConfirmada && dataConfirmada >= hoje && !/\bnao\b/.test(norm(texto))) return { acao: 'emitir', data: dataConfirmada };
   if (!etapa || pedidoPixData(texto)) return { acao: 'perguntar', etapa: 'hoje', mensagem: 'Você consegue realizar o pagamento hoje?' };
   const t = norm(texto), data = dataPix(texto, hoje);
   if (data && data >= hoje) return { acao: 'emitir', data };

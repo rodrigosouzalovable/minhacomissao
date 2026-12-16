@@ -8,3 +8,8 @@ describe('IAGO só responde conversa dele sem operador em 10 min', () => {
   it('operador há 5 min → não', () => expect(iagoPodeResponder({ tags: ['IAGO'], nomeIago: 'IAGO', ultimaHumanaEm: '2026-12-11T12:55:00Z', agora })).toBe(false));
   it('operador há 11 min → responde', () => expect(iagoPodeResponder({ tags: ['IAGO'], nomeIago: 'IAGO', ultimaHumanaEm: '2026-12-11T12:49:00Z', agora })).toBe(true));
 });
+
+describe('atendimento completo com etiqueta Rodrigo', () => {
+  it('autoriza Rodrigo sem depender de pedido de PIX', () => expect(iagoPodeResponder({ tags: ['Atendente: RODRIGO RIBEIRO DE SOUZA'], nomeIago: 'IAGO', agora })).toBe(true));
+  it('mantém pausa após humano', () => expect(iagoPodeResponder({ tags: ['Atendente: RODRIGO RIBEIRO DE SOUZA'], nomeIago: 'IAGO', ultimaHumanaEm: '2026-12-11T12:55:00Z', agora })).toBe(false));
+});

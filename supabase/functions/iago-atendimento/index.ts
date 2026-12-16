@@ -1,3 +1,6 @@
+import { garantirEstadoPix } from './estado-pix.ts';
+import { resolverCredorPix } from '../_shared/iago-credor-pix.ts';
+import { dispensarRespostaReaquecimento } from '../_shared/reaquecimento-dispensa.ts';
 import { credorPixData, pedidoPixData, decidirPixData, executarPixData, type EtapaPix } from './pix-data.ts';
 import { ehCredorNovoMundo, aplicarPrazoNovoMundo, novoMundoPrazoEncerrado, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
@@ -137,10 +140,11 @@ Deno.serve(async (req) => {
     // ===== Contato / caixa =====
     const { data: contato } = await supabase
       .from('meta_whatsapp_contatos')
-      .select('id, instancia_id, telefone, bsuid, nome, nome_perfil, cpf, folder_id, credor, origem_aquecimento')
+      .select('id, instancia_id, telefone, bsuid, nome, nome_perfil, cpf, folder_id, credor, origem_aquecimento, user_id')
       .eq('id', contato_id)
       .maybeSingle();
     if (!contato) return json({ success: false, error: 'contato não encontrado' }, 404);
+    if (soDigitos(String(contato.cpf || '')) === '01694121720') return json({ success: true, skipped: 'CPF bloqueado' });
 
     // Explicit preparation-only boundary: never send, use AI or consult debt data here.
     const estadoIcred = estadoAtendimentoIcred(contato.folder_id);
@@ -156,6 +160,8 @@ Deno.serve(async (req) => {
     if (await atenderRespostaCadastral(supabase, contato, String(texto || ''))) {
       return json({ success: true, cadastral: true });
     }
+
+    if (dispensarRespostaReaquecimento(contato.origem_aquecimento, true)) return json({ success: true, skipped: 'reaquecimento sem resposta necessária' });
 
     mercadoUsa = (contato as any).folder_id === FOLDER_USA_B2B_INBOX;
     mercadoCobranca = (contato as any).folder_id === FOLDER_COBRANCA_B2B_INBOX;
@@ -182,32 +188,69 @@ Deno.serve(async (req) => {
     let credorAmbiguo = credorResolvido.ambiguo;
 
 
-    // Reuse the existing persistent state; Rodrigo is authorized only for this payment dialogue.
-    const { data: estadoPix, error: erroEstadoPix } = await supabase.from('iago_conversa_estado')
+    // Reuse persistent payment dialogue and resolve creditor from bounded owner-scoped evidence.
+    let { data: estadoPix, error: erroEstadoPix } = await supabase.from('iago_conversa_estado')
       .select('*').eq('contato_id', contato_id).maybeSingle();
     if (erroEstadoPix) throw erroEstadoPix;
+    estadoPix = await garantirEstadoPix(supabase, contato_id, contato.telefone || '', estadoPix);
     const etapaPix = (estadoPix?.contexto?.pix_data_etapa || null) as EtapaPix;
-    if (!contato.credor && (pedidoPixData(String(texto || '')) || etapaPix)) {
+    const pedidoPagamento = pedidoPixData(String(texto || '')) || !!etapaPix;
+    if (pedidoPagamento && !modoAquecimento && !modoVendas && !contato.credor) {
+      let cpf = soDigitos(String(contato.cpf || ''));
+      const inverso = soDigitos(contato.telefone || '').slice(-8).split('').reverse().join('');
+      const outras: any[] = [];
+      if (inverso.length === 8) {
+        const { data, error } = await supabase.from('meta_whatsapp_contatos')
+          .select('cpf, credor').eq('user_id', contato.user_id)
+          .gte('telefone_busca_invertido', inverso).lt('telefone_busca_invertido', inverso + '~')
+          .order('telefone_busca_invertido').order('id').limit(50);
+        if (error) throw error;
+        // A full page is inconclusive, never choose from a truncated identity set.
+        const truncado = (data || []).length === 50;
+        if (truncado) credorAmbiguo = true;
+        outras.push(...(data || []));
+        const cpfs = [...new Set(outras.map(c => soDigitos(c.cpf || '')).filter(Boolean))];
+        if (!cpf && cpfs.length === 1) cpf = String(cpfs[0]);
+        if (!cpf && cpfs.length > 1) credorAmbiguo = true;
+      }
       const { data: campanha, error: erroCampanha } = await supabase.from('meta_whatsapp_mensagens')
         .select('direcao, conteudo, template_nome').eq('instancia_id', contato.instancia_id)
         .eq('telefone', contato.telefone || '').eq('direcao', 'saida').not('template_nome', 'is', null)
         .order('criado_em', { ascending: false }).limit(20);
       if (erroCampanha) throw erroCampanha;
-      const credorMsg = credorDasMensagensEnviadas((campanha || []).slice().reverse());
-      if (credorMsg) { credorCaixa = credorMsg; credorAmbiguo = false; }
+      let carteira = '', novoMundo = false;
+      if (cpf.length === 11) {
+        const { data: cli, error } = await supabase.from('ume_carteira_clientes').select('carteira').eq('cpf', cpf).maybeSingle();
+        if (error) throw error;
+        carteira = String(cli?.carteira || '') === '201845262' ? 'UME' : String(cli?.carteira || '') === '217490215' ? 'Odres Cred' : '';
+        const { data: nm, error: erroNm } = await supabase.from('devedores').select('id').eq('cpf', cpf).eq('ativo', true).ilike('credor', '%novo%mundo%').limit(1);
+        if (erroNm) throw erroNm;
+        novoMundo = !!nm?.length;
+      }
+      const resolvido = resolverCredorPix({ outras: outras.map(c => c.credor), carteira, novoMundo,
+        campanha: credorDasMensagensEnviadas((campanha || []).slice().reverse()) });
+      credorCaixa = resolvido.nome; credorAmbiguo = resolvido.ambiguo || (outras.length === 50) || (!cpf && credorAmbiguo);
+      if (cpf === '01694121720') return json({ success: true, skipped: 'CPF bloqueado' });
+      if (cpf && !contato.cpf) contato.cpf = cpf;
+      if (resolvido.nome && !credorAmbiguo) {
+        const { error } = await supabase.from('meta_whatsapp_contatos').update({ credor: resolvido.nome, ...(cpf ? { cpf } : {}) }).eq('id', contato_id);
+        if (error) throw error;
+        contato.credor = resolvido.nome;
+      }
     }
     const fluxoPix = !modoAquecimento && !modoVendas && !credorAmbiguo && credorPixData(credorCaixa || '') &&
       (pedidoPixData(String(texto || '')) || etapaPix === 'hoje' || etapaPix === 'data');
 
-    // ===== Trava geral: IAGO só responde conversa com a etiqueta dele e sem operador nos últimos 10 min =====
+    // ===== Trava geral: IAGO responde conversa com a etiqueta dele ou do Rodrigo e sem operador nos últimos 10 min =====
     if (!modoAquecimento && !modoVendas) {
       const tagsGate = await etiquetasAtendente(supabase, contato_id);
-      const { data: ultHumana } = await supabase.from('meta_whatsapp_mensagens')
+      const { data: ultHumana, error: erroHumana } = await supabase.from('meta_whatsapp_mensagens')
         .select('criado_em').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
         .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
         .or('origem_envio.is.null,origem_envio.neq.iago')
         .order('criado_em', { ascending: false }).limit(1);
-      if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), permitirRodrigoPix: fluxoPix, ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null })) {
+      if (erroHumana) throw erroHumana;
+      if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null })) {
         if (/novo\s*mundo/i.test(credorCaixa || '') && (ehBotaoQueroBoleto(String(texto || '')) || ehBotaoSegundaVia(String(texto || '')) || ehPedidoBoleto(String(texto || '')))) {
           try {
             const cpfNm = soDigitos(String((contato as any).cpf || ''));
@@ -226,7 +269,43 @@ Deno.serve(async (req) => {
     if (!iagoAtendeEtiquetaFuncionario()) {
       const tg = await etiquetasAtendente(supabase, contato_id);
       const nm = String(iago.nome || '').trim().toLowerCase();
-      conversaDeFuncionario = tg.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() !== nm);
+      conversaDeFuncionario = !iagoPodeResponder({ tags: tg, nomeIago: nm });
+    }
+
+    if (!modoAquecimento && !modoVendas && pedidoPagamento && (credorAmbiguo || !credorPixData(credorCaixa || ''))) {
+      if (estadoPix?.optout || ehOptOut(String(texto || '')) || ehNumeroErrado(String(texto || ''))) return json({ success: true, skipped: 'contato protegido' });
+      const { data: claimed, error: erroClaim } = await supabase.rpc('iago_claim_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+      if (erroClaim) throw erroClaim;
+      if (!claimed) return json({ success: true, skipped: 'mensagem duplicada ou conversa em processamento' });
+      travaContatoId = String(contato_id); travaEntradaId = String(entrada_id);
+      await etiquetarAguardandoHumano(supabase, contato_id);
+      const { error } = await supabase.rpc('transferir_iago_para_humano_rodizio', { p_contato_id: contato_id });
+      if (error) throw error;
+      const nm = !credorAmbiguo && /novo\s*mundo/i.test(credorCaixa || '');
+      if (nm) {
+        const { error: erroTag } = await supabase.from('meta_whatsapp_contato_etiquetas').upsert({ contato_id,
+          etiqueta_id: '7ae954f5-3587-40a3-bb0d-9a3af1bd9448', origem: 'manual' }, { onConflict: 'contato_id,etiqueta_id', ignoreDuplicates: true });
+        if (erroTag) throw erroTag;
+      }
+      const { error: erroEstado } = await supabase.from('iago_conversa_estado').upsert({ contato_id,
+        telefone: contato.telefone || '', aguardando_humano: true, followup_em: null, followup_feito: true,
+      }, { onConflict: 'contato_id' });
+      if (erroEstado) throw erroEstado;
+      if (!nm) {
+        await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+        return json({ success: true, etapa: 'credor_revisao_humana' });
+      }
+      // Existing Novo Mundo notice below remains daily-idempotent; never call UME here.
+    }
+
+    if (!modoAquecimento && !modoVendas) {
+      const { data: humanas, error } = await supabase.from('meta_whatsapp_mensagens')
+        .select('tipo_conteudo, conteudo').eq('instancia_id', contato.instancia_id).eq('telefone', contato.telefone || '')
+        .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
+        .or('origem_envio.is.null,origem_envio.neq.iago').gte('criado_em', new Date(Date.now() - 24 * 3600_000).toISOString())
+        .order('criado_em', { ascending: false }).limit(30);
+      if (error) throw error;
+      if ((humanas || []).some(finalizaNegociacaoHumana)) return json({ success: true, skipped: 'atendente finalizou negociação' });
     }
 
     // Date confirmation supersedes every immediate UME/Odres button/text path.
@@ -271,6 +350,7 @@ Deno.serve(async (req) => {
         const decisao = decidirPixData(String(texto || ''), (est.contexto?.pix_data_etapa || null) as EtapaPix, hojeSP());
         const enviarSeguro = async (txt: string) => {
           const r = await enviarTexto(supabase, contato, txt);
+          if (r.erro) throw new Error(r.erro);
           if (r.destinatarioInvalido) throw new Error('Destinatário inválido');
           const agora = new Date().toISOString();
           est.contexto = { ...(est.contexto || {}), ultimo_envio_ia: agora,
@@ -364,7 +444,7 @@ Deno.serve(async (req) => {
           mensagem: `🧾 BOLETO NOVO MUNDO PENDENTE\n\n👤 ${nomeNm}\n${cpfNm ? `🪪 CPF ${cpfFormatado(cpfNm)}\n` : ''}📱 ${tel}\n💬 "${String(texto || '').slice(0, 200)}"\n\n👉 O cliente pediu o boleto e ele precisa ser enviado manualmente pelo Inbox Meta.`,
         } as any);
         if ((r as any)?.skipped !== 'ja_enviado') {
-          await enviarTexto(supabase, contato, novoMundoPrazoEncerrado(hojeSP()) ? RESPOSTA_NOVO_MUNDO_ENCERRADO : `Perfeito${nomeNm && nomeNm !== 'Cliente' ? `, ${primeiroNome(nomeNm)}` : ''}! Já estamos gerando seu boleto atualizado da Novo Mundo, com vencimento até segunda-feira, 14/12, e enviamos aqui em instantes 🙏`);
+          await enviarTexto(supabase, contato, novoMundoPrazoEncerrado(hojeSP()) ? RESPOSTA_NOVO_MUNDO_ENCERRADO : `Recebi seu pedido${nomeNm && nomeNm !== 'Cliente' ? `, ${primeiroNome(nomeNm)}` : ''}. Um atendente vai conferir o boleto da Novo Mundo e continuar por aqui.`);
         }
         await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
         console.log('[IAGO] pedido de boleto Novo Mundo avisado ao admin', { contato_id });
@@ -385,7 +465,7 @@ Deno.serve(async (req) => {
     // ===== A conversa é do IAGO? (etiqueta de atendente) =====
     const tags = await etiquetasAtendente(supabase, contato_id);
     const nomeIago = String(iago.nome || '').trim().toLowerCase();
-    const ehDoIago = tags.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() === nomeIago);
+    const ehDoIago = iagoPodeResponder({ tags, nomeIago });
     // PADRÃO: o IAGO atende toda conversa, mesmo etiquetada com operador humano;
     // só se cala quando um humano escreveu manualmente nos últimos 10 minutos.
     const atendimentoTotal = false; // substituído pela trava geral (etiqueta do IAGO + 10 min)
@@ -416,7 +496,7 @@ Deno.serve(async (req) => {
     const humanoVinculado = await temAtendenteHumanoNoTelefone(supabase, contato_id, iago.nome || '', {
       folderId: (contato as any).folder_id ?? null,
     });
-    if (humanoVinculado && !atendimentoTotal) {
+    if (humanoVinculado && !ehDoIago && !atendimentoTotal) {
       await supabase.from('iago_conversa_estado')
         .update({ followup_em: null, followup_feito: true })
         .eq('contato_id', contato_id);
@@ -523,7 +603,7 @@ Deno.serve(async (req) => {
       }
     }
     if (estado.aguardando_humano) {
-      if (!modoAquecimento && !atendimentoTotal) return json({ success: true, skipped: 'aguardando humano' });
+      if (!modoAquecimento && !ehDoIago && !atendimentoTotal) return json({ success: true, skipped: 'aguardando humano' });
       // Aquecimento: destrava e segue respondendo.
       await supabase.from('iago_conversa_estado')
         .update({ aguardando_humano: false }).eq('id', estado.id);

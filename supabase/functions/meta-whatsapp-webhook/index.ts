@@ -1,3 +1,4 @@
+import { dispensarRespostaReaquecimento } from '../_shared/reaquecimento-dispensa.ts';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { rotuloInstancia } from '../_shared/rotulo-instancia.ts';
@@ -972,6 +973,12 @@ serve(async (req) => {
               .eq('id', contatoIdFinal)
               .maybeSingle();
             _folderIdContato = (_cFolder as any)?.folder_id ?? null;
+            if (dispensarRespostaReaquecimento(_cFolder?.origem_aquecimento, true)) {
+              const { error } = await supabase.from('meta_whatsapp_contatos')
+                .update({ sla_dispensado_em: new Date(Math.max(Date.now(), Date.parse(tsMsg)) + 5000).toISOString(), nao_lido: 0 })
+                .eq('id', contatoIdFinal);
+              if (error) console.error('[MetaWebhook] falha dispensa reaquecimento', error.message);
+            }
             _leadAquecimento = ['lead_google_maps', ORIGEM_CADASTRAL, NOVO_MUNDO_ORIGEM].includes(String((_cFolder as any)?.origem_aquecimento || ''));
             if ((_cFolder as any)?.folder_id === '19fed3ec-61b9-4b74-9a57-4d4b9d7fc6ab' || (_cFolder as any)?.folder_id === '7b3e9a10-4c2d-4f8e-9a61-0d5e2c8b1a47' || (_cFolder as any)?.folder_id === 'c0b2a7e1-5d3f-4a8b-9c11-2e6f8d4b7a90' || (_cFolder as any)?.folder_id === 'd1a7e3c2-6b4f-4e8a-9f21-3c5b7a9e0f14') _leadAquecimento = false; // BLACK FRIDAY: IAGO vende
             if ([ORIGEM_CADASTRAL, NOVO_MUNDO_ORIGEM].includes(String(_cFolder?.origem_aquecimento || ''))) _cadastralContato = _cFolder;

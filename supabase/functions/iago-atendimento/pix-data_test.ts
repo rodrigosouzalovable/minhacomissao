@@ -31,9 +31,9 @@ Deno.test('PIX data: UME/Odres somente; outras carteiras ficam fora', () => {
 Deno.test('PIX data: pagamento feito e textos automáticos não iniciam', () => {
   for (const t of ['já paguei o pix', 'não quero boleto', 'segue comprovante do pix', 'resposta automática: pode enviar pix']) assertEquals(pedidoPixData(t), false);
 });
-Deno.test('PIX data: Rodrigo é autorizado só no fluxo de pagamento, IAGO permanece', () => {
+Deno.test('PIX data: Rodrigo é autorizado para atendimento completo, IAGO permanece', () => {
   const args = { tags: ['Atendente: RODRIGO RIBEIRO DE SOUZA'], nomeIago: 'IAGO' };
-  assertEquals(iagoPodeResponder(args), false);
+  assertEquals(iagoPodeResponder(args), true);
   assertEquals(iagoPodeResponder({ ...args, permitirRodrigoPix: true }), true);
   assertEquals(iagoPodeResponder({ ...args, tags: ['Atendente: outro operador'], permitirRodrigoPix: true }), false);
   assertEquals(iagoPodeResponder({ tags: ['Atendente: IAGO'], nomeIago: 'IAGO' }), true);

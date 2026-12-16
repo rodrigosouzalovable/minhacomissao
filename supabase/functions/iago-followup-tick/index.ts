@@ -1,3 +1,5 @@
+import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
+import { iagoPodeResponder, ehSaidaHumana } from '../_shared/iago-pode-responder.ts';
 // Follow-ups do IAGO: até 3 retomadas dentro da MESMA janela de 24h da Meta, cada uma
 // com mensagem diferente, sempre que o cliente não respondeu.
 //   Etapa 1 -> algumas horas após o nosso envio (cfg.followup_horas, padrão 2h)
@@ -286,14 +288,26 @@ Deno.serve(async (req) => {
       const atende = await iagoAtendeCaixa(supabase, iago.id, (contato as any).folder_id ?? null);
       const tags = await etiquetasAtendente(supabase, (contato as any).id);
       const nomeIago = String(iago.nome || '').trim().toLowerCase();
-      const ehDoIago = tags.some((t) => t.replace(/^atendente:\s*/i, '').trim().toLowerCase() === nomeIago);
+      const ehDoIago = iagoPodeResponder({ tags, nomeIago });
       const humanoVinculado = await temAtendenteHumanoNoTelefone(supabase, (contato as any).id, iago.nome || '', {
         folderId: (contato as any).folder_id ?? null,
       });
-      if (!atende || !ehDoIago || humanoVinculado) {
+      if (!atende || !ehDoIago) {
         await supabase.from('iago_conversa_estado')
           .update({ followup_feito: true, followup_em: null, followup_etapa: 3 }).eq('id', est.id);
         pulados.push(humanoVinculado ? `atendente humano vinculado (${humanoVinculado})` : 'conversa não é do IAGO');
+        continue;
+      }
+
+      const { data: humanas, error: erroHumana } = await supabase.from('meta_whatsapp_mensagens')
+        .select('user_id, origem_envio, criado_em, tipo_conteudo, conteudo')
+        .eq('instancia_id', contato.instancia_id).eq('telefone', contato.telefone || '').eq('direcao', 'saida')
+        .is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
+        .or('origem_envio.is.null,origem_envio.neq.iago').gte('criado_em', new Date(Date.now() - 24 * HORA).toISOString())
+        .order('criado_em', { ascending: false }).limit(30);
+      if (erroHumana || (humanas || []).some((m: any) => ehSaidaHumana(m, iago.id) &&
+        (Date.now() - Date.parse(m.criado_em) < 10 * 60_000 || finalizaNegociacaoHumana(m)))) {
+        pulados.push('resposta humana protegida');
         continue;
       }
 

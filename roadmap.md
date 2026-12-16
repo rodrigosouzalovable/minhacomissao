@@ -211,3 +211,7 @@
 ## IAGO — data do PIX
 - [x] Confirmar pagamento hoje ou data escolhida, preservar proteções e atender etiquetas Rodrigo/IAGO.
 - [x] 28 testes passaram, tipagem completa verificada e iago-atendimento disponibilizado; chamada sem contato recusada HTTP 400, sem mensagens ou cobranças reais. Emissão real aguarda próximo atendimento e retorno da UME.
+
+## IAGO — atendimento completo e reaquecimento
+- [x] Liberar Rodrigo/IAGO para qualquer mensagem, resolver credor conservadoramente e encaminhar Novo Mundo pelo rodízio humano da caixa; manter proteção humana e deduplicação.
+- [x] 32 testes locais e 28 testes Deno passaram; três funções disponibilizadas. 2.167 pendências de reaquecimento dispensadas sem apagar histórico e zero restantes no recorte próprio. Naiara/Odres e Marcos/UME receberam a pergunta de pagamento hoje; pedido Novo Mundo marcado com humano, NOVO MUNDO e Aguardando Humano. Outros textos sem pedido explícito não reprocessados. Nenhum PIX real emitido; próxima emissão depende da resposta do cliente e da UME.
