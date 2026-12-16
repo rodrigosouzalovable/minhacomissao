@@ -50,8 +50,13 @@ export type ResultadoAcordoIago =
   | { ok: true; credor: string; nome: string; parcelas: number; valores: number[]; total: number; vencimento: string; pixCode: string; invoiceUrl: string; barcode?: string; acordoId: string | null }
   | { ok: false; motivo: string };
 
+export function totalAcordoConfere(plano: { total: number }, esperado?: number): boolean {
+  return esperado == null || r2(plano.total) === r2(esperado);
+}
+
 export async function efetivarAcordoIago(db: any, p: {
   cpf: string; escolha: string; vencimento: string | null; hoje: string; telefone: string; instanciaId: string | null;
+  totalEsperado?: number;
   confirmacaoAtual: () => Promise<boolean>;
 }): Promise<ResultadoAcordoIago> {
   if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
@@ -72,6 +77,7 @@ export async function efetivarAcordoIago(db: any, p: {
   const consulta = await consultarUme(db, cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true });
   const plano = planoAcordoIago(p.escolha, Number(consulta?.valorSemJuros), p.vencimento, p.hoje);
   if (!plano.ok) return plano;
+  if (!totalAcordoConfere(plano, p.totalEsperado)) return { ok: false, motivo: 'condicoes_desatualizadas' };
 
   const ambiente: UmeAmbiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
   const alvo = alvoUme(ambiente, await contaUmeDaInstancia(db, p.instanciaId));

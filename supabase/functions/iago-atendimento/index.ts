@@ -44,6 +44,9 @@ import { atenderRespostaCadastral } from '../_shared/recuperacao-cadastral-respo
 import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago } from '../_shared/iago-acordo-auto.ts';
 import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
 import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente, acolhimentoBotaoAtendente } from '../_shared/iago-proposta-atendente.ts';
+import { lerPropostaPortalIago } from './proposta-portal.ts';
+import { faixaPrefixoTelefone } from './telefone-prefixo.ts';
+import { processarPropostaPortalPlantao } from './proposta-portal-handler.ts';
 
 
 // Pedido explícito de boleto/PIX/segunda via (não confundir com "quero pagar"
@@ -205,6 +208,7 @@ Deno.serve(async (req) => {
     }
     const etapaPix = (estadoPix?.contexto?.pix_data_etapa || null) as EtapaPix;
     const textoEntrada = String(texto || '');
+    const propostaPortalAtual = lerPropostaPortalIago(textoEntrada);
     let entradasPix = textoEntrada ? [textoEntrada] : [];
     const podeTerContextoPix = !modoAquecimento && !modoVendas;
     let recentesProtecao: any[] = [];
@@ -238,14 +242,17 @@ Deno.serve(async (req) => {
       if (error) throw error;
     }
     const pedidoPagamento = protecao !== 'pagamento_informado' && (!!etapaPix || pedidoPixNoTurno(entradasPix));
-    if (pedidoPagamento && !modoAquecimento && !modoVendas && !contato.credor) {
+    if (pedidoPagamento && !modoAquecimento && !modoVendas && !contato.credor && !propostaPortalAtual) {
       let cpf = soDigitos(String(contato.cpf || ''));
       const inverso = soDigitos(contato.telefone || '').slice(-8).split('').reverse().join('');
       const outras: any[] = [];
       if (inverso.length === 8) {
-        const { data, error } = await supabase.from('meta_whatsapp_contatos')
+        const faixa = faixaPrefixoTelefone(inverso);
+        let consultaOutras = supabase.from('meta_whatsapp_contatos')
           .select('cpf, credor').eq('user_id', contato.user_id)
-          .gte('telefone_busca_invertido', inverso).lt('telefone_busca_invertido', inverso + '~')
+          .gte('telefone_busca_invertido', faixa.inicio);
+        if (faixa.fim) consultaOutras = consultaOutras.lt('telefone_busca_invertido', faixa.fim);
+        const { data, error } = await consultaOutras
           .order('telefone_busca_invertido').order('id').limit(50);
         if (error) throw error;
         // A full page is inconclusive, never choose from a truncated identity set.
@@ -281,7 +288,7 @@ Deno.serve(async (req) => {
         contato.credor = resolvido.nome;
       }
     }
-    const fluxoPix = !modoAquecimento && !modoVendas && !credorAmbiguo && credorPixData(credorCaixa || '') && pedidoPagamento;
+    const fluxoPix = !modoAquecimento && !modoVendas && !propostaPortalAtual && !credorAmbiguo && credorPixData(credorCaixa || '') && pedidoPagamento;
 
     let plantaoPadrao = false;
     let liberarTransferenciaBotao = false;
@@ -347,7 +354,7 @@ Deno.serve(async (req) => {
       conversaDeFuncionario = !iagoPodeResponder({ tags: tg, nomeIago: nm });
     }
 
-    if (!modoAquecimento && !modoVendas && pedidoPagamento && (credorAmbiguo || !credorPixData(credorCaixa || ''))) {
+    if (!modoAquecimento && !modoVendas && !propostaPortalAtual && pedidoPagamento && (credorAmbiguo || !credorPixData(credorCaixa || ''))) {
       if (estadoPix?.optout || ehOptOut(String(texto || '')) || ehNumeroErrado(String(texto || ''))) return json({ success: true, skipped: 'contato protegido' });
       const { data: claimed, error: erroClaim } = await supabase.rpc('iago_claim_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
       if (erroClaim) throw erroClaim;
@@ -856,6 +863,20 @@ Deno.serve(async (req) => {
       console.log('[IAGO] transferência humana', { contato_id, motivo, etiquetaAtendenteId });
       return etiquetaAtendenteId;
     };
+
+    // Proposta estruturada do portal durante o plantão: o IAGO fecha sem rodízio.
+    if (propostaPortalAtual && modoCaixaPadrao && plantaoPadrao && !modoVendas && !modoAquecimento) {
+      const propostaAtual = lerPropostaPortalIago(textoAtual);
+      if (propostaAtual) {
+        const resultado = await processarPropostaPortalPlantao(supabase, {
+          contato, proposta: propostaAtual, entradaId: String(entrada_id), estado, hoje: hojeSP(),
+          enviarTexto: (mensagem) => enviarTexto(supabase, contato, mensagem),
+        });
+        await finalizarEntrada();
+        travaContatoId = null; travaEntradaId = null;
+        return json({ success: true, ...resultado });
+      }
+    }
 
     // Qualificações ativas (carregadas uma única vez, sob demanda)
     let qualsCache: QualificacaoIA[] | null = null;

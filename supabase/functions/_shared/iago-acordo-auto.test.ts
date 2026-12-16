@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert';
-import { planoAcordoIago, efetivarAcordoIago } from './iago-acordo-auto.ts';
+import { planoAcordoIago, efetivarAcordoIago, totalAcordoConfere } from './iago-acordo-auto.ts';
 
 const H = '2026-12-01';
 Deno.test('confirmação desatualizada impede qualquer fechamento ou gravação', async () => {
@@ -47,6 +47,11 @@ Deno.test('vencimento além de 10 dias é recusado', () => {
 });
 Deno.test('escolha sem número de parcelas não fecha', () => {
   assertEquals(planoAcordoIago('parcelado', 1000, H, H), { ok: false, motivo: 'escolha_indefinida' });
+});
+Deno.test('total diferente da proposta do portal impede o fechamento', () => {
+  const plano = planoAcordoIago('6x', 849, '2026-12-22', '2026-12-16');
+  assertEquals(plano.ok && totalAcordoConfere(plano, 933.9), true);
+  assertEquals(plano.ok && totalAcordoConfere(plano, 934), false);
 });
 
 import { mensagemPosPixIago } from './iago-acordo-auto.ts';
