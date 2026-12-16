@@ -613,13 +613,11 @@ export default function InboxMeta() {
   }, [user, isAdmin, roleLoading]);
 
   const atualizarCaixas = useCallback(async () => {
-    escolhaManualFolderRef.current = false;
-    setCurrentFolderId(null);
     setListaRecarregando(true);
     try {
       await refetchRole();
       await fetchFolders();
-      // Já na PADRÃO, trocar a caixa para null não muda estado: recarrega as conversas explicitamente.
+      // Atualiza a caixa aberta sem voltar à PADRÃO ou perder a escolha manual.
       await fetchContatosRef.current?.();
     } finally {
       setListaRecarregando(false);

@@ -2178,6 +2178,27 @@
       "when": 1797422497630,
       "tag": "0310_depreciar_arquivado_inbox_meta",
       "breakpoints": true
+    },
+    {
+      "idx": 311,
+      "version": "7",
+      "when": 1797427779381,
+      "tag": "0311_limpeza_inbox_meta_30_dias",
+      "breakpoints": true
+    },
+    {
+      "idx": 312,
+      "version": "7",
+      "when": 1797427794040,
+      "tag": "0312_proteger_mensagens_limpeza_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 313,
+      "version": "7",
+      "when": 1797427896468,
+      "tag": "0313_paginar_limpeza_inbox_por_data",
+      "breakpoints": true
     }
   ]
 }

@@ -7332,6 +7332,46 @@ export type Database = {
         }
         Relationships: []
       }
+      meta_inbox_limpeza_estado: {
+        Row: {
+          cursor_em: string | null
+          cursor_id: string | null
+          duracao_ms: number
+          examinadas: number
+          executado_em: string | null
+          id: boolean
+          mensagens_removidas: number
+          protegidas: number
+          removidas: number
+          total_removidas: number
+        }
+        ComputedFields: never
+        Insert: {
+          cursor_em?: string | null
+          cursor_id?: string | null
+          duracao_ms?: number
+          examinadas?: number
+          executado_em?: string | null
+          id?: boolean
+          mensagens_removidas?: number
+          protegidas?: number
+          removidas?: number
+          total_removidas?: number
+        }
+        Update: {
+          cursor_em?: string | null
+          cursor_id?: string | null
+          duracao_ms?: number
+          examinadas?: number
+          executado_em?: string | null
+          id?: boolean
+          mensagens_removidas?: number
+          protegidas?: number
+          removidas?: number
+          total_removidas?: number
+        }
+        Relationships: []
+      }
       meta_instance_daily_metrics: {
         Row: {
           atualizado_em: string
@@ -15636,6 +15676,7 @@ export type Database = {
         Args: { _folder: string; _uid: string }
         Returns: boolean
       }
+      meta_inbox_limpar_lote: { Args: { limite?: number }; Returns: Json }
       meta_inbox_nao_cliente_contatos: {
         Args: { _contato_ids: string[] }
         Returns: {
@@ -15665,6 +15706,16 @@ export type Database = {
           ultima_mensagem_em: string
           ultima_msg_entrada_em: string
         }[]
+      }
+      meta_inbox_pode_limpar: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["meta_whatsapp_contatos"]["Row"],
+            Database["public"]["Tables"]["meta_whatsapp_contatos"]["ComputedFields"]
+          >
+          referencia: string
+        }
+        Returns: boolean
       }
       meta_inbox_tagged_contacts_page: {
         Args: {
