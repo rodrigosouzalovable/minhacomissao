@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Impedir fechamento prematuro do IAGO: confirmação explícita, entrada até D+10, leitura conjunta e encerramento com portal/0202 fora do prazo; 56 testes e tipos passaram, função publicada. Nenhum acordo/PIX real criado nos testes; acordo anterior da cliente não alterado.
 - [x] Corrigir lote das 15h para preencher base enriquecida insuficiente com carteira UME/Odres, descontando reservas anteriores e preservando teto/deduplicação; cinco testes passaram, tipos e compilação OK, função publicada e painel autenticado conferido.
 - [x] Complemento da tarde de 16/12 confirmado apesar do timeout HTTP: duas campanhas rodando, UME 635 contatos e Odres 593; primeiros 85 envios registrados (39 UME/46 Odres), sete erros UME. Não repetir a solicitação; total final menor que a simulação, com proteções preservadas.
 - [x] Corrigir prioridade de contato errado e pagamento informado no IAGO; bloqueio silencioso com gravação conferida e interpretação de texto/áudio/complementos. Dois exemplos corrigidos sem envios; Inbox real conferido, atendimento/follow-up publicados e testes/tipos/compilação verificados.

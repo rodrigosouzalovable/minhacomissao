@@ -51,7 +51,9 @@ export type ResultadoAcordoIago =
 
 export async function efetivarAcordoIago(db: any, p: {
   cpf: string; escolha: string; vencimento: string | null; hoje: string; telefone: string; instanciaId: string | null;
+  confirmacaoAtual: () => Promise<boolean>;
 }): Promise<ResultadoAcordoIago> {
+  if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
   const cpf = String(p.cpf || '').replace(/\D/g, '');
   if (cpf.length !== 11) return { ok: false, motivo: 'cpf_invalido' };
   const { data: ativos } = await db.from('acordos').select('id').eq('cliente_cpf', cpf).eq('status', 'ativo').limit(1);
@@ -78,6 +80,7 @@ export async function efetivarAcordoIago(db: any, p: {
   const totalDebt = Number((sim.data as any)?.totalDebt);
   if (!sim.ok || !Number.isFinite(totalDebt) || plano.total > totalDebt) return { ok: false, motivo: 'ume_simulacao' };
   corpo.monetaryDiscount = r2(totalDebt - plano.total);
+  if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
   const fechado = await umeApi.fecharAcordo(alvo, corpo);
   await db.from('ume_acordo_api_log').insert({
     user_id: ADMIN_ACORDO_IAGO, cpf, borrower_id: corpo.borrowerId, ambiente, acao: 'efetivar', parcelas: plano.parcelas,

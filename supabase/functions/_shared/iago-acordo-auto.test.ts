@@ -1,7 +1,13 @@
 import { assertEquals } from 'jsr:@std/assert';
-import { planoAcordoIago } from './iago-acordo-auto.ts';
+import { planoAcordoIago, efetivarAcordoIago } from './iago-acordo-auto.ts';
 
 const H = '2026-12-01';
+Deno.test('confirmação desatualizada impede qualquer fechamento ou gravação', async () => {
+  const db = { from: () => { throw new Error('Não pode consultar nem gravar acordo'); } };
+  const r = await efetivarAcordoIago(db, { cpf: '66784972104', escolha: '11x', vencimento: H, hoje: H,
+    telefone: '5565992919154', instanciaId: null, confirmacaoAtual: async () => false });
+  assertEquals(r, { ok: false, motivo: 'confirmacao_desatualizada' });
+});
 Deno.test('à vista paga o principal', () => {
   const p = planoAcordoIago('à vista', 1000, H, H);
   assertEquals(p.ok && p.total, 1000);

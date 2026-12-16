@@ -1,3 +1,4 @@
+import { decidirNegociacaoData } from './negociacao-data.ts';
 import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { garantirEstadoPix } from './estado-pix.ts';
 import { resolverCredorPix } from '../_shared/iago-credor-pix.ts';
@@ -1570,7 +1571,10 @@ Deno.serve(async (req) => {
 
     const escolhaTextoOk = escolhaConfiavel(textoAtual, !!respostaAutomatica);
     const escolhaIA = escolhaTextoOk ? String((resultado as any)?.escolha || '').trim() : '';
-    const escolha = escolhaIA || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior;
+    const turnoNegociacao = entradasTurnoPix(historico, textoAtual);
+    const escolhaTurno = turnoNegociacao.filter(t => escolhaConfiavel(t, !!respostaAutomatica))
+      .map(t => detectarEscolha(t)).filter(Boolean).at(-1);
+    const escolha = escolhaTurno || escolhaIA || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior;
 
     const hojeIA = String((resultado as any)?.pagamento_hoje || '').toLowerCase();
     let pagamentoHoje: 'sim' | 'nao' | 'indefinido' =
@@ -1583,7 +1587,21 @@ Deno.serve(async (req) => {
     let acordoFechado = false;
     let dataIsoEscolha: string | null = null;
     let acordoIagoOk = false;
-    if (escolha) {
+    let entradaPendente: string | null = null;
+    const negociarComTrava = !!escolha && modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
+    if (negociarComTrava) {
+      const decisao = decidirNegociacaoData(turnoNegociacao, hojeSP(), escolha, etapaAnterior,
+        ctxAnterior.entrada_pendente || null, credorCaixa || '');
+      escalar = decisao.acao === 'fechar';
+      escalouPorDuvida = false;
+      dataIsoEscolha = escalar ? decisao.data : null;
+      entradaPendente = decisao.acao === 'confirmar' ? decisao.data : null;
+      dataAcordada = decisao.data;
+      etapaNova = decisao.acao === 'confirmar' ? 'confirmar_entrada' : decisao.acao === 'limite'
+        ? 'entrada_fora_prazo' : decisao.acao === 'encerrar' ? 'negociacao_sem_data' : 'aguardando_data';
+      mensagens = decisao.mensagem ? [decisao.mensagem] : [];
+      motivo = `entrada validada: ${decisao.acao}`;
+    } else if (escolha) {
       const dataBruta = String((resultado as any)?.data_pagamento || '').trim();
       const dataInfo = classificarDataPagamento(dataBruta || textoAtual);
       const dataResolvida = dataInfo.classe === 'indefinido' ? null : dataInfo;
@@ -1630,11 +1648,18 @@ Deno.serve(async (req) => {
     // ===== UME / Odres Cred: o próprio IAGO formaliza o acordo e envia o PIX na conversa =====
     // Novo Mundo e demais credores seguem para o humano. Qualquer recusa mantém a transferência.
     if (escalar && escolha && dataIsoEscolha && cpf && modoCaixaPadrao && !modoVendas && !modoAquecimento
+      && negociarComTrava
       && imagemCtx?.classificacao !== 'comprovante' && !/novo\s*mundo/i.test(credorCaixa || '')) {
       try {
         const r = await efetivarAcordoIago(supabase, {
           cpf, escolha, vencimento: dataIsoEscolha, hoje: hojeSP(),
           telefone: String((contato as any).telefone || ''), instanciaId: (contato as any).instancia_id,
+          confirmacaoAtual: async () => {
+            const { data, error } = await supabase.from('meta_whatsapp_mensagens').select('id')
+              .eq('instancia_id', contato.instancia_id).eq('telefone', contato.telefone || '')
+              .eq('direcao', 'entrada').order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(1);
+            return !error && data?.[0]?.id === ultimaEntrada?.id;
+          },
         });
         if (r.ok) {
           acordoIagoOk = true;
@@ -1799,6 +1824,7 @@ Deno.serve(async (req) => {
         proposta_enviada: propostaEnviada,
         opcao_escolhida: escolha || null,
         data_pagamento: dataAcordada,
+        entrada_pendente: entradaPendente,
         reperguntou_data: reperguntouData,
         nome_informado: nomeInformado || (estado.contexto || {}).nome_informado || null,
         nome_pedido: nomePedido || precisaPerguntarNome,
@@ -1851,7 +1877,7 @@ Deno.serve(async (req) => {
     } else if (alegaPagamento) {
       const ok = await qualificar('Alega Pagamento');
       if (!ok) await qualificar('Já pagou');
-    } else if (resultado?.qualificacao) {
+    } else if (resultado?.qualificacao && !negociarComTrava) {
       await qualificar(String(resultado.qualificacao), String(resultado.qualificacao_motivo || '') || undefined);
     }
 
