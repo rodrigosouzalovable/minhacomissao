@@ -15,7 +15,7 @@
 
 2. UME ou Odres → IAGO envia o PIX
    - Mantém o diálogo já aprovado: pergunta se paga hoje; se não, pergunta o dia e envia o PIX dessa data.
-   - Vale para etiqueta IAGO e RODRIGO RIBEIRO DE SOUZA, sempre respeitando os 10 minutos depois de uma resposta de atendente.
+   - Nas etiquetas IAGO e RODRIGO RIBEIRO DE SOUZA, o IAGO pode atender qualquer mensagem do cliente, não apenas pedidos de PIX/boleto. Mantém as proteções existentes, incluindo a pausa de 10 minutos depois de uma resposta de atendente.
 
 3. Novo Mundo (ou credor indefinido) → humano
    - IAGO não emite boleto. Coloca a etiqueta de um atendente humano da caixa (rodízio da caixa, nunca o IAGO), a etiqueta NOVO MUNDO e a etiqueta Aguardando Humano.
@@ -39,9 +39,9 @@
 ## Detalhes técnicos
 
 - `iago-atendimento/index.ts`: antes de `fluxoPix`, novo resolvedor puro `resolverCredorPix` (testável) usando `meta_whatsapp_contatos` por sufixo, `ume_carteira_clientes.carteira` via `CARTEIRA_IAGO`, `devedores` Novo Mundo ativos por CPF e `credorDasMensagensEnviadas`. Grava o credor achado em `contato.credor` só quando único.
-- Ramo Novo Mundo: `atribuir_atendente_rodizio` (exclui o IAGO), upsert das etiquetas NOVO MUNDO (`7ae954f5…`) e Aguardando Humano; vale também quando a trava de etiqueta bloquearia a resposta. `iagoPodeResponder` continua com `permitirRodrigoPix` só no fluxo PIX.
+- Ramo Novo Mundo: `atribuir_atendente_rodizio` (exclui o IAGO), upsert das etiquetas NOVO MUNDO (`7ae954f5…`) e Aguardando Humano; vale também quando a trava de etiqueta bloquearia a resposta. `iagoPodeResponder` passa a autorizar a etiqueta RODRIGO RIBEIRO DE SOUZA para atendimento completo, igual à etiqueta IAGO, sem depender de `fluxoPix`; preserva as demais travas.
 - Resgate: chamar o modo "Resgate manual" já existente do `iago-atendimento` com as entradas listadas por consulta; sem nova rotina.
 - Reaquecimento: no `meta-whatsapp-webhook`, quando `origem_aquecimento` ∈ {recuperacao_novo_mundo, recuperacao_cadastral, lead_google_maps, meta_teste} e a mensagem é de entrada, gravar `sla_dispensado_em = now()+5s` e `nao_lido = 0` (mesmo padrão do BLOQUEAR CONTATO; o gatilho `meta_contato_dispensa_zera_nao_lido` mantém zerado). Backlog via `run_sql` em lotes.
-- Testes Deno para o resolvedor de credor (UME, Odres, Novo Mundo, ambíguo) e para a decisão de dispensa por origem.
+- Testes Deno para autorização de qualquer mensagem nas etiquetas Rodrigo/IAGO, bloqueio de outras etiquetas e pausa após resposta humana; testes para o resolvedor de credor (UME, Odres, Novo Mundo, ambíguo) e para a decisão de dispensa por origem.
 - Custo Lovable Cloud: sem cron, polling ou função nova; 2 a 4 leituras indexadas a mais por pedido de PIX. Impacto desprezível. Sem custo Meta extra.
 - Memórias `iago-pix-data-cliente.md`, `iago-atende-tudo-padrao.md` e `recuperacao-cadastral.md` + regra em `supabase/functions/AGENTS.md`.
