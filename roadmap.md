@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [ ] Corrigir plantão PADRÃO 17h–08h: atribuição atômica, autorização, botão e recuperação limitada de pendências; validar testes, funções e Inbox sem duplicar atendimentos humanos.
 - [x] Impedir cobrança UME/Odres com CPF de outro cliente: conversa real corrigida para 105.525.953-81 e conferida no Inbox; enriquecimento sem confirmação bloqueado em campanhas, envios, COBMAIS, IAGO, Inbox e portal. Testes compartilhados, tipos e compilação passaram; CPF antigo recusado em consulta/acordo/boleto publicados e CPF correto aceito, sem envios ou cobranças reais.
 - [x] Impedir fechamento prematuro do IAGO: confirmação explícita, entrada até D+10, leitura conjunta e encerramento com portal/0202 fora do prazo; 56 testes e tipos passaram, função publicada. Nenhum acordo/PIX real criado nos testes; acordo anterior da cliente não alterado.
 - [x] Corrigir lote das 15h para preencher base enriquecida insuficiente com carteira UME/Odres, descontando reservas anteriores e preservando teto/deduplicação; cinco testes passaram, tipos e compilação OK, função publicada e painel autenticado conferido.

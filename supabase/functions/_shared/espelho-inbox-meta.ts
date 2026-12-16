@@ -1,3 +1,4 @@
+import { assumirPlantaoPadrao } from './iago-plantao-noturno.ts';
 // Espelhamento das conversas das instâncias NÃO OFICIAIS (UAZAPI / aba Acionamento)
 // dentro do Inbox Meta Oficial, na caixa configurada (por padrão AQUECIMENTO).
 //
@@ -218,6 +219,7 @@ export async function garantirEtiquetaIagoInbox(
       .eq('id', contatoId)
       .maybeSingle();
     const ehAquecimento = (contato as any)?.folder_id === FOLDER_AQUECIMENTO_INBOX;
+    if (contato && await assumirPlantaoPadrao(supabase, contatoId, (contato as any).folder_id ?? null)) return true;
 
     const { data: jaTem } = await supabase
       .from('meta_whatsapp_contato_etiquetas')

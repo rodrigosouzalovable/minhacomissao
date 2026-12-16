@@ -2269,6 +2269,20 @@
       "when": 1797450307168,
       "tag": "0323_cobmais_telefone_confirma_cpf_apenas_carteira",
       "breakpoints": true
+    },
+    {
+      "idx": 324,
+      "version": "7",
+      "when": 1797455191219,
+      "tag": "0324_iago_assumir_plantao_padrao_atomico",
+      "breakpoints": true
+    },
+    {
+      "idx": 325,
+      "version": "7",
+      "when": 1797455562624,
+      "tag": "0325_iago_plantao_preservar_finalizados_desligados",
+      "breakpoints": true
     }
   ]
 }

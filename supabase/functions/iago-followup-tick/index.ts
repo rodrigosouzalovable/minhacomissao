@@ -1,3 +1,4 @@
+import { assumirPlantaoPadrao } from '../_shared/iago-plantao-noturno.ts';
 import { decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { iagoPodeResponder, ehSaidaHumana } from '../_shared/iago-pode-responder.ts';
@@ -285,11 +286,14 @@ Deno.serve(async (req) => {
         continue;
       }
 
+      if (est.contexto?.transferencia_humana_definitiva) { pulados.push('transferência humana protegida'); continue; }
+
       // A conversa continua sendo do IAGO e na caixa dele?
       const atende = await iagoAtendeCaixa(supabase, iago.id, (contato as any).folder_id ?? null);
       const tags = await etiquetasAtendente(supabase, (contato as any).id);
       const nomeIago = String(iago.nome || '').trim().toLowerCase();
-      const ehDoIago = iagoPodeResponder({ tags, nomeIago });
+      const plantaoPadrao = atende && await assumirPlantaoPadrao(supabase, contato.id, contato.folder_id ?? null);
+      const ehDoIago = iagoPodeResponder({ tags, nomeIago, plantaoPadrao });
       const humanoVinculado = await temAtendenteHumanoNoTelefone(supabase, (contato as any).id, iago.nome || '', {
         folderId: (contato as any).folder_id ?? null,
       });

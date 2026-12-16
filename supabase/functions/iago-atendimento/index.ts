@@ -9,8 +9,8 @@ import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
-import { deveIagoAssumirForaHorario, iagoAtendeEtiquetaFuncionario } from '../_shared/iago-plantao-noturno.ts';
-import { ehSaidaHumana, iagoPodeResponder } from '../_shared/iago-pode-responder.ts';
+import { deveIagoAssumirForaHorario, iagoAtendeEtiquetaFuncionario, assumirPlantaoPadrao, transferenciaAntigaDoBotao } from '../_shared/iago-plantao-noturno.ts';
+import { ehSaidaHumana, iagoPodeResponder, entradaAtendidaPorHumano } from '../_shared/iago-pode-responder.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { decidirParada } from '../_shared/vendas-encerramento.ts';
 import { estadoAtendimentoIcred } from '../_shared/icred-atendimento.ts';
@@ -202,13 +202,14 @@ Deno.serve(async (req) => {
     let recentesProtecao: any[] = [];
     if (podeTerContextoPix && !modoAquecimento && !modoVendas) {
       const { data: recentesPix, error: erroRecentesPix } = await supabase.from('meta_whatsapp_mensagens')
-        .select('id, direcao, conteudo, transcricao, criado_em')
+        .select('id, wa_message_id, direcao, conteudo, transcricao, criado_em, template_nome, user_id, origem_envio')
         .eq('instancia_id', contato.instancia_id).eq('telefone', contato.telefone || '')
         .order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(25);
       if (erroRecentesPix) throw erroRecentesPix;
       recentesProtecao = ((recentesPix || []) as any[]).reverse();
       entradasPix = entradasTurnoPix(recentesProtecao, textoEntrada);
     }
+    if (entradaAtendidaPorHumano(recentesProtecao, String(entrada_id), iago.id)) return json({ success: true, skipped: 'entrada já atendida por humano' });
     const textoTurnoPix = entradasPix.join('\n');
     // Payment allegations survive an intervening bot question, but not an explicit new installment.
     const textosProtecao = recentesProtecao.filter(m => m.direcao === 'entrada' && Date.parse(m.criado_em) >= Date.now() - 24 * 3600_000)
@@ -274,16 +275,34 @@ Deno.serve(async (req) => {
     }
     const fluxoPix = !modoAquecimento && !modoVendas && !credorAmbiguo && credorPixData(credorCaixa || '') && pedidoPagamento;
 
+    let plantaoPadrao = false;
+
     // ===== Trava geral: IAGO responde conversa com a etiqueta dele ou do Rodrigo e sem operador nos últimos 10 min =====
     if (!modoAquecimento && !modoVendas) {
       const tagsGate = await etiquetasAtendente(supabase, contato_id);
       const { data: ultHumana, error: erroHumana } = await supabase.from('meta_whatsapp_mensagens')
-        .select('criado_em').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
+        .select('criado_em, tipo_conteudo, conteudo').eq('instancia_id', (contato as any).instancia_id).eq('telefone', (contato as any).telefone || '')
         .eq('direcao', 'saida').is('template_nome', null).not('user_id', 'is', null).neq('user_id', iago.id)
         .or('origem_envio.is.null,origem_envio.neq.iago')
-        .order('criado_em', { ascending: false }).limit(1);
+        .gte('criado_em', new Date(Date.now() - 24 * 3600_000).toISOString())
+        .order('criado_em', { ascending: false }).limit(30);
       if (erroHumana) throw erroHumana;
-      if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null })) {
+      if ((ultHumana || []).some(finalizaNegociacaoHumana)) return json({ success: true, skipped: 'atendente finalizou negociação' });
+      plantaoPadrao = await assumirPlantaoPadrao(supabase, contato_id, folderId);
+      const liberarTransferenciaBotao = plantaoPadrao && transferenciaAntigaDoBotao(estadoPix?.contexto, entradasPix);
+      if (liberarTransferenciaBotao) {
+        const contexto = { ...(estadoPix.contexto || {}), transferencia_humana_definitiva: false,
+          ultimo_motivo: 'botão de atendimento retomado no plantão' };
+        const { error } = await supabase.from('iago_conversa_estado')
+          .update({ contexto, aguardando_humano: false }).eq('id', estadoPix.id);
+        if (error) throw error;
+        estadoPix.contexto = contexto; estadoPix.aguardando_humano = false;
+      } else if (plantaoPadrao && estadoPix?.contexto?.transferencia_humana_definitiva) {
+        return json({ success: true, skipped: 'transferência humana protegida' });
+      }
+
+
+      if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null, plantaoPadrao })) {
         if (/novo\s*mundo/i.test(credorCaixa || '') && (ehBotaoQueroBoleto(textoTurnoPix) || ehBotaoSegundaVia(textoTurnoPix) || ehPedidoBoleto(textoTurnoPix))) {
           try {
             const cpfNm = soDigitos(String((contato as any).cpf || ''));
@@ -387,7 +406,7 @@ Deno.serve(async (req) => {
           if (error) throw error;
           est = novo;
         }
-        if (ehPedidoAtendenteHumano(textoTurnoPix)) {
+        if (entradasPix.some(t => !ehBotaoFalarAtendente(t) && ehPedidoAtendenteHumano(t))) {
           await supabase.from('iago_conversa_estado').update({ contexto: { ...(est.contexto || {}), pix_data_etapa: null }, followup_em: null }).eq('id', est.id);
           await etiquetarAguardandoHumano(supabase, contato_id);
           return json({ success: true, etapa: 'pix_data_pediu_humano' });
@@ -527,7 +546,7 @@ Deno.serve(async (req) => {
     // ===== A conversa é do IAGO? (etiqueta de atendente) =====
     const tags = await etiquetasAtendente(supabase, contato_id);
     const nomeIago = String(iago.nome || '').trim().toLowerCase();
-    const ehDoIago = iagoPodeResponder({ tags, nomeIago });
+    const ehDoIago = iagoPodeResponder({ tags, nomeIago, plantaoPadrao });
     // PADRÃO: o IAGO atende toda conversa, mesmo etiquetada com operador humano;
     // só se cala quando um humano escreveu manualmente nos últimos 10 minutos.
     const atendimentoTotal = false; // substituído pela trava geral (etiqueta do IAGO + 10 min)
@@ -588,7 +607,7 @@ Deno.serve(async (req) => {
         .is('devolvido_em', null)
         .maybeSingle();
       const assumidoEm = String((transf as any)?.assumido_em || '');
-      if (assumidoEm && String((estado as any).contexto?.plantao_assumido_em || '') !== assumidoEm) {
+      if (assumidoEm && !(estado as any).contexto?.transferencia_humana_definitiva && String((estado as any).contexto?.plantao_assumido_em || '') !== assumidoEm) {
         const novoContexto = {
           ...((estado as any).contexto || {}),
           plantao_assumido_em: assumidoEm,
@@ -665,6 +684,7 @@ Deno.serve(async (req) => {
       }
     }
     if (estado.aguardando_humano) {
+      if (!modoAquecimento && estado.contexto?.transferencia_humana_definitiva) return json({ success: true, skipped: 'transferência humana protegida' });
       if (!modoAquecimento && !ehDoIago && !atendimentoTotal) return json({ success: true, skipped: 'aguardando humano' });
       // Aquecimento: destrava e segue respondendo.
       await supabase.from('iago_conversa_estado')

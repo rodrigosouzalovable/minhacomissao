@@ -1177,7 +1177,7 @@ serve(async (req) => {
           ];
 
           // Try with both header styles: 'token' and 'Authorization: Bearer'
-          const headerStyles = [
+          const headerStyles: Record<string, string>[] = [
             { 'Content-Type': 'application/json', 'token': inboxInstanceToken },
             { 'Content-Type': 'application/json', 'Authorization': `Bearer ${inboxInstanceToken}` },
           ];

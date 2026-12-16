@@ -1,4 +1,4 @@
-// IAGO assume, das 17h às 08h (BRT), conversas da PADRÃO sem atendente vinculado.
+// IAGO assume, das 17h às 08h (BRT), novas entradas da PADRÃO, inclusive com atendente vinculado.
 export const ETIQUETA_IAGO_ID = '45a84789-38ec-4612-addc-7cb58832aafb';
 export const PLANTAO_INICIO_HORA = 17;
 export const PLANTAO_FIM_HORA = 8;
@@ -27,4 +27,21 @@ export function deveIagoAssumirForaHorario(agora: Date = new Date()): boolean {
 // das 17h às 08h e no fim de semana atende também as etiquetadas com funcionários.
 export function iagoAtendeEtiquetaFuncionario(agora: Date = new Date()): boolean {
   return deveIagoAssumirForaHorario(agora);
+}
+
+/** O servidor valida proprietário, horário, elegibilidade e pausa humana atomicamente. */
+export async function assumirPlantaoPadrao(sb: any, contatoId: string, folderId: string | null): Promise<boolean> {
+  if (folderId !== null || !deveIagoAssumirForaHorario()) return false;
+  const { data, error } = await sb.rpc('iago_assumir_plantao_padrao', { p_contato_id: contatoId });
+  if (error) throw new Error(`Falha ao assumir plantão: ${error.message}`);
+  return data === true;
+}
+
+/** Só desfaz a transferência antiga quando o turno prova que foi o botão, não um pedido humano real. */
+export function transferenciaAntigaDoBotao(contexto: any, entradas: string[]): boolean {
+  if (!contexto?.transferencia_humana_definitiva) return false;
+  const motivo = String(contexto.ultimo_motivo || '').toLowerCase();
+  if (!/^cliente solicitou (?:falar com atendente(?: humano)?|atendimento humano)$/.test(motivo)) return false;
+  const botao = (t: string) => /^\s*falar\s+com\s+(o\s+)?atendente\s*[.!]?\s*$/i.test(t);
+  return entradas.some(botao) && !entradas.some(t => !botao(t) && /(?:humano|atendente|pessoa real|me transfere)/i.test(t));
 }

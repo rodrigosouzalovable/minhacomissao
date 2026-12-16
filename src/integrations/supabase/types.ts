@@ -15480,6 +15480,10 @@ export type Database = {
         Args: { p_texto: string }
         Returns: string[]
       }
+      iago_assumir_plantao_padrao: {
+        Args: { p_contato_id: string }
+        Returns: boolean
+      }
       iago_claim_message: {
         Args: { p_contato_id: string; p_entrada_id: string }
         Returns: boolean

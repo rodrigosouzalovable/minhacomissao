@@ -22,7 +22,7 @@ async function candidatas(db: any, telefone: string, dados: DadosConfirmacao, ex
   const { data: tpls } = await db.from('meta_whatsapp_templates')
     .select('id, nome_template, instancia_id, meta_whatsapp_instances!inner(id, ativo, saude_quality, saude_status, display_phone, waba_id, user_id, quarentena_ate, pausa_automatica_motivo)')
     .in('nome_template', TEMPLATES_CONFIRMACAO).eq('status', 'approved').limit(1000);
-  const lista = preferirTemplateNovo((tpls || []).map((t: any) => ({
+  const lista: any[] = preferirTemplateNovo((tpls || []).map((t: any) => ({
     instancia: t.instancia_id, template: t.id, nome: String(t.nome_template),
     ativo: !!t.meta_whatsapp_instances?.ativo,
     quality: String(t.meta_whatsapp_instances?.saude_quality || ''),
@@ -40,7 +40,7 @@ async function candidatas(db: any, telefone: string, dados: DadosConfirmacao, ex
   const { data: falhas } = await db.from('meta_whatsapp_mensagens').select('instancia_id, erro')
     .eq('status_envio', 'erro').gte('criado_em', new Date(Date.now() - 86400000).toISOString())
     .in('instancia_id', lista.map((l) => l.instancia)).limit(2000);
-  const pagFalhas = new Set((falhas || []).filter((f: any) => PAG.test(String(f.erro || ''))).map((f: any) => f.instancia_id));
+  const pagFalhas = new Set<string>((falhas || []).filter((f: any) => PAG.test(String(f.erro || ''))).map((f: any) => f.instancia_id));
   const wabasBloqueadas = lista.filter((l: any) => pagFalhas.has(l.instancia) && l.waba).map((l: any) => l.waba);
   bloqueadas.push(...pagFalhas);
   const nomePorTpl = new Map(lista.map((l) => [l.template, l.nome]));

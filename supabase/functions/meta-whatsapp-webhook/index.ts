@@ -2,7 +2,7 @@ import { dispensarRespostaReaquecimento } from '../_shared/reaquecimento-dispens
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { rotuloInstancia } from '../_shared/rotulo-instancia.ts';
-import { deveIagoAssumirForaHorario, deveIagoAssumirComVinculo, ETIQUETA_IAGO_ID } from '../_shared/iago-plantao-noturno.ts';
+import { assumirPlantaoPadrao, ETIQUETA_IAGO_ID } from '../_shared/iago-plantao-noturno.ts';
 import { etiquetarAguardandoHumano, ehPedidoBloqueioContato, suprimirDestinatario } from '../_shared/iago.ts';
 import { resolverAtendenteChamada } from '../_shared/meta-call-atendente.ts';
 import { classificarRespostaAquecimento } from '../_shared/resposta-automatica.ts';
@@ -1102,10 +1102,13 @@ serve(async (req) => {
                 );
               }
 
+              // Plantão precede manutenção, lembrete e herança; RPC preserva resposta humana recente.
+              const plantaoAssumido = await assumirPlantaoPadrao(supabase, contatoIdFinal, _folderIdContato);
+
               // ---- Resposta a LEMBRETE de pagamento: RODRIGO RIBEIRO DE SOUZA, só na caixa PADRÃO ----
               // Caixas criadas por outros (ex.: parceiros) seguem o rodízio da própria equipe.
               let respostaLembrete = false;
-              if (_folderIdContato === null) try {
+              if (_folderIdContato === null && !plantaoAssumido) try {
                 const { data: ultTpl } = await supabase
                   .from('meta_whatsapp_mensagens')
                   .select('template_nome')
@@ -1142,40 +1145,7 @@ serve(async (req) => {
                 console.error('[MetaWebhook] erro etiqueta lembrete', e?.message || e);
               }
 
-              // ---- Fim de semana (PADRÃO): IAGO assume toda conversa, mesmo já etiquetada,
-              // exceto se um humano respondeu manualmente nas últimas 12h.
-              let iagoFimDeSemana = false;
-              if (_folderIdContato === null && deveIagoAssumirComVinculo()) try {
-                const desde = new Date(Date.now() - 12 * 3600_000).toISOString();
-                const { data: humano } = await supabase
-                  .from('meta_whatsapp_mensagens')
-                  .select('id')
-                  .eq('instancia_id', inst.id)
-                  .eq('telefone', outroLado || '')
-                  .eq('direcao', 'saida')
-                  .is('template_nome', null)
-                  .not('user_id', 'is', null)
-                  .gte('criado_em', desde)
-                  .limit(1);
-                if (!(humano || []).length) {
-                  iagoFimDeSemana = true;
-                  const outros = atendenteIds.filter((id: string) => id !== ETIQUETA_IAGO_ID);
-                  if (outros.length > 0) {
-                    await supabase.from('meta_whatsapp_contato_etiquetas')
-                      .delete().eq('contato_id', contatoIdFinal).in('etiqueta_id', outros);
-                  }
-                  const { data: jaIago } = await supabase.from('meta_whatsapp_contato_etiquetas')
-                    .select('id').eq('contato_id', contatoIdFinal).eq('etiqueta_id', ETIQUETA_IAGO_ID).limit(1);
-                  if (!(jaIago || []).length) {
-                    await supabase.from('meta_whatsapp_contato_etiquetas').insert({
-                      contato_id: contatoIdFinal, etiqueta_id: ETIQUETA_IAGO_ID, origem: 'auto_atendente',
-                    });
-                  }
-                  console.log('[MetaWebhook] fim de semana → IAGO', { contato_id: contatoIdFinal });
-                }
-              } catch (e: any) {
-                console.error('[MetaWebhook] erro plantão fim de semana', e?.message || e);
-              }
+              const iagoFimDeSemana = plantaoAssumido;
 
               if (iagoFimDeSemana) {
                 // já etiquetada com IAGO
@@ -1316,13 +1286,6 @@ serve(async (req) => {
 
 
 
-
-                // Plantão noturno (17h–08h BRT, PADRÃO): vem antes da herança entre números,
-                // para o IAGO atender mesmo quando o cliente tem operador em outro chip.
-                if (!atendenteAcordoId && _folderIdContato === null && deveIagoAssumirForaHorario()) {
-                  atendenteAcordoId = ETIQUETA_IAGO_ID;
-                  atendenteAcordoNome = 'IAGO (plantão 17h–08h)';
-                }
 
                 // ---- Mesmo cliente em outro número nosso: herda o atendente já vinculado ----
                 // Evita operadores diferentes atendendo o mesmo cliente em chips distintos.
