@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { credorPixData, pedidoPixData, decidirPixData, dataPix, executarPixData } from './pix-data.ts';
+import { credorPixData, pedidoPixData, decidirPixData, decidirPixTurno, entradasTurnoPix, dataPix, executarPixData } from './pix-data.ts';
 import { iagoPodeResponder } from '../_shared/iago-pode-responder.ts';
 const hoje = '2026-12-16';
 for (const pedido of ['QUERO O BOLETO', 'SIM ENVIAR PIX AGORA', 'Sim, enviar PIX agora', 'me manda o pix', 'pode enviar o boleto?', 'pix']) {
@@ -61,4 +61,53 @@ Deno.test('PIX data: falha no envio não marca PIX enviado', async () => {
   await assertRejects(() => executarPixData({ acao: 'emitir', data: hoje }, {
     salvar: async () => { salvos++; }, enviar: async () => { throw new Error('Meta recusou'); }, emitir: async () => 'PIX',
   })); assertEquals(salvos, 0);
+});
+
+Deno.test('PIX turno: data antes do botão do print emite sexta 18/12 sem perguntar hoje', () => {
+  assertEquals(decidirPixTurno(['Bom dia vou o pagamento sexta feira', 'QUERO O BOLETO'], null, hoje), { acao: 'emitir', data: '2026-12-18' });
+});
+Deno.test('PIX turno: pedido antes da data também emite', () => {
+  assertEquals(decidirPixTurno(['QUERO O BOLETO', 'sexta-feira'], null, hoje), { acao: 'emitir', data: '2026-12-18' });
+});
+Deno.test('PIX turno: três respostas e negativa de hoje não apagam sexta', () => {
+  assertEquals(decidirPixTurno(['QUERO O BOLETO', 'não consigo hoje', 'sexta-feira'], null, hoje), { acao: 'emitir', data: '2026-12-18' });
+  assertEquals(decidirPixTurno(['QUERO O BOLETO', 'hoje não, só sexta'], null, hoje), { acao: 'emitir', data: '2026-12-18' });
+});
+Deno.test('PIX turno: última data explícita corrige a anterior', () => {
+  assertEquals(decidirPixTurno(['QUERO O BOLETO', 'sexta-feira', 'melhor segunda'], null, hoje), { acao: 'emitir', data: '2026-12-21' });
+});
+Deno.test('PIX turno: pedido novo após recusa volta a permitir emissão', () => {
+  assertEquals(decidirPixTurno(['não quero boleto', 'QUERO O BOLETO', 'sexta-feira'], null, hoje), { acao: 'emitir', data: '2026-12-18' });
+  assertEquals(decidirPixTurno(['QUERO O BOLETO', 'sexta-feira', 'não quero boleto'], null, hoje).acao, 'perguntar');
+});
+Deno.test('PIX turno: botão sozinho continua sem confirmar hoje', () => {
+  assertEquals(decidirPixTurno(['QUERO O BOLETO'], null, hoje).acao, 'perguntar');
+});
+Deno.test('PIX turno: data passada pede nova data e inválida não emite', () => {
+  const passada = decidirPixTurno(['QUERO O BOLETO', '15/12/2026'], null, hoje);
+  assertEquals(passada.acao, 'perguntar');
+  if (passada.acao === 'perguntar') assertEquals(passada.etapa, 'data');
+  assertEquals(decidirPixTurno(['QUERO O BOLETO', '31/02/2027'], null, hoje).acao, 'perguntar');
+});
+Deno.test('PIX turno: sexta na virada do ano vira 01/01/2027', () => {
+  assertEquals(decidirPixTurno(['QUERO O BOLETO', 'sexta-feira'], null, '2026-12-31'), { acao: 'emitir', data: '2027-01-01' });
+});
+Deno.test('PIX turno: mensagens antes da última saída não influenciam a data', () => {
+  const agora = Date.parse('2026-12-16T15:00:00Z');
+  const entradas = entradasTurnoPix([
+    { direcao: 'entrada', conteudo: 'quero boleto para dia 20', criado_em: '2026-12-15T14:00:00Z' },
+    { direcao: 'saida', conteudo: 'Como posso ajudar?', criado_em: '2026-12-15T14:01:00Z' },
+    { direcao: 'entrada', conteudo: 'QUERO O BOLETO', criado_em: '2026-12-16T14:25:00Z' },
+  ], 'QUERO O BOLETO', agora);
+  assertEquals(entradas, ['QUERO O BOLETO']);
+  assertEquals(decidirPixTurno(entradas, null, hoje).acao, 'perguntar');
+});
+Deno.test('PIX turno: sem saída anterior usa somente 24h e inclui webhook não persistido', () => {
+  const agora = Date.parse('2026-12-16T15:00:00Z');
+  const entradas = entradasTurnoPix([
+    { direcao: 'entrada', conteudo: 'quero boleto para dia 20', criado_em: '2026-12-15T14:59:59Z' },
+    { direcao: 'entrada', transcricao: 'vou pagar sexta-feira', conteudo: '[áudio]', criado_em: '2026-12-16T14:25:00Z' },
+  ], 'QUERO O BOLETO', agora);
+  assertEquals(entradas, ['vou pagar sexta-feira', 'QUERO O BOLETO']);
+  assertEquals(decidirPixTurno(entradas, null, hoje), { acao: 'emitir', data: '2026-12-18' });
 });

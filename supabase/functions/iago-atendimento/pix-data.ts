@@ -33,6 +33,64 @@ export function dataPix(texto: string, hoje: string): string | null {
   return null;
 }
 export type DecisaoPix = { acao: 'perguntar'; etapa: Exclude<EtapaPix, null>; mensagem: string } | { acao: 'emitir'; data: string };
+
+export type MensagemTurnoPix = {
+  direcao?: string | null;
+  conteudo?: string | null;
+  transcricao?: string | null;
+  criado_em?: string | null;
+};
+
+const recusaPagamento = (texto: string) => /\b(nao quero|nao preciso|ja paguei|paguei|comprovante)\b/.test(norm(texto));
+
+/** Mantém apenas as entradas do turno atual, em ordem cronológica, e inclui o webhook ainda não persistido. */
+export function entradasTurnoPix(mensagens: MensagemTurnoPix[], textoAtual: string, agoraMs = Date.now()): string[] {
+  const cronologicas = [...mensagens];
+  const ultimaSaida = cronologicas.reduce((ultimo, mensagem, indice) => mensagem.direcao === 'saida' ? indice : ultimo, -1);
+  const limite24h = agoraMs - 24 * 3600_000;
+  const turno = cronologicas.slice(ultimaSaida + 1).filter((mensagem) => {
+    if (mensagem.direcao !== 'entrada') return false;
+    if (ultimaSaida >= 0) return true;
+    const criadoMs = Date.parse(String(mensagem.criado_em || ''));
+    return Number.isFinite(criadoMs) && criadoMs >= limite24h;
+  });
+  const textos = turno.map((mensagem) => String(mensagem.transcricao || mensagem.conteudo || '').trim()).filter(Boolean);
+  const atual = String(textoAtual || '').trim();
+  if (atual && textos[textos.length - 1] !== atual) textos.push(atual);
+  return textos.slice(-12);
+}
+
+/** Um pedido mais recente reabre o fluxo; uma recusa posterior impede usar um pedido antigo. */
+export function pedidoPixNoTurno(mensagens: string[]): boolean {
+  let pedido = false;
+  for (const mensagem of mensagens) {
+    if (recusaPagamento(mensagem)) pedido = false;
+    else if (pedidoPixData(mensagem)) pedido = true;
+  }
+  return pedido;
+}
+
+/** A intenção pode estar em uma mensagem e a data em outra; a data explícita mais recente prevalece. */
+export function decidirPixTurno(mensagens: string[], etapa: EtapaPix, hoje: string): DecisaoPix {
+  const textos = mensagens.map((texto) => String(texto || '').trim()).filter(Boolean);
+  const pedido = pedidoPixNoTurno(textos);
+  let escolhida: { texto: string; data: string; indice: number } | null = null;
+  textos.forEach((texto, indice) => {
+    const data = dataPix(texto, hoje);
+    if (data) escolhida = { texto, data, indice };
+  });
+  if ((pedido || etapa) && escolhida) {
+    const escolha = escolhida as { texto: string; data: string; indice: number };
+    const recusouDepois = textos.slice(escolha.indice + 1).some(recusaPagamento);
+    const negouHoje = escolha.data === hoje && /\bnao\b/.test(norm(escolha.texto));
+    if (escolha.data >= hoje && !recusaPagamento(escolha.texto) && !recusouDepois && !negouHoje) {
+      return { acao: 'emitir', data: escolha.data };
+    }
+    return decidirPixData(escolha.texto, etapa || 'data', hoje);
+  }
+  return decidirPixData(textos[textos.length - 1] || '', etapa, hoje);
+}
+
 export function decidirPixData(texto: string, etapa: EtapaPix, hoje: string): DecisaoPix {
   // An explicit payment date in free text already answers the question; the button alone does not.
   const dataConfirmada = dataPix(texto, hoje);

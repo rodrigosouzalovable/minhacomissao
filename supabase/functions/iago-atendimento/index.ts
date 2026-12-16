@@ -1,7 +1,7 @@
 import { garantirEstadoPix } from './estado-pix.ts';
 import { resolverCredorPix } from '../_shared/iago-credor-pix.ts';
 import { dispensarRespostaReaquecimento } from '../_shared/reaquecimento-dispensa.ts';
-import { credorPixData, pedidoPixData, decidirPixData, executarPixData, type EtapaPix } from './pix-data.ts';
+import { credorPixData, pedidoPixData, dataPix, decidirPixTurno, entradasTurnoPix, pedidoPixNoTurno, executarPixData, type EtapaPix } from './pix-data.ts';
 import { ehCredorNovoMundo, aplicarPrazoNovoMundo, novoMundoPrazoEncerrado, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
@@ -194,7 +194,19 @@ Deno.serve(async (req) => {
     if (erroEstadoPix) throw erroEstadoPix;
     estadoPix = await garantirEstadoPix(supabase, contato_id, contato.telefone || '', estadoPix);
     const etapaPix = (estadoPix?.contexto?.pix_data_etapa || null) as EtapaPix;
-    const pedidoPagamento = pedidoPixData(String(texto || '')) || !!etapaPix;
+    const textoEntrada = String(texto || '');
+    let entradasPix = textoEntrada ? [textoEntrada] : [];
+    const podeTerContextoPix = !!etapaPix || pedidoPixData(textoEntrada) || dataPix(textoEntrada, hojeSP()) !== null;
+    if (podeTerContextoPix && !modoAquecimento && !modoVendas) {
+      const { data: recentesPix, error: erroRecentesPix } = await supabase.from('meta_whatsapp_mensagens')
+        .select('id, direcao, conteudo, transcricao, criado_em')
+        .eq('instancia_id', contato.instancia_id).eq('telefone', contato.telefone || '')
+        .order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(25);
+      if (erroRecentesPix) throw erroRecentesPix;
+      entradasPix = entradasTurnoPix(((recentesPix || []) as any[]).reverse(), textoEntrada);
+    }
+    const textoTurnoPix = entradasPix.join('\n');
+    const pedidoPagamento = !!etapaPix || pedidoPixNoTurno(entradasPix);
     if (pedidoPagamento && !modoAquecimento && !modoVendas && !contato.credor) {
       let cpf = soDigitos(String(contato.cpf || ''));
       const inverso = soDigitos(contato.telefone || '').slice(-8).split('').reverse().join('');
@@ -238,8 +250,7 @@ Deno.serve(async (req) => {
         contato.credor = resolvido.nome;
       }
     }
-    const fluxoPix = !modoAquecimento && !modoVendas && !credorAmbiguo && credorPixData(credorCaixa || '') &&
-      (pedidoPixData(String(texto || '')) || etapaPix === 'hoje' || etapaPix === 'data');
+    const fluxoPix = !modoAquecimento && !modoVendas && !credorAmbiguo && credorPixData(credorCaixa || '') && pedidoPagamento;
 
     // ===== Trava geral: IAGO responde conversa com a etiqueta dele ou do Rodrigo e sem operador nos últimos 10 min =====
     if (!modoAquecimento && !modoVendas) {
@@ -251,7 +262,7 @@ Deno.serve(async (req) => {
         .order('criado_em', { ascending: false }).limit(1);
       if (erroHumana) throw erroHumana;
       if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null })) {
-        if (/novo\s*mundo/i.test(credorCaixa || '') && (ehBotaoQueroBoleto(String(texto || '')) || ehBotaoSegundaVia(String(texto || '')) || ehPedidoBoleto(String(texto || '')))) {
+        if (/novo\s*mundo/i.test(credorCaixa || '') && (ehBotaoQueroBoleto(textoTurnoPix) || ehBotaoSegundaVia(textoTurnoPix) || ehPedidoBoleto(textoTurnoPix))) {
           try {
             const cpfNm = soDigitos(String((contato as any).cpf || ''));
             await notificarAdmin(supabase, {
@@ -310,7 +321,7 @@ Deno.serve(async (req) => {
 
     // Date confirmation supersedes every immediate UME/Odres button/text path.
     if (fluxoPix) {
-      if (ehOptOut(String(texto || ''))) {
+      if (ehOptOut(textoTurnoPix)) {
         const { error } = await supabase.from('iago_conversa_estado').upsert({ contato_id,
           telefone: contato.telefone || '', optout: true, followup_feito: true, followup_em: null,
           etapa: 'optout', contexto: { ...(estadoPix?.contexto || {}), pix_data_etapa: null },
@@ -318,7 +329,7 @@ Deno.serve(async (req) => {
         if (error) throw error;
         return json({ success: true, etapa: 'optout' });
       }
-      if (estadoPix?.optout || ehOptOut(String(texto || '')) || ehNumeroErrado(String(texto || '')) || ehFalecido(String(texto || ''))) {
+      if (estadoPix?.optout || ehOptOut(textoTurnoPix) || ehNumeroErrado(textoTurnoPix) || ehFalecido(textoTurnoPix)) {
         return json({ success: true, skipped: 'contato protegido' });
       }
       const { data: claimed, error: claimError } = await supabase.rpc('iago_claim_message', {
@@ -340,14 +351,14 @@ Deno.serve(async (req) => {
           if (error) throw error;
           est = novo;
         }
-        if (ehPedidoAtendenteHumano(String(texto || ''))) {
+        if (ehPedidoAtendenteHumano(textoTurnoPix)) {
           await supabase.from('iago_conversa_estado').update({ contexto: { ...(est.contexto || {}), pix_data_etapa: null }, followup_em: null }).eq('id', est.id);
           await etiquetarAguardandoHumano(supabase, contato_id);
           return json({ success: true, etapa: 'pix_data_pediu_humano' });
         }
         if (est.optout) return json({ success: true, skipped: 'contato bloqueado' });
         if ((est.msgs_dia === hojeSP() ? Number(est.msgs_hoje || 0) : 0) >= Number(cfg.limite_msgs_dia ?? 20)) return json({ success: true, skipped: 'limite diário atingido' });
-        const decisao = decidirPixData(String(texto || ''), (est.contexto?.pix_data_etapa || null) as EtapaPix, hojeSP());
+        const decisao = decidirPixTurno(entradasPix, (est.contexto?.pix_data_etapa || null) as EtapaPix, hojeSP());
         const enviarSeguro = async (txt: string) => {
           const r = await enviarTexto(supabase, contato, txt);
           if (r.erro) throw new Error(r.erro);
@@ -432,7 +443,7 @@ Deno.serve(async (req) => {
 
     // ===== Novo Mundo: IAGO não emite boleto => avisa o admin (1x/dia por contato) e acolhe o cliente =====
     if (!modoAquecimento && /novo\s*mundo/i.test(credorCaixa || '') &&
-      (ehBotaoQueroBoleto(String(texto || '')) || ehBotaoSegundaVia(String(texto || '')) || ehPedidoBoleto(String(texto || '')))) {
+      (ehBotaoQueroBoleto(textoTurnoPix) || ehBotaoSegundaVia(textoTurnoPix) || ehPedidoBoleto(textoTurnoPix))) {
       try {
         const tel = String((contato as any).telefone || '');
         const nomeNm = String((contato as any).nome || (contato as any).nome_perfil || 'Cliente').trim();
