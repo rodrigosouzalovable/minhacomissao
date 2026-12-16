@@ -187,3 +187,7 @@
 - [x] Remover a aba, as ações manual/em massa, o agendamento horário e a função de arquivamento; conversas protegidas com resposta continuam sem exclusão definitiva.
 - [x] Devolver todas as conversas arquivadas em lotes, preservando mensagens, caixas, atendentes e não lidas; contagem final confirmou zero arquivadas.
 - [x] Validar Conversas todas, Não lidas, Envios de campanha, pesquisa, clique direito, seleção em massa e proteção em oito verificações no navegador, inclusive celular; compilação OK.
+
+## IAGO — proposta no botão Falar com atendente
+- [x] Apresentar a proposta real no formato da calculadora do Inbox, assinada pelo IAGO, preservando proposta anterior, limites comerciais, identidade e transferências para humanos.
+- [x] Seis testes da nova regra e 139 testes compartilhados passaram; tipagem da função verificada, backend atualizado e resposta de saúde conferida sem enviar mensagens reais.

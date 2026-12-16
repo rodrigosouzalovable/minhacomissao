@@ -2,6 +2,8 @@ export interface PropostaPrevia {
   texto: string;
   valorAvista: string;
   valorAvistaNumero: number;
+  /** Total somente quando explicitamente identificado como débito na mensagem. */
+  totalNumero?: number | null;
   parcelas: Array<{
     quantidade: number;
     valor: string;
@@ -44,7 +46,12 @@ export function extrairPropostaDoTexto(textoOriginal: unknown): PropostaPrevia |
   const valorAvistaNumero = valorAvista ? moedaParaNumero(valorAvista) : 0;
   if (avista && (!Number.isFinite(valorAvistaNumero) || valorAvistaNumero <= 0)) return null;
 
-  return { texto, valorAvista, valorAvistaNumero, parcelas };
+  const totalMatch = texto.match(/d[ée]bito[^\n]{0,100}?valor total de\s*\*?\s*R\$\s*([\d.]+,\d{2})/i)
+    || texto.match(/totalizam\s*\*?\s*R\$\s*([\d.]+,\d{2})/i)
+    || texto.match(/d[ée]bito\s+(?:atualizado|total)\s*(?::|de)?\s*\*?\s*R\$\s*([\d.]+,\d{2})/i);
+  const totalNumero = totalMatch ? moedaParaNumero(totalMatch[1]) : null;
+
+  return { texto, valorAvista, valorAvistaNumero, totalNumero, parcelas };
 }
 
 export function detectarPropostaPreviaNoHistorico(historico: any[]): PropostaPrevia | null {

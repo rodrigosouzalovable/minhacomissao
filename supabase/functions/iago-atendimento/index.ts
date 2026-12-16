@@ -33,6 +33,7 @@ import { contaUmeDaInstancia, alvoUme } from '../_shared/ume-conta.ts';
 import { atenderRespostaCadastral } from '../_shared/recuperacao-cadastral-resposta.ts';
 import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago } from '../_shared/iago-acordo-auto.ts';
 import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
+import { dadosPropostaBotaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente } from '../_shared/iago-proposta-atendente.ts';
 
 const MSG_NUMERO_ERRADO = 'Entendi, obrigado pela atenção e desculpe o incômodo. Tenha um ótimo dia! 🙏';
 
@@ -49,8 +50,6 @@ function blocoConhecimento(itens: any[], tipo: string) {
     .map((i) => `- ${i.gatilho ? `[${i.gatilho}] ` : ''}${i.conteudo}`)
     .join('\n');
 }
-
-export const SAUDACAO_BOTAO_ATENDENTE = 'Olá, tudo bem? Como posso ajudar?';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -260,7 +259,7 @@ Deno.serve(async (req) => {
               const txt = [
                 `Prontinho${nome ? `, ${primeiroNome(nome)}` : ''}! Segue sua parcela atualizada da ${credorCaixa} 🙏`,
                 '',
-                valor ? `💰 *Valor:* ${fmtBRL(valor)}` : null,
+                valor ? `💰 *Valor:* ${fmtBRL(Number(valor))}` : null,
                 `📅 *Vencimento:* ${vencIso.split('-').reverse().join('/')}`,
                 d.pixCode ? `\n🔑 *PIX copia e cola:*\n${d.pixCode}` : null,
                 d.invoiceUrl ? `\n📄 *Boleto (PDF):* ${d.invoiceUrl}` : null,
@@ -730,28 +729,8 @@ Deno.serve(async (req) => {
       return json({ success: true, etapa: 'aguardando_humano', motivo: 'proposta do portal' });
     }
 
-    // Botão do template "FALAR COM ATENDENTE": o IAGO atende como humano (não transfere).
-    const botaoFalarAtendente = /^\s*falar\s+com\s+(o\s+)?atendente\s*[.!]?\s*$/i.test(String(textoAtual || ''));
-    if (modoCaixaPadrao && botaoFalarAtendente && !(estado.contexto as any)?.saudacao_botao_atendente) {
-      const envio = await enviarTexto(supabase, contato, SAUDACAO_BOTAO_ATENDENTE);
-      const agoraIso = new Date().toISOString();
-      const idsIA: string[] = Array.isArray(estado.contexto?.msgs_ia) ? estado.contexto.msgs_ia : [];
-      await supabase.from('iago_conversa_estado').update({
-        etapa: 'conversando',
-        aguardando_humano: false,
-        ultima_msg_em: agoraIso,
-        ultima_msg_cliente_em: agoraIso,
-        contexto: {
-          ...(estado.contexto || {}),
-          msgs_ia: [...idsIA, ...(envio.mensagemId ? [envio.mensagemId] : [])].slice(-30),
-          ultimo_envio_ia: new Date(Date.now() + 2000).toISOString(),
-          ultimo_motivo: 'cliente tocou em Falar com atendente',
-          saudacao_botao_atendente: true,
-        },
-      }).eq('id', estado.id);
-      await finalizarEntrada();
-      return json({ success: true, etapa: 'conversando', motivo: 'saudacao botao atendente' });
-    }
+    // O botão exato segue para a proposta; pedidos digitados de humano continuam transferindo.
+    const botaoFalarAtendente = ehBotaoFalarAtendente(textoAtual);
     if (modoCaixaPadrao && !botaoFalarAtendente && ehPedidoAtendenteHumano(textoAtual)) {
       const confirmacao = 'Claro. Vou transferir seu atendimento para uma pessoa da nossa equipe. Só um momento, por favor.';
       const envio = await enviarTexto(supabase, contato, confirmacao);
@@ -1232,7 +1211,7 @@ Deno.serve(async (req) => {
             const textoBoleto = [
               `Aqui está seu boleto${consultaBol.nome ? `, ${primeiroNome(consultaBol.nome)}` : ''}! 🙏`,
               '',
-              valor ? `💰 *Valor:* ${fmtBRL(valor)}` : null,
+              valor ? `💰 *Valor:* ${fmtBRL(Number(valor))}` : null,
               `📅 *Vencimento:* ${vencIso.split('-').reverse().join('/')}`,
               d.pixCode ? `\n🔑 *PIX copia e cola:*\n${d.pixCode}` : null,
               d.invoiceUrl ? `\n📄 *Boleto (PDF):* ${d.invoiceUrl}` : null,
@@ -1327,7 +1306,25 @@ Deno.serve(async (req) => {
     const escolhaAnterior = String(ctxAnterior.opcao_escolhida || '');
     const etapaAnterior = String(estado.etapa || 'inicio');
 
-    const resultado = await gerarResposta({
+    // Clique no botão do template: apresenta a proposta autorizada sem gastar IA
+    // e sem alterar as condições. A proposta anterior tem prioridade absoluta.
+    const dadosPropostaBotao = dadosPropostaBotaoAtendente({
+      texto: textoAtual,
+      modoCaixaPadrao,
+      temAcordo,
+      multiplosCandidatos,
+      propostaPrevia,
+      proposta,
+      nomeCliente,
+    });
+
+    const resultado = dadosPropostaBotao
+      ? {
+          mensagens: [textoPropostaAtendente(dadosPropostaBotao, String(iago.nome || 'IAGO').trim().toUpperCase())],
+          escalar: false,
+          motivo: 'cliente tocou em Falar com atendente; proposta apresentada',
+        }
+      : await gerarResposta({
       cfg, itens: temAcordo && atendimentoTotal ? [...itens, { tipo: 'regra', gatilho: 'acordo ativo', conteudo: 'Este cliente JÁ TEM ACORDO ATIVO. Não ofereça nova proposta nem desconto. Ajude com o que ele pedir: se quiser alterar a data, pergunte para qual dia (até 7 dias) e confirme; se pedir boleto/PIX, diga que vai enviar a parcela atualizada; tire dúvidas sobre parcelas com educação. Sempre responda, nunca deixe sem retorno.', ativo: true }] : itens, historico, texto: textoAtual, proposta: temAcordo && atendimentoTotal ? null : proposta, temAcordo: false, credorCaixa, credorAmbiguo,
       nomeCliente, primeiroToque: estado.etapa === 'inicio' && !historico.some((m) => m.direcao === 'saida'),
       cpfIdentificado: !!cpf, cpfPorTelefone, multiplosCandidatos,
@@ -1405,7 +1402,7 @@ Deno.serve(async (req) => {
       if (!motivo) motivo = 'cliente questionou a identidade durante a negociação';
     }
 
-    let etapaNova = escalar ? 'aguardando_humano' : (proposta ? 'proposta' : 'conversando');
+    let etapaNova = escalar ? 'aguardando_humano' : ((proposta || dadosPropostaBotao) ? 'proposta' : 'conversando');
     let dataAcordada: string | null = ctxAnterior.data_pagamento || null;
     let reperguntouData = !!ctxAnterior.reperguntou_data;
 

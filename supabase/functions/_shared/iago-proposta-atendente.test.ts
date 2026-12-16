@@ -1,0 +1,103 @@
+import { assert, assertEquals, assertFalse } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { dadosPropostaBotaoAtendente, ehBotaoFalarAtendente, textoPropostaAtendente } from './iago-proposta-atendente.ts';
+import { extrairPropostaDoTexto } from './proposta-previa.ts';
+
+const normalizarEspacos = (texto: string) => texto.replace(/\u00a0/g, ' ');
+
+Deno.test('botão exato não se confunde com pedido digitado de humano', () => {
+  for (const texto of ['FALAR COM ATENDENTE', ' falar com o atendente! ', 'Falar com atendente.']) {
+    assert(ehBotaoFalarAtendente(texto), texto);
+  }
+  for (const texto of ['Quero falar com um atendente', 'Pode me passar para um atendente?', 'Falar com atendente por favor']) {
+    assertFalse(ehBotaoFalarAtendente(texto), texto);
+  }
+});
+
+Deno.test('proposta do botão reproduz o formato e os valores da imagem', () => {
+  const texto = normalizarEspacos(textoPropostaAtendente({
+    nomeCliente: 'Samella Silva',
+    total: 2772,
+    valorAvista: 2772,
+    opcoes: [
+      { parcelas: 2, valorParcela: 1524.60 },
+      { parcelas: 4, valorParcela: 762.30 },
+      { parcelas: 8, valorParcela: 381.15 },
+      { parcelas: 10, valorParcela: 304.92 },
+      { parcelas: 12, valorParcela: 254.10 },
+      { parcelas: 18, valorParcela: 169.40 },
+    ],
+  }));
+
+  assertEquals(texto, `*Atendente IAGO:*
+
+Olá, Samella! Localizei seu débito no valor total de R$ 2.772,00.
+
+💵 *À vista:* R$ 2.772,00
+
+📄 *Parcelado:*
+• 2x de R$ 1.524,60
+• 4x de R$ 762,30
+• 8x de R$ 381,15
+• 10x de R$ 304,92
+• 12x de R$ 254,10
+• 18x de R$ 169,40
+
+Qual opção fica melhor para você?`);
+});
+
+Deno.test('proposta sem parcela válida oferece somente à vista', () => {
+  const texto = textoPropostaAtendente({
+    nomeCliente: 'Samella', total: 150, valorAvista: 150,
+    opcoes: [{ parcelas: 2, valorParcela: 82.50 }],
+  });
+  assert(!texto.includes('Parcelado'));
+  assert(!texto.includes('82,50'));
+  assert(texto.includes('À vista'));
+});
+
+Deno.test('proposta anterior conserva valores e reconhece o total explícito', () => {
+  const anterior = extrairPropostaDoTexto(`Olá, Samella! Localizei seu débito no valor total de R$ 2.772,00.
+
+💵 *À vista:* R$ 2.772,00
+
+📄 *Parcelado:*
+• 2x de R$ 1.524,60
+• 18x de R$ 169,40`);
+  assert(anterior);
+  assertEquals(anterior.totalNumero, 2772);
+  assertEquals(anterior.valorAvistaNumero, 2772);
+  assertEquals(anterior.parcelas.map((p) => p.quantidade), [2, 18]);
+  assertEquals(anterior.parcelas.map((p) => p.valorNumero), [1524.60, 169.40]);
+});
+
+Deno.test('seleção do botão preserva a proposta anterior e mantém todas as proteções', () => {
+  const propostaPrevia = extrairPropostaDoTexto('Débito no valor total de R$ 2.772,00. À vista R$ 2.772,00. 2x de R$ 1.524,60');
+  assert(propostaPrevia);
+  const base = {
+    texto: 'FALAR COM ATENDENTE',
+    modoCaixaPadrao: true,
+    temAcordo: false,
+    multiplosCandidatos: false,
+    propostaPrevia,
+    proposta: { nomeCliente: 'Outro Nome', total: 9999, valorAvista: 9000, opcoes: [{ parcelas: 2, valorParcela: 4999.50 }] },
+    nomeCliente: 'Samella Silva',
+  };
+  const selecionada = dadosPropostaBotaoAtendente(base);
+  assert(selecionada);
+  assertEquals(selecionada.nomeCliente, 'Samella Silva');
+  assertEquals(selecionada.total, 2772);
+  assertEquals(selecionada.valorAvista, 2772);
+  assertEquals(selecionada.opcoes, [{ parcelas: 2, valorParcela: 1524.60 }]);
+
+  assertEquals(dadosPropostaBotaoAtendente({ ...base, temAcordo: true }), null);
+  assertEquals(dadosPropostaBotaoAtendente({ ...base, multiplosCandidatos: true }), null);
+  assertEquals(dadosPropostaBotaoAtendente({ ...base, modoCaixaPadrao: false }), null);
+  assertEquals(dadosPropostaBotaoAtendente({ ...base, texto: 'Quero falar com um atendente' }), null);
+  assertEquals(dadosPropostaBotaoAtendente({ ...base, propostaPrevia: null, proposta: null }), null);
+});
+
+Deno.test('total ausente não é inventado na apresentação', () => {
+  const texto = textoPropostaAtendente({ nomeCliente: '', total: null, valorAvista: 100, opcoes: [] });
+  assert(texto.includes('Olá! Localizei seu débito.'));
+  assertFalse(texto.includes('valor total'));
+});

@@ -1,0 +1,69 @@
+import { fmtBRL, primeiroNome } from './iago.ts';
+import type { PropostaPrevia } from './proposta-previa.ts';
+
+export interface DadosPropostaAtendente {
+  nomeCliente?: string | null;
+  total?: number | null;
+  valorAvista: number;
+  opcoes?: Array<{ parcelas: number; valorParcela: number }>;
+}
+
+/** O botão exato do template não deve ser confundido com um pedido digitado de humano. */
+export function ehBotaoFalarAtendente(texto: unknown): boolean {
+  return /^\s*falar\s+com\s+(o\s+)?atendente\s*[.!]?\s*$/i.test(String(texto || ''));
+}
+
+/** Seleciona a oferta autorizada para o botão, sem recalcular uma proposta anterior válida. */
+export function dadosPropostaBotaoAtendente(args: {
+  texto: unknown;
+  modoCaixaPadrao: boolean;
+  temAcordo: boolean;
+  multiplosCandidatos: boolean;
+  propostaPrevia: PropostaPrevia | null;
+  proposta: DadosPropostaAtendente | null;
+  nomeCliente: string;
+}): DadosPropostaAtendente | null {
+  if (!ehBotaoFalarAtendente(args.texto) || !args.modoCaixaPadrao || args.temAcordo || args.multiplosCandidatos) return null;
+
+  const previa = args.propostaPrevia && args.propostaPrevia.valorAvistaNumero > 0
+    ? args.propostaPrevia
+    : null;
+  if (previa) {
+    return {
+      nomeCliente: args.nomeCliente,
+      total: previa.totalNumero ?? args.proposta?.total ?? null,
+      valorAvista: previa.valorAvistaNumero,
+      opcoes: previa.parcelas.map((opcao) => ({
+        parcelas: opcao.quantidade,
+        valorParcela: opcao.valorNumero,
+      })),
+    };
+  }
+  return args.proposta;
+}
+
+/** Mesma apresentação da calculadora do Inbox, assinada pelo atendente automático. */
+export function textoPropostaAtendente(
+  dados: DadosPropostaAtendente,
+  nomeAtendente = 'IAGO',
+): string {
+  const nome = primeiroNome(dados.nomeCliente);
+  const total = Number(dados.total);
+  const avista = Number(dados.valorAvista);
+  const opcoes = (dados.opcoes || []).filter(
+    (opcao) => opcao.parcelas >= 2 && Number(opcao.valorParcela) >= 100,
+  );
+
+  return [
+    `*Atendente ${nomeAtendente}:*`,
+    '',
+    `Olá${nome ? `, ${nome}` : ''}! Localizei seu débito${total > 0 ? ` no valor total de ${fmtBRL(total)}` : ''}.`,
+    '',
+    `💵 *À vista:* ${fmtBRL(avista)}`,
+    opcoes.length ? '' : null,
+    opcoes.length ? '📄 *Parcelado:*' : null,
+    ...opcoes.map((opcao) => `• ${opcao.parcelas}x de ${fmtBRL(opcao.valorParcela)}`),
+    '',
+    'Qual opção fica melhor para você?',
+  ].filter((linha) => linha !== null).join('\n');
+}
