@@ -195,3 +195,7 @@
 ## IAGO — resposta após saudação e intenção de renegociar
 - [x] Corrigir a saudação do IAGO gravada com o ID do admin para não ser confundida com resposta humana; causa confirmada na conversa real da Sarah.
 - [x] Apresentar proposta em "Gostaria de renegociar" e preservar escolha, fechamento e PIX; 144 testes passaram, sem reprocessar a conversa nem criar acordos ou mensagens reais.
+
+## Confirmação pelo 0202 (à vista / parcela > R$ 300) — 16/12/2026
+- [x] Acordos do portal à vista ou com parcela acima de R$ 300,00 confirmam só pelo 62 98181-0202, sem reserva Meta
+- [ ] Acompanhar o próximo acordo real à vista no aviso do admin ("Confirmação enviada pelo número 62 98181-0202")

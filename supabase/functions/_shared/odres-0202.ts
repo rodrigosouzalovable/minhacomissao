@@ -24,6 +24,11 @@ export function usaOdres0202(cpf: string, agora: Date = new Date()): boolean {
   return h % 2 === 0;
 }
 
+/** À vista (qualquer valor) ou parcela acima de R$ 300,00: confirmação só pelo 0202, sem reserva Meta. */
+export function confirmacaoExclusiva0202(p: { parcelas: number; valorParcela: number }): boolean {
+  return Number(p.parcelas) === 1 || Math.round(Number(p.valorParcela || 0) * 100) > 30000;
+}
+
 export function textoConfirmacaoOdres(p: { nome: string; parcelas: number; valorParcela: number; total: number; vencimento: string; pixCode?: string; invoiceUrl?: string }): string[] {
   const money = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const br = (d: string) => String(d).slice(0, 10).split('-').reverse().join('/');

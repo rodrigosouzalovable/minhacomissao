@@ -10,7 +10,7 @@ import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { notificarAdmin } from '../_shared/notificar-admin.ts';
 import { enviarConfirmacaoPortal } from '../_shared/portal-confirmacao-cliente.ts';
-import { usaOdres0202, ehFimDeSemanaBRT, ehDepoisDas17BRT, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
+import { usaOdres0202, confirmacaoExclusiva0202, ehFimDeSemanaBRT, ehDepoisDas17BRT, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
 import { pagamentoRenegociacao } from '../_shared/ume-cobranca.ts';
 
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
@@ -149,8 +149,10 @@ Deno.serve(async (req) => {
     let conf: { ok: boolean; motivo: string } = { ok: false, motivo: 'nao_tentado' };
     // Após 17h (BRT) toda confirmação do portal (UME e Odres) sai pelo 0202, sem reserva Meta.
     const apos17 = ehDepoisDas17BRT();
-    const soPor0202 = apos17 || (credorReal !== 'ume' && ehFimDeSemanaBRT());
-    if (apos17 || (credorReal !== 'ume' && usaOdres0202(b.cpf))) {
+    // À vista ou parcela acima de R$ 300,00: sempre e só pelo 0202 (UME e Odres).
+    const exclusiva = confirmacaoExclusiva0202({ parcelas: n, valorParcela: valores[0] });
+    const soPor0202 = apos17 || exclusiva || (credorReal !== 'ume' && ehFimDeSemanaBRT());
+    if (apos17 || exclusiva || (credorReal !== 'ume' && usaOdres0202(b.cpf))) {
       const textos = credorReal !== 'ume'
         ? textoConfirmacaoOdres({ nome, parcelas: n, valorParcela: valores[0], total, vencimento: b.primeiroVencimento, pixCode: boleto?.pixCode, invoiceUrl: boleto?.invoiceUrl })
         : (boleto?.pixCode ? [textoCliente.replace(/\n\n\*PIX copia e cola da 1ª parcela:\*\n[^\n]*/, ''), String(boleto.pixCode).trim()] : [textoCliente]);
