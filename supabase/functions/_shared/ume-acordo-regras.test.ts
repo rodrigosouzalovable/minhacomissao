@@ -23,3 +23,26 @@ Deno.test('lê os identificadores oficiais em ordem sem inventar parcelas ausent
   assertEquals(pagamentosOficiaisUme({ renegotiatedInstallments: [{ installmentNumber: 1, id: 'p1' }] }), []);
   assertEquals(pagamentosOficiaisUme({ payments: [{ number: 1, paymentId: 'p1', value: 110, dueDate: '2026-12-20' }] }), [{ number: 1, paymentId: 'p1', value: 110, dueDate: '2026-12-20' }]);
 });
+
+Deno.test('registro local aceita somente o snapshot oficial comprovado', () => {
+  const comprovacao = {
+    parcelas: 2,
+    primeiro_vencimento: '2026-12-20',
+    resposta: {
+      solicitado: { totalAlvo: 220 },
+      payments: [
+        { number: 1, paymentId: 'p1', value: 100, dueDate: '2026-12-20' },
+        { number: 2, paymentId: 'p2', value: 120, dueDate: '2027-01-20' },
+      ],
+    },
+  };
+  const dados = {
+    total: 220, parcelas: 2, primeiroVencimento: '2026-12-20',
+    payments: pagamentosOficiaisUme(comprovacao.resposta),
+  };
+  assertEquals(erroComprovacaoRegistroUme(comprovacao, dados), null);
+  assertEquals(erroComprovacaoRegistroUme(comprovacao, { ...dados, primeiroVencimento: '2026-12-21' }), 'termos_divergentes');
+  assertEquals(erroComprovacaoRegistroUme(comprovacao, { ...dados, total: 221 }), 'termos_divergentes');
+  assertEquals(erroComprovacaoRegistroUme(comprovacao, { ...dados, payments: dados.payments.map((p, i) => i === 1 ? { ...p, dueDate: '2027-01-21' } : p) }), 'parcelas_divergentes');
+  assertEquals(erroComprovacaoRegistroUme(comprovacao, { ...dados, payments: dados.payments.map((p, i) => i === 0 ? { ...p, value: 101 } : p) }), 'parcelas_divergentes');
+});
