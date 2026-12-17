@@ -3,7 +3,7 @@ import { z } from 'npm:zod@3';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { requireCaller, asCaller } from '../_shared/auth-guard.ts';
 import { OWNER, campanhasSeguras } from './regras.ts';
-import { provider } from './provider.ts';
+import { ErroTimeout3c, provider } from './provider.ts';
 import { listasSeguras, webhookDiscadorAtivo } from './mailing.ts';
 import { enviarLote } from './enviar.ts';
 const schema = z.discriminatedUnion('acao', [
@@ -82,6 +82,6 @@ Deno.serve(async req=>{
     if(e1 || e2) throw new Error('Não foi possível carregar a configuração do Discador.');
     return json({config,vinculo,ativo:false,campanhas:caller.userId===OWNER?await campanhas():[]});
   } catch(e) {
-    return json({error:e instanceof Error?e.message:'Não foi possível preparar o Discador.'},400);
+    return json({error:e instanceof Error?e.message:'Não foi possível preparar o Discador.'},e instanceof ErroTimeout3c?504:400);
   }
 });

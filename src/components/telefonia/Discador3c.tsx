@@ -42,7 +42,7 @@ export function Discador3c({onFicha}:{onFicha:(cpf:string)=>void}){
    setProgresso(r.importacao);fim=r.fim;
   }
   return fim;
- },onSuccess:fim=>toast.success(fim?'Carteira conferida e enviada à lista.':'Envio pausado entre lotes; mantenha esta janela aberta para continuar.'),onError:(e:Error)=>toast.error(e.message)});
+ },onSuccess:fim=>toast.success(fim?'Carteira conferida e enviada à lista.':'Envio pausado entre lotes; mantenha esta janela aberta para continuar.'),onError:(e:Error)=>{qc.invalidateQueries({queryKey:['discador-3c-progresso',user?.id]});toast.error(e.message);}});
  if(!ligar) return null;
  return <div className="space-y-4">
   <Card><CardHeader><div className="flex items-center justify-between gap-2"><CardTitle>Discador UME / Odres Cred</CardTitle><Badge variant="outline">Envio por API</Badge></div></CardHeader><CardContent className="space-y-4">
@@ -62,7 +62,7 @@ export function Discador3c({onFicha}:{onFicha:(cpf:string)=>void}){
      <p className="text-xs text-muted-foreground">Criação de novas listas ainda aguarda os campos completos da documentação. A seleção nunca remove contatos ou listas da 3C Plus.</p>
      <Button disabled={!config.data.config?.lista_id||enviar.isPending} onClick={()=>{if(window.confirm('Enviar a carteira inteira UME/Odres para esta lista? A campanha da 3C Plus poderá iniciar ligações e gerar cobrança de telefonia. Nenhum acordo será criado.'))enviar.mutate();}}>Enviar carteira para a 3C Plus</Button>
      {enviar.isPending&&<Button variant="outline" onClick={()=>{parar.current=true;}}>Pausar envio após este lote</Button>}
-     {progresso&&<p role="status" className="text-sm">{progresso.importados} importados · {progresso.filtrados} filtrados pela 3C Plus · {progresso.examinados} cadastros examinados. {progresso.estado==='concluido'?'Concluído':'Cursor salvo; sem repetição de lotes.'}</p>}
+     {progresso&&<p role="status" className="text-sm">{progresso.importados} importados · {progresso.filtrados} filtrados pela 3C Plus · {progresso.examinados} cadastros examinados. {enviar.error?'Envio interrompido; confira o andamento salvo antes de continuar.':progresso.estado==='concluido'?'Concluído':'Cursor salvo; sem repetição de lotes.'}</p>}
      {enviar.error&&<p role="alert" className="text-destructive text-sm">{enviar.error.message}</p>}
     </div>}
    </>}

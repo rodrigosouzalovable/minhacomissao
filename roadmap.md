@@ -188,6 +188,7 @@
 - [x] Discador: envio em lotes para listas existentes, seleção validada pela 3C Plus, cursor/contagens na reserva atômica, deduplicação por sufixo e conferência em falha inconclusiva; 48 testes passaram, listas reais e prévia conferidas no navegador. Nenhum contato enviado ou ligação real iniciada nos testes.
 - [x] Discador: receptor existente autenticado, resposta antes do processamento, chamada vinculada à campanha/importação/agente e RLS individual; simulação no navegador abriu CPF/ficha/calculadora com consulta real e pesquisa/limpar preservaram a recepção. Dois achados da revisão corrigidos; sem novos agendamentos.
 - [x] Discador: cadastro call-was-connected confirmado ativo na 3C Plus em 17/12; parser corrigido para eventos separados por vírgula e chave exata.
+- [x] Discador: tolerância da 3C Plus ampliada para 30s, timeout traduzido em orientação clara e andamento atualizado sem reenvio automático; 59 testes passaram, função publicada e navegador confirmou campanha/lote pausado sem tela em branco. Lote de 5.800 examinados permanece em conferência.
 - [ ] Discador: validar primeiro evento real e conexão do áudio/ramal; envio da carteira e chamadas reais não autorizados pelo proprietário nesta etapa.
 - [ ] Discador: criação automática de lista aguarda corpo completo/etapa de arquivo da documentação. Ativação/login automático da telefonia aguarda documentação e validação, sem chamadas reais de teste.
 
