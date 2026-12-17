@@ -2318,6 +2318,20 @@
       "when": 1797511521665,
       "tag": "0330_vincular_confirmacao_ao_cpf_verificado",
       "breakpoints": true
+    },
+    {
+      "idx": 331,
+      "version": "7",
+      "when": 1797516437328,
+      "tag": "0331_preparar_discador_cobmais",
+      "breakpoints": true
+    },
+    {
+      "idx": 332,
+      "version": "7",
+      "when": 1797516537750,
+      "tag": "0332_discador_config_politicas_cache",
+      "breakpoints": true
     }
   ]
 }

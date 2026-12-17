@@ -181,7 +181,8 @@
 - [x] Vínculos dos funcionários informados como concluídos pelo proprietário.
 - [x] Restringir Ramais 3C Plus ao admin proprietário e ocultar Ligar 3C de Amaral/parceiros no Inbox e CobMais; 11 testes de interface passaram, compilação OK.
 - [ ] Conferir primeira ligação real; aguarda operador disponível no ramal e teste autorizado.
-- [ ] Discador no CobMais: envio automático por API da carteira inteira UME/Odres e ficha calculada ao conectar. Aguarda aprovação explícita de custo adicional; validar contratos da API/conexão, eventos e campanha de destino antes de ativar. Não iniciar ligações reais em testes.
+- [x] Preparação autorizada do Discador CobMais: aba, campanha verificada pela API, ramal, carteira inteira paginada com bloqueios, atalhos de ficha/calculadora; banco e função impedem ativar/envio real. 35 testes passaram; navegador conferiu campanha, duas páginas, ficha e calculadora, sem salvar campanha ou enviar listas.
+- [ ] Discador automático: envio integral em lotes com listas sem peso/pausadas, eventos autenticados por atendente e abertura automática da ficha com proposta. Aguarda documentação autenticada da API 3C Plus (página oficial exige login, arquivo solicitado ao proprietário) para validar importação/eventos e aprovação separada da ativação real; preparação não liga nem envia listas.
 
 ## Nova API de cobrança UME
 - [x] Credenciais dev/prd salvas, autenticação validada nos dois ambientes e integração migrada para external-integrations no portal, Inbox, IAGO e segundas vias; IDs de acordo/parcela persistidos, sem repetição automática de POST inconclusivo.

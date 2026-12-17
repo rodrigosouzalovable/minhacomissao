@@ -3350,6 +3350,39 @@ export type Database = {
           },
         ]
       }
+      discador_3c_config: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          campanha_id: number
+          campanha_nome: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          campanha_id: number
+          campanha_nome: string
+          owner_id: string
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          campanha_id?: number
+          campanha_nome?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discador_3c_config_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       envio_meta_compartilhamentos: {
         Row: {
           criado_em: string
@@ -14973,6 +15006,14 @@ export type Database = {
       }
       desfazer_meta_contato_nao_cliente: {
         Args: { _telefone_sufixo: string }
+        Returns: boolean
+      }
+      discador_3c_carteira: {
+        Args: { p_depois?: string; p_limite?: number }
+        Returns: Json
+      }
+      discador_3c_pode_acessar: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
       economia_meta_filtrar: { Args: { p_sufixos: string[] }; Returns: Json }

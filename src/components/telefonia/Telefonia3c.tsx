@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 type Vinculo = { user_id: string; agente_id: number; agente_nome: string; ramal: number };
 type Config = { admin: boolean; vinculo: Vinculo | null; usuarios?: {id:string;nome:string}[]; agentes?: {id:number;nome:string;ramal:number}[]; vinculos?: Vinculo[] };
 const TELEFONIA_OWNER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
-function useTelefoniaAccess() {
+export function useTelefoniaAccess() {
   const {user} = useAuth();
   const {isAdmin,isFuncionario,isGestor,loading} = useUserRole();
   const {parceiroMeta,equipeUme,isLoading} = useUserPermissions();

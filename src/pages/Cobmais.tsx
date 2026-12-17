@@ -1,4 +1,5 @@
-import { Ligar3c, ConfigurarTelefonia3c } from '@/components/telefonia/Telefonia3c';
+import { Discador3c } from '@/components/telefonia/Discador3c';
+import { Ligar3c, ConfigurarTelefonia3c, useTelefoniaAccess } from '@/components/telefonia/Telefonia3c';
 import { useState, FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -410,13 +411,18 @@ function Resumo() {
 }
 
 export default function Cobmais() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const {ligar:podeDiscador} = useTelefoniaAccess();
   const ficha = params.get('ficha');
   return (
     <AppLayout>
       <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
         <div className="flex items-center justify-between gap-2"><h1 className="text-2xl font-semibold">COBMAIS</h1><ConfigurarTelefonia3c /></div>
-        {ficha ? <Ficha cpf={ficha} /> : <><Resumo /><Pesquisa /></>}
+        <Tabs value={podeDiscador && params.get('aba')==='discador'?'discador':'carteira'} onValueChange={v=>setParams(p=>{const next=new URLSearchParams(p);next.set('aba',v);return next;})}>
+          <TabsList><TabsTrigger value="carteira">Carteira</TabsTrigger>{podeDiscador&&<TabsTrigger value="discador">Discador</TabsTrigger>}</TabsList>
+          <TabsContent value="carteira">{ficha ? <Ficha cpf={ficha} /> : <><Resumo /><Pesquisa /></>}</TabsContent>
+          {podeDiscador&&<TabsContent value="discador"><Discador3c onFicha={cpf=>setParams(p=>{const next=new URLSearchParams(p);next.set('ficha',cpf);next.set('aba','carteira');return next;})}/></TabsContent>}
+        </Tabs>
       </div>
     </AppLayout>
   );

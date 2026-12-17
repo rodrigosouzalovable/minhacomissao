@@ -1,0 +1,3 @@
+ALTER POLICY discador_config_ler ON public.discador_3c_config USING(owner_id='ee649720-b8ce-47a2-859e-100a3a9ae6bb'::uuid AND (select public.discador_3c_pode_acessar()));
+ALTER POLICY discador_config_criar ON public.discador_3c_config WITH CHECK(owner_id=(select auth.uid()) AND (select auth.uid())='ee649720-b8ce-47a2-859e-100a3a9ae6bb'::uuid AND (select public.has_role((select auth.uid()),'admin')));
+ALTER POLICY discador_config_editar ON public.discador_3c_config USING(owner_id=(select auth.uid()) AND (select auth.uid())='ee649720-b8ce-47a2-859e-100a3a9ae6bb'::uuid AND (select public.has_role((select auth.uid()),'admin'))) WITH CHECK(owner_id=(select auth.uid()) AND ativo=false);
