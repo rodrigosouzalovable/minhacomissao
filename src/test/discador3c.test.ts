@@ -19,6 +19,7 @@ beforeAll(async()=>{
  select set_config('test.uid','${OWNER}',false); select set_config('test.role','admin',false);`);
  await db.exec(readFileSync('drizzle/migrations/0331_preparar_discador_cobmais.sql','utf8'));
  await db.exec(readFileSync('drizzle/migrations/0332_discador_config_politicas_cache.sql','utf8'));
+ await db.exec(readFileSync('scripts/discador-config-server.sql','utf8'));
  await db.exec(`insert into ume_carteira_clientes values
  ('00000000001','Liberado','201845262','5562981112222',ARRAY['62981112222','6281112222']),
  ('00000000002','Sem WhatsApp','217490215','62983334444',null),
@@ -39,6 +40,18 @@ describe('Preparação do Discador',()=>{
  it('página vazia avança o cursor sem truncar a carteira',async()=>{const p=await pagina('00000000002',2);expect(p.itens).toEqual([]);expect(p.proximo).toBe('00000000004');expect(p.fim).toBe(false);});
  it('valida o tamanho máximo de página',async()=>{await expect(pagina('',101)).rejects.toThrow('Página inválida');});
  it('banco recusa ativação mesmo pelo administrador',async()=>{await expect(db.exec(`insert into discador_3c_config values('${OWNER}',1,'Teste',true,now())`)).rejects.toThrow();});
+ it('administrador autenticado não grava campanha sem validação do servidor',async()=>{
+  await db.exec('set role authenticated');
+  try {
+   await expect(db.exec(`insert into discador_3c_config values('${OWNER}',999,'Não verificada',false,now())`)).rejects.toThrow('permission denied');
+   await expect(db.exec(`update discador_3c_config set campanha_id=999 where owner_id='${OWNER}'`)).rejects.toThrow('permission denied');
+   expect((await db.query('select * from discador_3c_config')).rows).toEqual([]);
+  } finally {await db.exec('reset role');}
+ });
+ it('servidor mantém permissão de salvar a campanha verificada',async()=>{
+  const r=await db.query<{permitido:boolean}>(`select has_table_privilege('service_role','public.discador_3c_config','INSERT,UPDATE') permitido`);
+  expect(r.rows[0].permitido).toBe(true);
+ });
  it('parceiro e Amaral não consultam carteira',async()=>{
   const u='11111111-1111-4111-8111-111111111111';
   await db.exec(`insert into user_permissions values('${u}',false,'amaral'); select set_config('test.uid','${u}',false);select set_config('test.role','funcionario',false);`);

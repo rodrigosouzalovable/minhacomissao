@@ -177,6 +177,8 @@
 - [x] Dez testes passaram, compilação OK e rotina disponibilizada. Nenhuma mensagem real enviada durante as verificações.
 
 ## Telefonia 3C Plus
+- [x] Fechar gravação direta de campanha sem validação 3C Plus; migração aplicada, função publicada e 15 testes passaram, preservando leitura autorizada e ativação bloqueada.
+- [x] Conferir o link /developers/docs fornecido: redireciona para /developers/auth; orientar envio das seções de listas, vínculo à campanha e eventos autenticados com agente/ramal, sem credenciais.
 - [x] Ligações individuais no Inbox/CobMais, configuração admin de ramais e conexão segura 3C Plus; 16 testes passaram, painel real e cliques simulados conferidos, bloqueio total e conversa não autorizada recusados pela função publicada. Nenhuma ligação real.
 - [x] Vínculos dos funcionários informados como concluídos pelo proprietário.
 - [x] Restringir Ramais 3C Plus ao admin proprietário e ocultar Ligar 3C de Amaral/parceiros no Inbox e CobMais; 11 testes de interface passaram, compilação OK.

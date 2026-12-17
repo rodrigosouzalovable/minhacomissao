@@ -1,5 +1,6 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3';
+import { createClient } from 'npm:@supabase/supabase-js@2';
 import { requireCaller, asCaller } from '../_shared/auth-guard.ts';
 import { OWNER, permiteAcaoPreparacao, campanhasSeguras } from './regras.ts';
 const schema = z.discriminatedUnion('acao', [
@@ -46,7 +47,9 @@ Deno.serve(async req=>{
       if(roleError || !admin || caller.userId!==OWNER) return json({error:'Somente o administrador proprietário pode escolher a campanha.'},403);
       const campaign=(await campanhas()).find(c=>c.id===body.campanha_id);
       if(!campaign) return json({error:'Campanha não encontrada na sua conta 3C Plus.'},400);
-      const {error}=await own.from('discador_3c_config').upsert({owner_id:OWNER,campanha_id:campaign.id,campanha_nome:campaign.nome,ativo:false,atualizado_em:new Date().toISOString()});
+      // Only this path can persist a destination, after caller and provider validation.
+      const server=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
+      const {error}=await server.from('discador_3c_config').upsert({owner_id:OWNER,campanha_id:campaign.id,campanha_nome:campaign.nome,ativo:false,atualizado_em:new Date().toISOString()});
       if(error) throw new Error('Não foi possível salvar a campanha.');
       return json({success:true,ativo:false});
     }
