@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert';
 import { corpoReneg, normalizarBoletoUme, umeApi } from './ume-api.ts';
 import { gerarBoletoCpf, pagamentoRenegociacao, vencimentoParaCobranca } from './ume-cobranca.ts';
+import { respostaErroCobrancaUme } from './ume-erros.ts';
 
 Deno.test('normaliza a cobrança nova com PIX, boleto e identificadores', () => {
   const b = normalizarBoletoUme({
@@ -90,4 +91,58 @@ Deno.test('erro 5xx na efetivação não dispara uma segunda cobrança', async (
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+Deno.test('Amaral sem parcela SFTP retorna falha local sem solicitar emissão', async () => {
+  const originalFetch = globalThis.fetch;
+  let chamadas = 0;
+  globalThis.fetch = () => { chamadas++; throw new Error('não deve consultar o provedor'); };
+  const q: any = {
+    select: () => q, in: () => q, eq: () => q, order: () => q, limit: () => q,
+    then: (resolve: any, reject: any) => Promise.resolve({ data: [], error: null }).then(resolve, reject),
+    maybeSingle: async () => ({ data: null, error: null }),
+  };
+  try {
+    const r = await gerarBoletoCpf({ from: () => q }, { amb: 'prd', conta: 'amaral' }, {
+      cpf: '80135480310', borrowerId: '16822261', vencimento: '2026-12-20',
+    });
+    const erro = respostaErroCobrancaUme(r, 'a atualização da parcela');
+    assertEquals(erro.error, 'INSTALLMENT_NOT_FOUND');
+    assertEquals(erro.origem, 'sistema');
+    assert(erro.message.includes('Nenhuma emissão foi solicitada à UME'));
+    assert(!erro.message.includes('A UME recusou'));
+    assertEquals(chamadas, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+Deno.test('falha de leitura local não acusa indisponibilidade da UME', () => {
+  const erro = respostaErroCobrancaUme({ status: 500, data: {
+    origem: 'sistema', title: 'INSTALLMENT_LOOKUP_FAILED', message: 'Não foi possível localizar a parcela original.',
+  } }, 'o boleto');
+  assertEquals(erro.error, 'INSTALLMENT_LOOKUP_FAILED');
+  assertEquals(erro.message, 'Não foi possível localizar a parcela original.');
+});
+
+Deno.test('segunda via antiga preserva orientação local de backoffice', () => {
+  const erro = respostaErroCobrancaUme({ status: 422, data: {
+    origem: 'sistema', title: 'PAYMENT_ID_MISSING', message: 'Esta parcela não tem o código exigido pela nova API da UME. Emita a segunda via no backoffice.',
+  } }, 'o boleto');
+  assertEquals(erro.error, 'PAYMENT_ID_MISSING');
+  assertEquals(erro.origem, 'sistema');
+  assert(erro.message.includes('backoffice'));
+});
+
+Deno.test('recusa oficial preserva o código mesmo quando a descrição vem antes', () => {
+  const erro = respostaErroCobrancaUme({ status: 422, data: {
+    title: 'PENDING_INVOICE_ALREADY_EXISTS', detail: 'Request cannot be processed.',
+  } }, 'o boleto');
+  assertEquals(erro.origem, 'ume');
+  assertEquals(erro.error, 'PENDING_INVOICE_ALREADY_EXISTS');
+  assert(erro.message.includes('Já existe um boleto pendente'));
+});
+
+Deno.test('recusa de autenticação oficial continua classificada como acesso negado', () => {
+  const erro = respostaErroCobrancaUme({ status: 403, data: { message: 'Forbidden' } }, 'o boleto');
+  assertEquals(erro.origem, 'ume');
+  assert(erro.message.includes('O acesso à UME foi negado'));
 });

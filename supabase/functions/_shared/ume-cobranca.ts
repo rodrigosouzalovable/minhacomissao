@@ -23,7 +23,7 @@ export function pagamentoRenegociacao(data: unknown, numero = 1): Record<string,
 }
 
 function falha(status: number, title: string, message: string): UmeResposta {
-  return { status, ok: false, data: { title, message, detail: message } };
+  return { status, ok: false, data: { origem: 'sistema', title, message, detail: message } };
 }
 
 export async function gerarBoletoCpf(db: Db, alvo: UmeAlvo, p: {
@@ -75,6 +75,6 @@ export async function gerarBoletoCpf(db: Db, alvo: UmeAlvo, p: {
     if (error) return falha(500, 'INSTALLMENT_LOOKUP_FAILED', 'Não foi possível localizar a parcela original.');
     ids = parcela?.installment_id ? [String(parcela.installment_id)] : [];
   }
-  if (!ids.length) return falha(404, 'INSTALLMENT_NOT_FOUND', 'Nenhuma parcela do SFTP foi localizada para gerar a cobrança.');
+  if (!ids.length) return falha(404, 'INSTALLMENT_NOT_FOUND', 'O cadastro foi localizado, mas não há códigos de parcelas na carteira SFTP para emitir o boleto ou PIX. Nenhuma emissão foi solicitada à UME. Confira as parcelas no backoffice UME.');
   return umeApi.gerarBoletos(alvo, p.borrowerId, ids, p.vencimento);
 }

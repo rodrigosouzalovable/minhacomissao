@@ -200,6 +200,12 @@
 - [x] Executar 194 testes compartilhados e verificar a tipagem das quatro funções alteradas; autenticação real da Souza e Ribeiro confirmada, sem boletos, PIX, acordos ou mensagens reais.
 - [ ] Validar autenticação real do Amaral: a UME respondeu `unauthorized_client`; aguarda habilitar o Client ID do Amaral para password grant/Direct Access Grants no realm external-integrations.
 
+## Emissão Amaral fora da carteira SFTP — 17/12/2026
+- [x] Confirmar que o CPF do print existe na consulta, mas não tem parcelas SFTP nem acordo local; emissão era interrompida antes da API e atribuída incorretamente à UME.
+- [x] Repetir autenticação real: Amaral continua com `ume_auth_cliente_sem_permissao`; nenhuma cobrança criada.
+- [x] Avisos corrigidos e funções disponibilizadas; 18 testes específicos passaram, revisão sem achados funcionais e navegador confirmou os dois avisos com conta Amaral simulada. Chamada real da atualização devolveu `INSTALLMENT_NOT_FOUND`, origem `sistema`, sem emissão.
+- [ ] Emissão fora do SFTP: aguarda documentação oficial de consulta de parcelas autorizadas e liberação da autenticação Amaral pela UME. Não inventar IDs nem usar a conta Souza e Ribeiro.
+
 ## Nova API de cobrança UME
 - [x] Credenciais dev/prd salvas, autenticação validada nos dois ambientes e integração migrada para external-integrations no portal, Inbox, IAGO e segundas vias; IDs de acordo/parcela persistidos, sem repetição automática de POST inconclusivo.
 - [x] Compilação OK, 140 testes compartilhados e 16 testes de interface/regras passaram; autorização de IDs falsos recusada e nenhum boleto ou acordo real criado nos testes.

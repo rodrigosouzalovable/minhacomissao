@@ -5,7 +5,7 @@ import { requireCaller, callerCanAccessUmeCpf, asCaller } from '../_shared/auth-
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'https://esm.sh/zod@3.23.8';
 import { type UmeAmbiente } from '../_shared/ume-api.ts';
-import { traduzirErroUme } from '../_shared/ume-erros.ts';
+import { respostaErroCobrancaUme } from '../_shared/ume-erros.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { gerarBoletoCpf, vencimentoParaCobranca } from '../_shared/ume-cobranca.ts';
 import { loginIndividualObrigatorio, sessaoUme, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
@@ -90,9 +90,7 @@ Deno.serve(async (req) => {
       installmentIds: listaIds,
     });
     if (!r.ok) {
-      const d = r.data as any;
-      const msg = String(d?.detail || d?.message || d?.title || `ume_http_${r.status}`);
-      return json({ success: false, message: traduzirErroUme(msg, 'a atualização da parcela', r.status) });
+      return json(respostaErroCobrancaUme(r, 'a atualização da parcela'));
     }
     const d = r.data as any;
     const boleto = {

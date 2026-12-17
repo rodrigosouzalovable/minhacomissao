@@ -5,7 +5,7 @@ import { z } from 'https://esm.sh/zod@3.23.8';
 import { type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme, soDigitos } from '../_shared/ume-desconto.ts';
 import { borrowerIdSftp } from '../_shared/ume-carteira.ts';
-import { traduzirErroUme } from '../_shared/ume-erros.ts';
+import { respostaErroCobrancaUme } from '../_shared/ume-erros.ts';
 import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
 import { contaUmeDoUsuario, alvoUme, usaContaUnica } from '../_shared/ume-conta.ts';
 
@@ -90,9 +90,7 @@ Deno.serve(async (req) => {
     console.log('[ume-boleto]', { ambiente, ms: Date.now() - t0, status: r.status });
 
     if (!r.ok) {
-      const d = r.data as any;
-      const msg = String(d?.detail || d?.message || d?.error || d?.title || `ume_http_${r.status}`);
-      return json({ success: false, error: msg, message: traduzirErroUme(msg, 'a geração do boleto', r.status) });
+      return json(respostaErroCobrancaUme(r, 'a geração do boleto'));
     }
 
     const d = r.data as Record<string, unknown>;

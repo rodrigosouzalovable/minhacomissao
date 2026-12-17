@@ -41,6 +41,19 @@ const REGRAS: Regra[] = [
 const MSG_AUTH = 'O acesso à UME foi negado (problema de login com a UME, não do cliente). Tente de novo em alguns minutos; se continuar, avise o administrador.';
 const MSG_FORA = 'O sistema da UME está fora do ar ou demorou para responder. Tente de novo em alguns minutos.';
 
+/** Falhas locais não são recusas do provedor; preserve origem e código até a tela. */
+export function respostaErroCobrancaUme(r: { status: number; data: unknown }, contexto: string) {
+  const d = (r.data ?? {}) as Record<string, unknown>;
+  const codigo = String(d.title || d.error || `ume_http_${r.status}`);
+  const descricao = String(d.detail || d.message || codigo);
+  return {
+    success: false,
+    error: codigo,
+    origem: d.origem === 'sistema' ? 'sistema' : 'ume',
+    message: d.origem === 'sistema' ? descricao : traduzirErroUme(`${codigo}: ${descricao}`, contexto, r.status),
+  };
+}
+
 // Números soltos (IDs, valores) nunca definem o tipo do erro; o status HTTP real sim.
 export function traduzirErroUme(original: unknown, contexto = 'o acordo', status?: number): string {
   const txt = String(original ?? '').trim();
