@@ -2297,6 +2297,13 @@
       "when": 1797462194836,
       "tag": "0327_ume_teto_por_equipe",
       "breakpoints": true
+    },
+    {
+      "idx": 328,
+      "version": "7",
+      "when": 1797505194179,
+      "tag": "0328_carteira_economia_ume",
+      "breakpoints": true
     }
   ]
 }

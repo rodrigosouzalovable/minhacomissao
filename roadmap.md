@@ -191,7 +191,7 @@
 ## Lote extra das 15h — reta final de dezembro/2026
 - [x] Lote diário às 15h BRT (16 a 31/12, seg–sáb, sem 25/12), até 2.000 contatos, base enriquecida primeiro e depois carteira UME/Odres; 3 testes da regra passaram e a função respondeu "fora do período" em 15/12.
 - [x] Primeira execução de 16/12 conferida: 90 contatos selecionados em duas campanhas às 15h01/15h02, 78 envios registrados; pequeno saldo enriquecido impediu completar com a carteira, agora corrigido.
-- [ ] Remover o agendamento carteira-sftp-lote-15h-dez2026 depois de 31/12/2026 (fora do período ele não envia nada).
+- [x] Agendamento das 15h desativado em 17/12/2026 por aprovação do redesenho econômico.
 
 ## Inbox Meta sem Arquivados
 - [x] Remover a aba, as ações manual/em massa, o agendamento horário e a função de arquivamento; conversas protegidas com resposta continuam sem exclusão definitiva.
@@ -242,3 +242,8 @@
 - [x] Barreira central no envio (IAGO, retomadas, Clara e assistente das caixas personalizadas): texto igual ou quase igual não sai de novo; só repetição → silêncio e Aguardando Humano.
 - [x] Negociação UME/Odres: dúvidas respondidas sem repetir data/confirmação; confirmação em linguagem comum; pedido de opções apresenta a proposta; avisos do WhatsApp ignorados.
 - [x] 146 testes passaram (conversa do Victor reproduzida); cinco funções publicadas; chamada publicada com aviso de ligação retornou sem envio. Nenhuma mensagem, acordo ou PIX real criado; a resposta livre a dúvidas depende do próximo atendimento real para ser observada.
+
+## Economia das campanhas — 17/12/2026
+- [x] Aplicar teto UME 1.500, Odres 6.000 e seleção econômica própria; migração aplicada, parceiros e lembretes preservados.
+- [x] Carteira às 09h30/14h: manhã própria 170, complemento 134 remarcado e extras 145/167 desativados; outras rotinas preservadas.
+- [x] 21 testes passaram, tipos das funções e compilação OK; funções publicadas, horários ativos conferidos e revisão independente sem defeitos. Chamadas sem sessão recusadas 401; nenhum disparo de teste. A primeira execução automática e o efeito sobre pagamentos ainda precisam de acompanhamento operacional.

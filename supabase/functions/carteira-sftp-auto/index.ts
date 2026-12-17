@@ -1,5 +1,5 @@
-// Campanha diária automática da carteira SFTP (UME + Odres Cred), seg–sáb às 08:00 BRT.
-// Chamada pela rotina process-campanha-meta-diaria (mesmo agendamento, sem cron novo).
+// Campanha diária automática da carteira SFTP (UME + Odres Cred), seg–sáb às 09:30 e 14:00 BRT.
+// Agendamento próprio de manhã e complemento existente à tarde; parceiros mantêm seus horários.
 // Seleção: clientes novos primeiro, depois maior score (atraso recente + valor), sem acordo ativo,
 // sem blacklist/supressão e sem campanha recente (UME 7 dias, Odres 5). Duas campanhas em paralelo,
 // uma por credor, com números separados: cada cliente recebe só o modelo Utility do seu credor.
@@ -13,6 +13,7 @@ import { dividirNumeros } from '../_shared/carteira-divisao.ts';
 import { semInstanciasSoLembrete } from '../_shared/instancias-so-lembrete.ts';
 import { ODRES_TEMPLATE_NOVO, podeUsarNovoTemplateOdres } from '../_shared/odres-template.ts';
 import { UME_TEMPLATE_NOVO, podeUsarNovoTemplateUme } from '../_shared/ume-template.ts';
+import { aguardarHorario, limitesCarteira, selecionarPorLimite } from './economia.ts';
 import { telefoneConstaNaCarteira } from '../_shared/identidade-ume.ts';
 
 const DONO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
@@ -22,14 +23,15 @@ const TEMPLATES = { ume: 'acesse_o_portal_de_negociacao', odres_cred: 'odres_por
 // Troca somente a partir de 28/11 BRT, com cópias aprovadas como Utility.
 const ODRES_NOVO = ODRES_TEMPLATE_NOVO;
 const UME_NOVO = UME_TEMPLATE_NOVO;
-const LIMITE = { ume: 4000, odres_cred: 6000 };
+const LIMITE = { ume: 1500, odres_cred: 6000 };
 // Dias sem repetir por credor. Odres em 5 dias para preencher o lote (com 7 dias a base livre não chega a 4.000).
-const FOCO_ENRIQUECIMENTO = true;
+const FOCO_ENRIQUECIMENTO = false; // Seleção econômica pela carteira oficial, sem varrer a base enriquecida.
 const PAUSA_FOCO_NOVO_MUNDO = ['2026-12-11', '2026-12-12'];
 const DIAS_FADIGA = { ume: 7, odres_cred: 5 };
 
 const json = (p: unknown, status = 200) =>
   new Response(JSON.stringify(p), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+const higienizacaoDoBody = (body: any) => body?.higienizacao === true;
 const agoraBRT = () => new Date(Date.now() - 3 * 3600_000);
 
 Deno.serve(async (req) => {
@@ -56,6 +58,9 @@ Deno.serve(async (req) => {
   const brt = agoraBRT();
   const hoje = brt.toISOString().slice(0, 10);
   const prefixo = `${NOME} ${hoje}`;
+  if (tarde15) return json({ success: true, pulado: 'lote extra das 15h desativado para economia' });
+  if (!simular && !extraCredor && body?.higienizacao !== true && aguardarHorario(brt, complemento))
+    return json({ success: true, pulado: 'aguardando horário da carteira (09h30/14h BRT)' });
   const sufixo = extraCredor ? ` extra ${new Date().toISOString().slice(11, 16)}` : complemento ? ' complemento' : '';
   if (!simular) {
     // Lote de higienização da tarde substitui o lote extra das 17h30 no mesmo dia.
@@ -77,19 +82,18 @@ Deno.serve(async (req) => {
 
   // Complemento: desconta o que as campanhas de hoje já incluíram, por credor.
   const jaHoje = { ume: 0, odres_cred: 0 };
-  // Lote das 08h leva metade; o complemento das 12h30 completa o limite do dia.
+  // Primeiro lote reserva metade; o segundo desconta todas as reservas, inclusive falhas.
   const fator = !complemento && !extraCredor ? 0.5 : 1;
-  if (complemento) {
-    const { data: jh } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
-      .ilike('nome_campanha', `${prefixo}%`);
-    for (const cr of ['ume', 'odres_cred'] as const) {
-      for (const j of jh || []) {
-        const { count } = await db.from('envio_meta_job_item').select('id', { count: 'exact', head: true })
-          .eq('job_id', j.id).eq('credor', cr);
-        jaHoje[cr] += count || 0;
-      }
+  if (!higienizacaoDoBody(body)) {
+    const { data: jh, error: erroReservas } = await db.from('envio_meta_job').select('credor,total').eq('user_id', DONO)
+      .or(`nome_campanha.ilike.${prefixo}%,nome_campanha.ilike.Enriquecimento UME ${hoje}%`);
+    if (erroReservas) return json({ success: false, error: erroReservas.message }, 500);
+    for (const j of jh || []) {
+      if (j.credor === 'ume') jaHoje.ume += Number(j.total || 0);
+      if (j.credor === 'odres_cred') jaHoje.odres_cred += Number(j.total || 0);
     }
   }
+  const limites = limitesCarteira(complemento, jaHoje);
 
   // Resultado único em JSON: a consulta por linhas era cortada em 1.000 pela API (500 por credor).
   // Higienização (Limit): campanha única com os telefones novos de carteira_telefones_extra, agendada.
@@ -146,11 +150,12 @@ Deno.serve(async (req) => {
   }
   const { data: cand, error } = candTarde ? { data: candTarde, error: null } : candFoco ? { data: candFoco, error: null } : higienizacao ? { data: origem === 'enriquecimento_ume' ? await candidatosEnriquecimento(db, limiteHig) : await candidatosHigienizacao(db, desde), error: null } : await db.rpc('carteira_sftp_candidatos_json', {
     p_dias_ume: DIAS_FADIGA.ume, p_dias_odres: DIAS_FADIGA.odres_cred,
-    p_limite_ume: extraCredor ? (extraCredor === 'ume' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.ume * fator) - jaHoje.ume),
-    p_limite_odres: extraCredor ? (extraCredor === 'odres_cred' ? extraLimite : 0) : Math.max(0, Math.round(LIMITE.odres_cred * fator) - jaHoje.odres_cred),
+    p_limite_ume: extraCredor ? (extraCredor === 'ume' ? extraLimite : 0) : limites.ume,
+    p_limite_odres: extraCredor ? (extraCredor === 'odres_cred' ? extraLimite : 0) : limites.odres_cred,
   });
   if (error) return json({ success: false, error: error.message }, 500);
-  const lista = (Array.isArray(cand) ? cand : []) as Array<{ cpf: string; nome: string; telefone: string; credor: 'ume' | 'odres_cred'; avista: number; atraso: number; novo: boolean; score: number }>;
+  const listaBruta = (Array.isArray(cand) ? cand : []) as Array<{ cpf: string; nome: string; telefone: string; credor: 'ume' | 'odres_cred'; avista: number; atraso: number; novo: boolean; score: number }>;
+  const lista = higienizacao ? listaBruta : selecionarPorLimite(listaBruta, limites);
   const mes = brt.getUTCMonth() + 1;
   const clientes = lista.map((c) => {
     const p = String(c.nome || 'cliente').trim().split(/\s+/)[0] || 'cliente';
