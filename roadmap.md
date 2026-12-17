@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Restaurar proprietário das duas BMs próprias sem alterar consulta restrita/cotas/parceiros; duas retomadas autenticadas HTTP 200. Tela real confirmou UME 17/63, zero erros e Recuperação processando, com nove recusas por trava diária de contato já acionado. Sem novos agendamentos ou remoção de proteções.
 - [x] Emitir PIX/boleto para hoje sem perguntar a data quando UME/Odres responderem QUERO O BOLETO ou ENVIAR PIX AGORA a um lembrete; data explícita, demais fluxos e proteções preservados. Função publicada e 112 testes passaram, sem cobranças ou mensagens reais.
 - [x] Remover a confirmação CPF+telefone da calculadora, atendimento manual, IAGO, portal, PIX e acordos, preservando campanhas/cotas/horários; 146 testes passaram e navegador confirmou CPF divergente no Inbox e calculadora avulsa sem 409. Confirmações históricas vinculadas ao CPF verificado e esperas antigas exclusivamente de identidade liberadas; nenhuma mensagem, cobrança ou acordo real nos testes.
 - [x] Corrigir a calculadora UME para mostrar a orientação real do servidor e falhas compreensíveis, sem erro técnico genérico; 16 testes passaram e navegador confirmou consulta real no Inbox/avulsa até 18x e recusa 409 sem proposta. Vínculo oficial do CPF do print confirmado; nenhuma cobrança ou mensagem enviada.
