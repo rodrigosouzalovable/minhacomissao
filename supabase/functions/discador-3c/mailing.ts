@@ -1,4 +1,19 @@
 export type ContatoMailing = {phone:string;identifier:string;data:{nome:string;credor:string}};
+// The provider returns event names as either a comma-separated string or an array.
+// A hook at the correct path but with an obsolete/missing key cannot deliver events.
+export function webhookDiscadorAtivo(data:unknown,base:string,chave:string):boolean {
+ if(!Array.isArray(data)||!chave) return false;
+ const esperado=new URL('/functions/v1/tresc-webhook',base);
+ return data.some(h=>{
+  if(h?.active!==true) return false;
+  const eventos=Array.isArray(h.events)?h.events:typeof h.events==='string'?h.events.split(','):[];
+  if(!eventos.some((e:unknown)=>typeof e==='string'&&e.trim()==='call-was-connected')) return false;
+  try {
+   const url=new URL(h.url);
+   return url.origin===esperado.origin&&url.pathname===esperado.pathname&&url.searchParams.get('k')===chave;
+  } catch {return false;}
+ });
+}
 export function contatosMailing(itens: {cpf:string;nome:string;carteira:string;telefones:string[]}[]):ContatoMailing[] {
  const usados=new Set<string>(); const resultado:ContatoMailing[]=[];
  for(const i of itens) {

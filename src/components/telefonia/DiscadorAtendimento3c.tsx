@@ -6,6 +6,7 @@ import { useTelefoniaAccess } from './Telefonia3c';
 import { Button } from '@/components/ui/button';
 import { ConsultaUmeDialog } from '@/components/inbox/meta/ConsultaUmeDialog';
 type Chamada={user_id:string;chamada_id:string;cpf:string;conectado_em:string;recebido_em:string};
+export function receberFichaAutomaticamente(parametro:string|null) { return parametro!=='0'; }
 export function DiscadorAtendimento3c({ativo,onAtivo,onFicha}:{ativo:boolean;onAtivo:(v:boolean)=>void;onFicha:(cpf:string)=>void}) {
  const {user}=useAuth();const {ligar}=useTelefoniaAccess();const qc=useQueryClient();
  const [visivel,setVisivel]=useState(!document.hidden);const [status,setStatus]=useState('Desativada');

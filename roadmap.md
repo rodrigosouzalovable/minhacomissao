@@ -177,6 +177,7 @@
 - [x] Dez testes passaram, compilação OK e rotina disponibilizada. Nenhuma mensagem real enviada durante as verificações.
 
 ## Telefonia 3C Plus
+- [x] Campanha/lista existentes salvas e webhook ativo reconhecido; recepção automática ao abrir CobMais, com pausa preservada em pesquisa/limpar. 31 testes e navegador passaram, sem enviar contatos ou ligar, conforme escolha de 17/12 às 14h14.
 - [x] Fechar gravação direta de campanha sem validação 3C Plus; migração aplicada, função publicada e 15 testes passaram, preservando leitura autorizada e ativação bloqueada.
 - [x] Conferir o link /developers/docs fornecido: redireciona para /developers/auth; orientar envio das seções de listas, vínculo à campanha e eventos autenticados com agente/ramal, sem credenciais.
 - [x] Ligações individuais no Inbox/CobMais, configuração admin de ramais e conexão segura 3C Plus; 16 testes passaram, painel real e cliques simulados conferidos, bloqueio total e conversa não autorizada recusados pela função publicada. Nenhuma ligação real.
@@ -186,7 +187,8 @@
 - [x] Preparação autorizada do Discador CobMais: aba, campanha verificada pela API, ramal, carteira inteira paginada com bloqueios, atalhos de ficha/calculadora; banco e função impedem ativar/envio real. 35 testes passaram; navegador conferiu campanha, duas páginas, ficha e calculadora, sem salvar campanha ou enviar listas.
 - [x] Discador: envio em lotes para listas existentes, seleção validada pela 3C Plus, cursor/contagens na reserva atômica, deduplicação por sufixo e conferência em falha inconclusiva; 48 testes passaram, listas reais e prévia conferidas no navegador. Nenhum contato enviado ou ligação real iniciada nos testes.
 - [x] Discador: receptor existente autenticado, resposta antes do processamento, chamada vinculada à campanha/importação/agente e RLS individual; simulação no navegador abriu CPF/ficha/calculadora com consulta real e pesquisa/limpar preservaram a recepção. Dois achados da revisão corrigidos; sem novos agendamentos.
-- [ ] Discador: cadastro call-was-connected no painel 3C Plus aguarda configuração do proprietário com a URL existente em Relatórios; consulta real retornou cadastrado=false. Validar depois o primeiro evento real, incluindo campos internos do mailing e horário, sem ligações reais de teste nesta etapa.
+- [x] Discador: cadastro call-was-connected confirmado ativo na 3C Plus em 17/12; parser corrigido para eventos separados por vírgula e chave exata.
+- [ ] Discador: validar primeiro evento real e conexão do áudio/ramal; envio da carteira e chamadas reais não autorizados pelo proprietário nesta etapa.
 - [ ] Discador: criação automática de lista aguarda corpo completo/etapa de arquivo da documentação. Ativação/login automático da telefonia aguarda documentação e validação, sem chamadas reais de teste.
 
 ## Nova API de cobrança UME

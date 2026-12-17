@@ -1,5 +1,5 @@
 import { Discador3c } from '@/components/telefonia/Discador3c';
-import { DiscadorAtendimento3c } from '@/components/telefonia/DiscadorAtendimento3c';
+import { DiscadorAtendimento3c, receberFichaAutomaticamente } from '@/components/telefonia/DiscadorAtendimento3c';
 import { Ligar3c, ConfigurarTelefonia3c, useTelefoniaAccess } from '@/components/telefonia/Telefonia3c';
 import { useState, FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -66,14 +66,14 @@ function Pesquisa() {
   const buscar = (e: FormEvent) => {
     e.preventDefault();
     const p = new URLSearchParams();
-    if (params.get('atender') === '1') p.set('atender', '1');
+    if (params.has('atender')) p.set('atender', params.get('atender')!);
     Object.entries(form).forEach(([k, v]) => v && v !== 'todos' && p.set(k, v.trim()));
     setParams(p);
   };
   const limpar = () => {
     setForm(Object.fromEntries(CAMPOS.map((c) => [c, c === 'credor' || c === 'acordo' ? 'todos' : ''])));
     const p = new URLSearchParams();
-    if (params.get('atender') === '1') p.set('atender', '1');
+    if (params.has('atender')) p.set('atender', params.get('atender')!);
     setParams(p);
   };
   const set = (k: string) => (e: any) => setForm((f) => ({ ...f, [k]: typeof e === 'string' ? e : e.target.value }));
@@ -422,7 +422,7 @@ export default function Cobmais() {
     <AppLayout>
       <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
         <div className="flex items-center justify-between gap-2"><h1 className="text-2xl font-semibold">COBMAIS</h1><ConfigurarTelefonia3c /></div>
-        {podeDiscador&&<DiscadorAtendimento3c ativo={params.get('atender')==='1'} onAtivo={v=>setParams(p=>{const next=new URLSearchParams(p);if(v)next.set('atender','1');else next.delete('atender');return next;})} onFicha={cpf=>setParams(p=>{const next=new URLSearchParams(p);next.set('ficha',cpf);next.set('aba','carteira');return next;})}/>}
+        {podeDiscador&&<DiscadorAtendimento3c ativo={receberFichaAutomaticamente(params.get('atender'))} onAtivo={v=>setParams(p=>{const next=new URLSearchParams(p);next.set('atender',v?'1':'0');return next;})} onFicha={cpf=>setParams(p=>{const next=new URLSearchParams(p);next.set('ficha',cpf);next.set('aba','carteira');return next;})}/>}
         <Tabs value={podeDiscador && params.get('aba')==='discador'?'discador':'carteira'} onValueChange={v=>setParams(p=>{const next=new URLSearchParams(p);next.set('aba',v);return next;})}>
           <TabsList><TabsTrigger value="carteira">Carteira</TabsTrigger>{podeDiscador&&<TabsTrigger value="discador">Discador</TabsTrigger>}</TabsList>
           <TabsContent value="carteira">{ficha ? <Ficha cpf={ficha} /> : <><Resumo /><Pesquisa /></>}</TabsContent>

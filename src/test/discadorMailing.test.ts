@@ -1,8 +1,23 @@
 import {describe,it,expect} from 'vitest';
-import {contatosMailing,listasSeguras,resultadoMailing} from '../../supabase/functions/discador-3c/mailing';
+import {contatosMailing,listasSeguras,resultadoMailing,webhookDiscadorAtivo} from '../../supabase/functions/discador-3c/mailing';
 import {extrairChamadaConectada} from '../../supabase/functions/_shared/discador-chamada';
 const agora=Date.parse('2026-12-17T16:00:00Z');
 const evento=()=>({'call-was-connected':{agent:{id:192731},campaignId:272316,call:{id:'chamada-1',connected_time:'2026-12-17T16:00:00Z'},mailing:{phone:'5562981234567',identifier:'70112771459'}}});
+describe('Cadastro do webhook',()=>{
+ const base='https://example.test';
+ const hook=(events:unknown)=>({active:true,url:base+'/functions/v1/tresc-webhook?k=chave-teste',events});
+ it('reconhece eventos separados por vírgula como a 3C Plus retorna',()=>expect(webhookDiscadorAtivo([hook('call-history-was-created, call-was-connected')],base,'chave-teste')).toBe(true));
+ it('mantém compatibilidade com eventos em lista',()=>expect(webhookDiscadorAtivo([hook(['call-was-connected'])],base,'chave-teste')).toBe(true));
+ it('recusa chave antiga',()=>expect(webhookDiscadorAtivo([hook('call-was-connected')],base,'nova-chave')).toBe(false));
+ it('recusa evento desativado ou diferente',()=>{
+  expect(webhookDiscadorAtivo([{...hook('call-was-connected'),active:false}],base,'chave-teste')).toBe(false);
+  expect(webhookDiscadorAtivo([hook('call-history-was-created')],base,'chave-teste')).toBe(false);
+ });
+ it('recusa outro destino e chave ausente',()=>{
+  expect(webhookDiscadorAtivo([{...hook('call-was-connected'),url:'https://outro.test/functions/v1/tresc-webhook?k=chave-teste'}],base,'chave-teste')).toBe(false);
+  expect(webhookDiscadorAtivo([hook('call-was-connected')],base,'')).toBe(false);
+ });
+});
 describe('Mailing UME/Odres',()=>{
  it('envia telefone oficial e CPF sem inventar valores de proposta',()=>expect(contatosMailing([{cpf:'70112771459',nome:'Cliente',carteira:'201845262',telefones:['62981234567']}])).toEqual([{phone:'5562981234567',identifier:'70112771459',data:{nome:'Cliente',credor:'UME'}}]));
  it('usa um telefone por CPF e deduplica por sufixo no lote',()=>expect(contatosMailing([{cpf:'70112771459',nome:'A',carteira:'201845262',telefones:['62981234567','62982222222']},{cpf:'00092727123',nome:'B',carteira:'217490215',telefones:['6281234567']}])).toHaveLength(1));

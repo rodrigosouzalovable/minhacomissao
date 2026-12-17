@@ -4,7 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { requireCaller, asCaller } from '../_shared/auth-guard.ts';
 import { OWNER, campanhasSeguras } from './regras.ts';
 import { provider } from './provider.ts';
-import { listasSeguras } from './mailing.ts';
+import { listasSeguras, webhookDiscadorAtivo } from './mailing.ts';
 import { enviarLote } from './enviar.ts';
 const schema = z.discriminatedUnion('acao', [
   z.object({acao:z.literal('config')}),
@@ -43,11 +43,9 @@ Deno.serve(async req=>{
     if(body.acao==='eventos') {
       const out=await provider('/webhook_events');
       if(!Array.isArray(out.data)) throw new Error('Não foi possível confirmar os eventos cadastrados na 3C Plus.');
-      const base=new URL(Deno.env.get('SUPABASE_URL')!);
-      const hooks=out.data.filter((h:any)=>{try{const u=new URL(h.url);return u.origin===base.origin&&u.pathname==='/functions/v1/tresc-webhook';}catch{return false;}});
-      const {data:cfg,error}=await server.from('tresc_config').select('ultimo_webhook_em,ultimo_webhook_tipo').limit(1).maybeSingle();
+      const {data:cfg,error}=await server.from('tresc_config').select('webhook_key,ultimo_webhook_em,ultimo_webhook_tipo').limit(1).maybeSingle();
       if(error) throw new Error('Não foi possível consultar o último evento.');
-      return json({cadastrado:hooks.some((h:any)=>h.active===true&&Array.isArray(h.events)&&h.events.includes('call-was-connected')),ultimo:cfg?.ultimo_webhook_em??null});
+      return json({cadastrado:webhookDiscadorAtivo(out.data,Deno.env.get('SUPABASE_URL')!,cfg?.webhook_key??''),ultimo:cfg?.ultimo_webhook_em??null});
     }
     if(body.acao==='listas') {
       if(!(await campanhas()).some(c=>c.id===body.campanha_id)) return json({error:'Campanha não encontrada.'},400);
