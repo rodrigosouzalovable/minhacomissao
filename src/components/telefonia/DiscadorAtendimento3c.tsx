@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useTelefoniaAccess } from './Telefonia3c';
-import { Button } from '@/components/ui/button';
+import { DiscadorWidget3c } from './DiscadorWidget3c';
 import { ConsultaUmeDialog } from '@/components/inbox/meta/ConsultaUmeDialog';
 type Chamada={user_id:string;chamada_id:string;cpf:string;conectado_em:string;recebido_em:string};
 export function receberFichaAutomaticamente(parametro:string|null) { return parametro!=='0'; }
@@ -37,9 +37,9 @@ export function DiscadorAtendimento3c({ativo,onAtivo,onFicha}:{ativo:boolean;onA
   vista.current.add(c.chamada_id);callback.current(c.cpf);setCalcular(c);
  },[chamada.data,habilitado,user?.id]);
  if(!ligar)return null;
- return <div className="rounded border p-3 space-y-2">
-  <div className="flex flex-wrap items-center gap-3"><Button variant={ativo?'secondary':'outline'} onClick={()=>onAtivo(!ativo)}>{ativo?'Desativar ficha automática':'Ativar ficha automática'}</Button><span role="status" className="text-sm">Ficha automática: {status}</span></div>
-  <p className="text-xs text-muted-foreground">Mantenha seu ramal conectado à campanha na 3C Plus. Este botão recebe chamadas; não liga nem faz login no discador.</p>
+ return <div className="rounded border bg-muted/40 p-3 space-y-2">
+  <p role="status" className="text-sm">{ativo?'Aguardando a ficha do cliente pelo Discador. Conecte seu ramal na janela oficial.':'Recebimento de fichas desativado. Isso não pausa as ligações na 3C Plus.'}</p>
+  <DiscadorWidget3c ativo={ativo} status={status} onAtivo={onAtivo}/>
   {chamada.error&&<p role="alert" className="text-sm text-destructive">{chamada.error.message}</p>}
   <ConsultaUmeDialog key={calcular?.chamada_id??'sem-chamada'} open={!!calcular} onOpenChange={v=>{if(!v)setCalcular(null);}} cpfInicial={calcular?.cpf}/>
  </div>;

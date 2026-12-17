@@ -1,0 +1,14 @@
+import {beforeEach,it,expect,vi} from 'vitest';
+import {render,screen,cleanup,fireEvent} from '@testing-library/react';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {ACESSO_3C_URL,DiscadorWidget3c} from '@/components/telefonia/DiscadorWidget3c';
+const m=vi.hoisted(()=>({read:vi.fn(),eq:vi.fn()}));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:'operador'}})}));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{from:()=>({select:()=>({eq:m.eq})})}}));
+beforeEach(()=>{cleanup();vi.restoreAllMocks();m.read.mockReset();m.eq.mockReset();m.eq.mockReturnValue({maybeSingle:m.read});m.read.mockResolvedValue({data:{agente_nome:'Operador',ramal:1001}});});
+function show(ativo=true){const onAtivo=vi.fn();render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><DiscadorWidget3c ativo={ativo} status="Ativa" onAtivo={onAtivo}/></QueryClientProvider>);return onAtivo;}
+it('não confunde ficha ativa com disponibilidade da telefonia',()=>{show();expect(screen.getByText('Telefonia: login não confirmado')).toBeVisible();expect(screen.getByRole('button',{name:'Login no discador'})).toBeDisabled();expect(screen.getByRole('button',{name:'Pausa na telefonia'})).toBeDisabled();});
+it('abre apenas a janela oficial sem token e não confirma login',()=>{const abrir=vi.spyOn(window,'open').mockReturnValue(null);show();fireEvent.click(screen.getByRole('button',{name:'Abrir acesso oficial da 3C Plus'}));expect(abrir).toHaveBeenCalledTimes(1);expect(abrir).toHaveBeenCalledWith(ACESSO_3C_URL,'_blank','popup,width=420,height=640,noopener,noreferrer');expect(screen.getByText('Telefonia: login não confirmado')).toBeVisible();});
+it('consulta automaticamente somente o vínculo do usuário atual',async()=>{show();expect(await screen.findByText('Operador · Ramal 1001')).toBeVisible();expect(m.eq).toHaveBeenCalledWith('user_id','operador');});
+it('pausa apenas a recepção de fichas sem comandar a telefonia',()=>{const onAtivo=show();fireEvent.click(screen.getByRole('button',{name:'Desativar ficha automática'}));expect(onAtivo).toHaveBeenCalledTimes(1);expect(onAtivo).toHaveBeenCalledWith(false);expect(screen.getByText('Pausa solicitada apenas para as fichas; a telefonia não foi pausada.')).toBeVisible();});
+it('pode recolher e expandir sem alterar recepção',()=>{const onAtivo=show();fireEvent.click(screen.getByRole('button',{name:'Recolher painel do Discador'}));expect(screen.queryByRole('button',{name:'Login no discador'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Expandir painel do Discador'}));expect(screen.getByRole('button',{name:'Login no discador'})).toBeDisabled();expect(onAtivo).not.toHaveBeenCalled();});

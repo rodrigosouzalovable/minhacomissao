@@ -6,7 +6,7 @@ const m=vi.hoisted(()=>({permitido:true,row:null as any,read:vi.fn(),channel:vi.
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:'operador'}})}));
 vi.mock('@/components/telefonia/Telefonia3c',()=>({useTelefoniaAccess:()=>({ligar:m.permitido})}));
 vi.mock('@/components/inbox/meta/ConsultaUmeDialog',()=>({ConsultaUmeDialog:({open,cpfInicial}:any)=>open?<div>Calculadora {cpfInicial}</div>:null}));
-vi.mock('@/integrations/supabase/client',()=>({supabase:{from:()=>({select:()=>({eq:()=>({maybeSingle:m.read})})}),channel:m.channel,removeChannel:m.remove}}));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{from:(table:string)=>({select:()=>({eq:()=>({maybeSingle:table==='telefonia_3c_vinculos'?async()=>({data:{agente_nome:'Operador',ramal:1001}}):m.read})})}),channel:m.channel,removeChannel:m.remove}}));
 beforeEach(()=>{cleanup();m.permitido=true;m.row=null;m.read.mockReset();m.channel.mockReset();m.on.mockReset();m.remove.mockReset();m.subscribe.mockReset();m.read.mockImplementation(async()=>({data:m.row}));const chain={on:m.on,subscribe:m.subscribe};m.channel.mockReturnValue(chain);m.on.mockReturnValue(chain);m.subscribe.mockImplementation((fn:any)=>{fn('SUBSCRIBED');return chain;});});
 function show(ativo=true){const ficha=vi.fn(),at=vi.fn();const view=render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><DiscadorAtendimento3c ativo={ativo} onAtivo={at} onFicha={ficha}/></QueryClientProvider>);return {ficha,at,...view};}
 it('somente se conecta quando operador opta por receber fichas',()=>{show(false);expect(m.channel).not.toHaveBeenCalled();expect(m.read).not.toHaveBeenCalled();});
