@@ -1,12 +1,13 @@
 // Acordo parcelado UME pela API oficial (/renegotiations), usando os installmentIds
 // gravados pelos arquivos diários do SFTP. Efetivar exige simulação prévia e confirmação explícita.
-import { requireCaller, callerCanAccessUmeCpf } from '../_shared/auth-guard.ts';
+import { requireCaller, callerCanAccessUmeCpf, asCaller, type Caller } from '../_shared/auth-guard.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'https://esm.sh/zod@3.23.8';
 import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { traduzirErroUme } from '../_shared/ume-erros.ts';
 import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
+import { erroComprovacaoRegistroUme, erroRegraComercialUme, totalAcordoOficialUme } from '../_shared/ume-acordo-regras.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -16,25 +17,101 @@ const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
 const cpfZ = z.string().transform((v) => v.replace(/\D/g, '').padStart(11, '0')).refine((v) => v.length === 11, 'CPF inválido');
+const RegistroLocal = z.object({
+  nome: z.string().trim().min(3).max(160),
+  telefone: z.string().transform((v) => v.replace(/\D/g, '')).refine((v) => v.length >= 10 && v.length <= 13, 'Telefone inválido'),
+  diasAtraso: z.number().int().min(1).max(9999),
+  empresa: z.enum(['mundo_da_moda', 'odres_cred']),
+  operadorId: z.string().uuid().nullish(),
+  telefoneConfirmado: z.literal(true),
+});
 const Body = z.discriminatedUnion('acao', [
   z.object({ acao: z.literal('carregar'), cpf: cpfZ, conversaId: z.string().uuid().nullish(), forcar: z.boolean().optional() }),
   z.object({
     acao: z.enum(['simular', 'efetivar']),
     cpf: cpfZ,
-    numeroParcelas: z.number().int().min(1).max(24),
+    numeroParcelas: z.number().int().min(1).max(18),
     primeiroVencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     desconto: z.number().min(0),
     juros: z.number().min(0).max(8).default(0),
-    totalAlvo: z.number().positive().optional(),
+    totalAlvo: z.number().positive(),
     confirmar: z.boolean().optional(),
     forcar: z.boolean().optional(),
     conversaId: z.string().uuid().nullish(),
+    registro: RegistroLocal.optional(),
+  }),
+  z.object({
+    acao: z.literal('registrar'),
+    cpf: cpfZ,
+    nome: z.string().trim().min(3).max(160),
+    telefone: z.string().transform((v) => v.replace(/\D/g, '')).refine((v) => v.length >= 10 && v.length <= 13, 'Telefone inválido'),
+    total: z.number().positive(),
+    parcelas: z.number().int().min(1).max(18),
+    primeiroVencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    diasAtraso: z.number().int().min(1).max(9999),
+    empresa: z.enum(['mundo_da_moda', 'odres_cred']),
+    operadorId: z.string().uuid().nullish(),
+    renegotiationId: z.string().trim().min(1).max(200),
+    payments: z.array(z.object({
+      number: z.number().int().min(1).max(18), paymentId: z.string().trim().min(1).max(200),
+      value: z.number().positive().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    })).min(1).max(18),
+    conversaId: z.string().uuid().nullish(),
+    origem: z.enum(['calculadora', 'inbox']).default('calculadora'),
   }),
 ]);
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+async function validarRegrasComerciais(
+  db: any,
+  caller: Caller,
+  cpf: string,
+  parcelas: number,
+  total: number,
+): Promise<Response | null> {
+  if (caller.kind !== 'user') return json({ success: false, error: 'usuario_obrigatorio', message: 'Entre com seu usuário para lançar um acordo.' }, 403);
+  const { data: config, error: erroTeto } = await asCaller(caller).rpc('obter_teto_ume_equipe');
+  const teto = Number((config as Record<string, unknown> | null)?.max_parcelas);
+  if (erroTeto || !Number.isInteger(teto) || teto < 1 || teto > 18) {
+    return json({ success: false, error: 'teto_indisponivel', message: 'Não foi possível confirmar o limite de parcelas da sua equipe.' }, 403);
+  }
+  if (parcelas > teto) return json({ success: false, error: 'teto_equipe', message: `Sua equipe pode lançar no máximo ${teto} parcelas.` }, 200);
+  const consulta = await consultarUme(db, cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true }).catch(() => null);
+  const principal = Number(consulta?.valorSemJuros);
+  const erro = erroRegraComercialUme(principal, parcelas, total);
+  if (erro) return json({ success: false, error: 'regra_comercial', message: erro });
+  return null;
+}
+
 import { contaUmeDoUsuario, alvoUme, usaContaUnica } from '../_shared/ume-conta.ts';
+
+async function efetivacaoPendente(db: any, caller: Caller, cpf: string) {
+  if (caller.kind !== 'user') return null;
+  const conta = await contaUmeDoUsuario(db, caller.userId);
+  const { data: logs, error: erroLogs } = await db.from('ume_acordo_api_log')
+    .select('resposta, parcelas, primeiro_vencimento')
+    .eq('user_id', caller.userId).eq('cpf', cpf).eq('acao', 'efetivar').eq('sucesso', true)
+    .order('criado_em', { ascending: false }).limit(10);
+  if (erroLogs) throw new Error('Não foi possível verificar uma efetivação anterior; nenhuma nova efetivação foi autorizada.');
+  for (const log of logs ?? []) {
+    const resultado = log.resposta as Record<string, unknown> | null;
+    const solicitado = resultado?.solicitado as Record<string, unknown> | undefined;
+    const renegotiationId = String(resultado?.renegotiationId ?? '');
+    if (!renegotiationId || solicitado?.conta !== conta) continue;
+    const total = totalAcordoOficialUme(resultado);
+    if (total == null) continue;
+    const { data: local, error: erroLocal } = await db.from('acordos').select('id, termo_formalizacao_status')
+      .eq('ume_renegotiation_id', renegotiationId).limit(1).maybeSingle();
+    if (erroLocal) throw new Error('Não foi possível verificar o registro local; nenhuma nova efetivação foi autorizada.');
+    return {
+      resultado, total, parcelas: Number(log.parcelas), primeiroVencimento: String(log.primeiro_vencimento).slice(0, 10),
+      acordoLocalId: local?.id ?? null, termoStatus: local?.termo_formalizacao_status ?? null,
+      registro: solicitado?.registro ?? null,
+    };
+  }
+  return null;
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -51,6 +128,43 @@ Deno.serve(async (req) => {
     if (!parsed.success) return json({ error: parsed.error.flatten() }, 400);
     const b = parsed.data;
     if (!(await callerCanAccessUmeCpf(__caller, b.cpf))) return json({ error: 'Sem permissão para este cliente' }, 403);
+
+    if (b.acao === 'registrar') {
+      if (__caller.kind !== 'user') return json({ success: false, error: 'usuario_obrigatorio' }, 403);
+      const { data: comprovacao } = await db.from('ume_acordo_api_log').select('id, resposta, parcelas, primeiro_vencimento')
+        .eq('user_id', __caller.userId).eq('cpf', b.cpf).eq('acao', 'efetivar').eq('sucesso', true)
+        .filter('resposta->>renegotiationId', 'eq', b.renegotiationId).order('criado_em', { ascending: false }).limit(1).maybeSingle();
+      if (!comprovacao?.id) return json({ success: false, error: 'efetivacao_nao_comprovada', message: 'Não localizei uma efetivação oficial sua com este identificador. Nenhum acordo local foi criado.' }, 403);
+      const divergencia = erroComprovacaoRegistroUme(comprovacao, b);
+      if (divergencia === 'termos_divergentes') {
+        return json({ success: false, error: divergencia, message: 'Total, parcelas ou vencimento não conferem com a efetivação oficial. Nenhum acordo local foi criado.' }, 403);
+      }
+      if (divergencia === 'parcelas_divergentes') {
+        return json({ success: false, error: divergencia, message: 'Os identificadores, valores ou datas das parcelas não conferem com a efetivação oficial. Nenhum acordo local foi criado.' }, 403);
+      }
+      if (!__caller.isAdmin) {
+        const { data: atraso, error: erroAtraso } = await asCaller(__caller).rpc('novo_acordo_dados_sftp', { p_cpf: b.cpf });
+        const oficial = Number((atraso as Record<string, unknown> | null)?.dias_atraso);
+        if (erroAtraso || (atraso as any)?.encontrado !== true || !Number.isInteger(oficial) || oficial !== b.diasAtraso) {
+          return json({ success: false, error: 'atraso_divergente', message: 'Os dias de atraso não conferem com a carteira. Atualize a consulta ou solicite ao administrador.' }, 403);
+        }
+      }
+      const { data: registrado, error: erroRegistro } = await db.rpc('registrar_acordo_ume_api', { p_dados: {
+        cpf: b.cpf, nome: b.nome, telefone: b.telefone, total: b.total, parcelas: b.parcelas,
+        primeiroVencimento: b.primeiroVencimento, diasAtraso: b.diasAtraso, empresa: b.empresa,
+        operadorId: b.operadorId ?? null, renegotiationId: b.renegotiationId, payments: b.payments,
+        conversaId: b.conversaId ?? null, origem: b.origem, solicitanteId: __caller.userId,
+      } });
+      if (erroRegistro) return json({ success: false, error: 'registro_local_falhou', message: erroRegistro.message });
+      return json({ success: true, ...(registrado as Record<string, unknown>) });
+    }
+
+    const pendente = b.acao === 'carregar' ? await efetivacaoPendente(db, __caller, b.cpf) : null;
+    if (b.acao !== 'carregar') {
+      if (b.acao === 'efetivar' && !b.registro) return json({ success: false, error: 'dados_locais_obrigatorios', message: 'Confirme os dados do cliente antes de efetivar.' }, 400);
+      const recusa = await validarRegrasComerciais(db, __caller, b.cpf, b.numeroParcelas, b.totalAlvo);
+      if (recusa) return recusa;
+    }
     const { data: cli } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira, data_lote').eq('cpf', b.cpf).maybeSingle();
     if (!cli?.borrower_id) {
       // Fora do arquivo do dia: busca o cadastro online da UME (cache 12h) para permitir boleto e lançamento.
@@ -66,7 +180,7 @@ Deno.serve(async (req) => {
             if (ac?.empresa === 'odres_cred') carteira = 'odres';
             else if (ac?.empresa) carteira = 'ume';
           }
-          return json({ success: true, online: true, cliente: { borrowerId: c.borrowerId, nome: c.nome || null, carteira, dataLote: c.consultadoEm.slice(0, 10), diasAtraso: c.diasAtraso }, parcelas: [], totalAberto: Number(c.valorSemJuros ?? 0) });
+          return json({ success: true, online: true, cliente: { borrowerId: c.borrowerId, nome: c.nome || null, carteira, dataLote: c.consultadoEm.slice(0, 10), diasAtraso: c.diasAtraso }, parcelas: [], totalAberto: Number(c.valorSemJuros ?? 0), pendente });
         }
       }
       const hojeLog = new Date().toISOString().slice(0, 10);
@@ -86,7 +200,7 @@ Deno.serve(async (req) => {
     const totalAberto = round2(parcelas.reduce((s, p) => s + Number(p.valor ?? 0), 0));
 
     if (b.acao === 'carregar') {
-      return json({ success: true, cliente: { borrowerId: String(cli.borrower_id), nome: cli.nome, carteira: cli.carteira, dataLote: cli.data_lote }, parcelas, totalAberto });
+      return json({ success: true, cliente: { borrowerId: String(cli.borrower_id), nome: cli.nome, carteira: cli.carteira, dataLote: cli.data_lote }, parcelas, totalAberto, pendente });
     }
 
     if (!parcelas.length) return json({ success: false, error: 'sem_parcelas', message: 'Nenhuma parcela em aberto deste CPF no último arquivo.' });
@@ -148,7 +262,8 @@ Deno.serve(async (req) => {
     await db.from('ume_acordo_api_log').insert({
       user_id: u.user.id, cpf: b.cpf, borrower_id: corpo.borrowerId, conversa_id: b.conversaId ?? null,
       ambiente, acao: b.acao, parcelas: b.numeroParcelas, primeiro_vencimento: b.primeiroVencimento,
-      desconto: corpo.monetaryDiscount, juros: corpo.interestRate, installment_ids: ids, sucesso: r.ok, resposta: r.data as never,
+      desconto: corpo.monetaryDiscount, juros: corpo.interestRate, installment_ids: ids, sucesso: r.ok,
+      resposta: { ...(r.data as Record<string, unknown> ?? {}), solicitado: { totalAlvo: b.totalAlvo, numeroParcelas: b.numeroParcelas, primeiroVencimento: b.primeiroVencimento, conta, registro: b.registro } } as never,
     });
 
     if (!r.ok) {

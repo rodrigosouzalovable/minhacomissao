@@ -271,6 +271,10 @@
 - [x] Negociação UME/Odres: dúvidas respondidas sem repetir data/confirmação; confirmação em linguagem comum; pedido de opções apresenta a proposta; avisos do WhatsApp ignorados.
 - [x] 146 testes passaram (conversa do Victor reproduzida); cinco funções publicadas; chamada publicada com aviso de ligação retornou sem envio. Nenhuma mensagem, acordo ou PIX real criado; a resposta livre a dúvidas depende do próximo atendimento real para ser observada.
 
+## Calculadora UME — lançamento de acordos pela API
+- [ ] Adaptar a calculadora para efetivar UME/Odres pela API oficial, registrar localmente de forma atômica e concluir a formalização, sem mensagens ou cobranças automáticas.
+- [ ] Validar limites por equipe, simulação atualizada, prevenção de duplicidade e retomada local sem repetir efetivação; testes simulados, sem operações reais.
+
 ## Economia das campanhas — 17/12/2026
 - [x] Aplicar teto UME 1.500, Odres 6.000 e seleção econômica própria; migração aplicada, parceiros e lembretes preservados.
 - [x] Carteira às 09h30/14h: manhã própria 170, complemento 134 remarcado e extras 145/167 desativados; outras rotinas preservadas.

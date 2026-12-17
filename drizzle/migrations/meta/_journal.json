@@ -2353,6 +2353,20 @@
       "when": 1797526297216,
       "tag": "0335_discador_reserva_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 336,
+      "version": "7",
+      "when": 1797545916277,
+      "tag": "0336_registrar_acordo_ume_api_calculadora",
+      "breakpoints": true
+    },
+    {
+      "idx": 337,
+      "version": "7",
+      "when": 1797546144847,
+      "tag": "0337_proteger_registro_acordo_ume_api",
+      "breakpoints": true
     }
   ]
 }

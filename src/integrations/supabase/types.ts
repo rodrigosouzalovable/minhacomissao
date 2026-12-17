@@ -16406,6 +16406,7 @@ export type Database = {
         Args: { p_token: string }
         Returns: boolean
       }
+      registrar_acordo_ume_api: { Args: { p_dados: Json }; Returns: Json }
       registrar_auto_resposta_geral: {
         Args: {
           _cidade?: string

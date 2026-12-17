@@ -6,8 +6,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Search, RefreshCw, Copy, Send, Barcode, Settings2, ChevronDown, ChevronUp, AlarmClock } from 'lucide-react';
+import { Loader2, Search, RefreshCw, Copy, Send, Barcode, Settings2, ChevronDown, ChevronUp, AlarmClock, FileCheck2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { preencherModelo, estenderParcelasUme, carregarOpcoes, opcoesDeJson, filtrarTextoPadrao, modeloDoCredor, CREDORES_PROPOSTA, type CredorProposta, type ModeloCredor, type DadosProposta, type OpcoesProposta } from '@/lib/umePropostaModelo';
@@ -15,6 +16,10 @@ import { ConfigurarModeloUmeDialog } from './ConfigurarModeloUmeDialog';
 import { UmeLoginBox, type SessaoUmeAtendente } from './UmeLoginBox';
 import { identificarCredorPorCpf } from '@/lib/credorPorCpf';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { AcordoUmeApiDialog } from './AcordoUmeApiDialog';
+import { propostaDaCalculadora } from '@/lib/umeAcordoApi';
+import type { PropostaPortal } from '@/lib/umePropostaPortal';
 
 interface ParcelaAtualizada {
   boleto: BoletoUme;
@@ -227,6 +232,9 @@ export function ConsultaUmeDialog({
   const [boletoLoading, setBoletoLoading] = useState(false);
   const [vencimentoBoleto, setVencimentoBoleto] = useState(vencimentoPadrao);
   const [configOpen, setConfigOpen] = useState(false);
+  const [acordoOpen, setAcordoOpen] = useState(false);
+  const [propostaAcordo, setPropostaAcordo] = useState<PropostaPortal | null>(null);
+  const [parcelasAcordo, setParcelasAcordo] = useState<number | null>(null);
   const [credor, setCredor] = useState<CredorProposta>('ume');
   const [modelos, setModelos] = useState<Partial<Record<CredorProposta, ModeloCredor>>>({});
   const { texto: modelo, opcoes } = modeloDoCredor(modelos, credor);
@@ -336,6 +344,8 @@ export function ConsultaUmeDialog({
     setCpf(inicial);
     setConsulta(null);
     setErro('');
+    setAcordoOpen(false);
+    setPropostaAcordo(null);
     setCredor('ume');
     if (inicial.length === 11 && tetoPronto) {
       void consultar(inicial, false);
@@ -418,9 +428,26 @@ export function ConsultaUmeDialog({
 
   const t = consulta && tetoPronto ? tabelaComParcelas(consulta, tabela, teto) : null;
   const base10 = consulta ? baseSemJuros10(consulta) : null;
-
+  const opcoesAcordo = (t?.parcelas ?? []).filter((p) => p.parcelas === 1 || p.valorParcela >= 100);
+  const numeroAcordo = opcoesAcordo.some((p) => p.parcelas === parcelasAcordo) ? parcelasAcordo! : opcoesAcordo[0]?.parcelas ?? null;
+  const opcaoAcordo = opcoesAcordo.find((p) => p.parcelas === numeroAcordo) ?? null;
+  const totalAcordo = consulta && opcaoAcordo
+    ? tabela === 'sem_juros_10'
+      ? opcaoAcordo.parcelas === 1 ? consulta.valorSemJuros : base10
+      : (opcaoAcordo.parcelas <= 3 ? t?.totalAte3x : t?.total4xMais) ?? round2(opcaoAcordo.valorParcela * opcaoAcordo.parcelas)
+    : null;
+  const abrirLancamento = () => {
+    if (!consulta || !opcaoAcordo || totalAcordo == null) return;
+    setPropostaAcordo(propostaDaCalculadora({
+      cpf: consulta.cpf,
+      credor,
+      opcao: { parcelas: opcaoAcordo.parcelas, valorParcela: opcaoAcordo.valorParcela, total: totalAcordo },
+    }));
+    setAcordoOpen(true);
+  };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
@@ -550,6 +577,19 @@ export function ConsultaUmeDialog({
                   <p className="text-xs text-muted-foreground">É exatamente isso que será enviado. Você pode ajustar antes de enviar.</p>
                 </>
               )}
+            </div>
+            <div className="flex flex-wrap items-end gap-2 rounded border p-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Opção para lançar</Label>
+                <Select value={numeroAcordo ? String(numeroAcordo) : ''} onValueChange={(v) => setParcelasAcordo(Number(v))}>
+                  <SelectTrigger className="w-[170px]" aria-label="Opção para lançar"><SelectValue placeholder="Escolha as parcelas" /></SelectTrigger>
+                  <SelectContent>{opcoesAcordo.map((p) => <SelectItem key={p.parcelas} value={String(p.parcelas)}>{p.parcelas === 1 ? `À vista — ${fmt(p.valorParcela)}` : `${p.parcelas}x de ${fmt(p.valorParcela)}`}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <Button onClick={abrirLancamento} disabled={!opcaoAcordo || totalAcordo == null}>
+                <FileCheck2 className="mr-2 h-4 w-4" /> Lançar acordo pela API
+              </Button>
+              <p className="w-full text-xs text-muted-foreground">Simulação e confirmação obrigatórias. Nenhum acordo, boleto ou mensagem é feito automaticamente.</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -700,5 +740,18 @@ export function ConsultaUmeDialog({
         )}
       </DialogContent>
     </Dialog>
+    {propostaAcordo && (
+      <AcordoUmeApiDialog
+        open={acordoOpen}
+        onOpenChange={setAcordoOpen}
+        cpfInicial={consulta?.cpf ?? cpf}
+        proposta={propostaAcordo}
+        nomeContato={consulta?.nome ?? null}
+        telefoneContato={consulta?.telefone ?? null}
+        conversaId={conversaId}
+        onEnviar={onEnviar}
+      />
+    )}
+    </>
   );
 }
