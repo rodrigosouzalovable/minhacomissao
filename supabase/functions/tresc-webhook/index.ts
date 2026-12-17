@@ -1,11 +1,9 @@
 // Webhook público da 3C Plus — eventos call-was-connected e call-history-was-created
 // Autenticação por chave própria na query (?k=...), validada contra tresc_config.webhook_key.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.88.0";
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { registrarChamadaDiscador } from '../_shared/discador-chamada.ts';
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -85,9 +83,18 @@ Deno.serve(async (req) => {
     if (key !== String(cfg.webhook_key)) return json({ error: "chave inválida" }, 401);
 
     if (req.method === "GET") return json({ ok: true, pronto: true });
+    if (req.method !== 'POST') return json({error:'Método não permitido'},405);
+    const tamanho=Number(req.headers.get('content-length')||0);
+    if(tamanho>256_000) return json({error:'Evento muito grande'},413);
 
     let payload: any = {};
     try { payload = await req.json(); } catch (_) { payload = {}; }
+    if(!payload || typeof payload!=='object' || Array.isArray(payload)) return json({error:'Evento inválido'},400);
+    const processar=async()=>{
+    // Caller authentication above precedes all work. Only this user's authorized
+    // portfolio mailing can open a card; accounting history remains independent.
+    try { await registrarChamadaDiscador(supabase,payload); }
+    catch { console.error('3C Plus: abertura de ficha não confirmada'); }
 
     // A 3C entrega o evento como CHAVE RAIZ, ex:
     // { "call-history-was-created": { "callHistory": { "_id": ..., ... } } }
@@ -140,18 +147,14 @@ Deno.serve(async (req) => {
     ) ?? deepPhone(c) ?? deepPhone(envelope);
 
     if (!callId || !numero) {
-      console.log("tresc-webhook payload sem id/numero:", JSON.stringify(payload).slice(0, 1500));
+      console.log("tresc-webhook evento sem identificação de ligação");
       await supabase.from("tresc_config")
         .update({ ultimo_webhook_em: new Date().toISOString(), ultimo_webhook_tipo: `${evento} (ignorado)` })
         .eq("id", cfg.id);
       return json({ ok: true, ignorado: true });
     }
 
-    // Amostra de diagnóstico apenas quando pedida explicitamente (?debug=1)
-    const guardarAmostra = url.searchParams.get("debug") === "1";
-    if (guardarAmostra) {
-      console.log("tresc-webhook amostra:", evento, JSON.stringify(c).slice(0, 3000));
-    }
+    const guardarAmostra = false;
 
 
 
@@ -214,6 +217,9 @@ Deno.serve(async (req) => {
       .eq("id", cfg.id);
 
     return json({ ok: true, call_id: callId, evento, hora: linha.hora });
+    };
+    EdgeRuntime.waitUntil(processar().catch(()=>console.error('3C Plus: processamento de evento não concluído')));
+    return json({ok:true,recebido:true});
   } catch (e) {
     console.error("tresc-webhook erro:", e);
     // Responde 200 para a 3C não desativar o webhook por falhas repetidas

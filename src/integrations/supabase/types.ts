@@ -3350,12 +3350,52 @@ export type Database = {
           },
         ]
       }
+      discador_3c_chamada_atual: {
+        Row: {
+          agente_id: number
+          campanha_id: number
+          chamada_id: string
+          conectado_em: string
+          cpf: string
+          recebido_em: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agente_id: number
+          campanha_id: number
+          chamada_id: string
+          conectado_em: string
+          cpf: string
+          recebido_em?: string
+          user_id: string
+        }
+        Update: {
+          agente_id?: number
+          campanha_id?: number
+          chamada_id?: string
+          conectado_em?: string
+          cpf?: string
+          recebido_em?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discador_3c_chamada_atual_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       discador_3c_config: {
         Row: {
           ativo: boolean
           atualizado_em: string
           campanha_id: number
           campanha_nome: string
+          lista_id: number | null
           owner_id: string
         }
         ComputedFields: never
@@ -3364,6 +3404,7 @@ export type Database = {
           atualizado_em?: string
           campanha_id: number
           campanha_nome: string
+          lista_id?: number | null
           owner_id: string
         }
         Update: {
@@ -3371,6 +3412,7 @@ export type Database = {
           atualizado_em?: string
           campanha_id?: number
           campanha_nome?: string
+          lista_id?: number | null
           owner_id?: string
         }
         Relationships: [
@@ -3378,6 +3420,81 @@ export type Database = {
             foreignKeyName: "discador_3c_config_owner_id_fkey"
             columns: ["owner_id"]
             isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      discador_3c_destinos: {
+        Row: {
+          cpf: string
+          importacao_id: string
+          telefone_sufixo: string
+        }
+        ComputedFields: never
+        Insert: {
+          cpf: string
+          importacao_id: string
+          telefone_sufixo: string
+        }
+        Update: {
+          cpf?: string
+          importacao_id?: string
+          telefone_sufixo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discador_3c_destinos_importacao_id_fkey"
+            columns: ["importacao_id"]
+            isOneToOne: false
+            referencedRelation: "discador_3c_importacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      discador_3c_importacoes: {
+        Row: {
+          atualizado_em: string
+          campanha_id: number
+          cursor_cpf: string
+          estado: string
+          examinados: number
+          filtrados: number
+          id: string
+          importados: number
+          lista_id: number
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          campanha_id: number
+          cursor_cpf?: string
+          estado?: string
+          examinados?: number
+          filtrados?: number
+          id?: string
+          importados?: number
+          lista_id: number
+          owner_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          campanha_id?: number
+          cursor_cpf?: string
+          estado?: string
+          examinados?: number
+          filtrados?: number
+          id?: string
+          importados?: number
+          lista_id?: number
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discador_3c_importacoes_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -15008,6 +15125,17 @@ export type Database = {
         Args: { _telefone_sufixo: string }
         Returns: boolean
       }
+      discador_3c_atualizar_chamada: {
+        Args: {
+          p_agente: number
+          p_campanha: number
+          p_chamada: string
+          p_conectado: string
+          p_cpf: string
+          p_user: string
+        }
+        Returns: undefined
+      }
       discador_3c_carteira: {
         Args: { p_depois?: string; p_limite?: number }
         Returns: Json
@@ -15016,6 +15144,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      discador_3c_reservar: { Args: { p_id: string }; Returns: boolean }
+      discador_3c_reservar_destinos: {
+        Args: { p_contatos: Json; p_id: string }
+        Returns: Json
+      }
+      discador_3c_reservar_snapshot: { Args: { p_id: string }; Returns: Json }
       economia_meta_filtrar: { Args: { p_sufixos: string[] }; Returns: Json }
       editar_acordo_proprio: {
         Args: { p_acordo_id: string; p_parcelas?: Json; p_telefone: string }

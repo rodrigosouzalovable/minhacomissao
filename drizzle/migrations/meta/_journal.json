@@ -2339,6 +2339,20 @@
       "when": 1797517053454,
       "tag": "0333_discador_config_server_only",
       "breakpoints": true
+    },
+    {
+      "idx": 334,
+      "version": "7",
+      "when": 1797525878379,
+      "tag": "0334_discador_envio_protegido_e_ficha",
+      "breakpoints": true
+    },
+    {
+      "idx": 335,
+      "version": "7",
+      "when": 1797526297216,
+      "tag": "0335_discador_reserva_snapshot",
+      "breakpoints": true
     }
   ]
 }

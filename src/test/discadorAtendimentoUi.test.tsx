@@ -1,0 +1,18 @@
+import {beforeEach,it,expect,vi} from 'vitest';
+import {render,screen,cleanup,waitFor,fireEvent} from '@testing-library/react';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {DiscadorAtendimento3c} from '@/components/telefonia/DiscadorAtendimento3c';
+const m=vi.hoisted(()=>({permitido:true,row:null as any,read:vi.fn(),channel:vi.fn(),remove:vi.fn(),on:vi.fn(),subscribe:vi.fn()}));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:'operador'}})}));
+vi.mock('@/components/telefonia/Telefonia3c',()=>({useTelefoniaAccess:()=>({ligar:m.permitido})}));
+vi.mock('@/components/inbox/meta/ConsultaUmeDialog',()=>({ConsultaUmeDialog:({open,cpfInicial}:any)=>open?<div>Calculadora {cpfInicial}</div>:null}));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{from:()=>({select:()=>({eq:()=>({maybeSingle:m.read})})}),channel:m.channel,removeChannel:m.remove}}));
+beforeEach(()=>{cleanup();m.permitido=true;m.row=null;m.read.mockReset();m.channel.mockReset();m.on.mockReset();m.remove.mockReset();m.subscribe.mockReset();m.read.mockImplementation(async()=>({data:m.row}));const chain={on:m.on,subscribe:m.subscribe};m.channel.mockReturnValue(chain);m.on.mockReturnValue(chain);m.subscribe.mockImplementation((fn:any)=>{fn('SUBSCRIBED');return chain;});});
+function show(ativo=true){const ficha=vi.fn(),at=vi.fn();const view=render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><DiscadorAtendimento3c ativo={ativo} onAtivo={at} onFicha={ficha}/></QueryClientProvider>);return {ficha,at,...view};}
+it('somente se conecta quando operador opta por receber fichas',()=>{show(false);expect(m.channel).not.toHaveBeenCalled();expect(m.read).not.toHaveBeenCalled();});
+it('parceiro/Amaral não consulta nem assina chamadas',()=>{m.permitido=false;show();expect(screen.queryByRole('button')).toBeNull();expect(m.channel).not.toHaveBeenCalled();expect(m.read).not.toHaveBeenCalled();});
+it('filtra assinatura pelo usuário atual e remove ao sair',async()=>{const v=show();await screen.findByText('Ficha automática: Ativa');expect(m.on).toHaveBeenCalledWith('postgres_changes',expect.objectContaining({filter:'user_id=eq.operador'}),expect.any(Function));v.unmount();expect(m.remove).toHaveBeenCalledTimes(1);});
+it('abre ficha e calculadora apenas para chamada recente do operador',async()=>{m.row={user_id:'operador',chamada_id:'c1',cpf:'70112771459',conectado_em:new Date().toISOString()};const v=show();await screen.findByText('Calculadora 70112771459');expect(v.ficha).toHaveBeenCalledOnce();expect(v.ficha).toHaveBeenCalledWith('70112771459');});
+it('não abre a ficha de outro operador',async()=>{m.row={user_id:'outro',chamada_id:'c1',cpf:'70112771459',conectado_em:new Date().toISOString()};const v=show();await waitFor(()=>expect(m.read).toHaveBeenCalled());expect(v.ficha).not.toHaveBeenCalled();});
+it('não reabre chamada antiga ao ativar atendimento',async()=>{m.row={user_id:'operador',chamada_id:'antiga',cpf:'70112771459',conectado_em:new Date(Date.now()-120000).toISOString()};const v=show();await waitFor(()=>expect(m.read).toHaveBeenCalled());expect(v.ficha).not.toHaveBeenCalled();});
+it('botão de recebimento não faz login ou dispara chamada',()=>{const v=show(false);fireEvent.click(screen.getByRole('button',{name:'Ativar ficha automática'}));expect(v.at).toHaveBeenCalledWith(true);expect(m.read).not.toHaveBeenCalled();});
