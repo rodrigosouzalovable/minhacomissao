@@ -183,7 +183,9 @@ export const ETIQUETA_ACORDO_FECHADO = 'ACORDO FECHADO';
 /** Cliente pediu para não ser mais contatado => IAGO fica em silêncio para sempre. */
 export function ehOptOut(texto: string): boolean {
   const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return /(bloquear\s*contato|bloquear\s*(o\s*|meu\s*|esse\s*|este\s*|ess[ae]\s*)?(numero|numer\w*|nmr|num|n\u00ba|no)\b|bloquear|me\s*bloqueia|nao\s*quero\s*mais\s*receber|nao\s*quero\s*receber|sair\s*da\s*lista|descadastr|para\s*de\s*me\s*mandar|pare\s*de\s*me\s*enviar|remover\s*meu\s*numero)/.test(t);
+  // Match whole words: "desbloquear" is payment intent, not "bloquear".
+  // Do not exempt an entire device-related message: a real opt-out may coexist.
+  return /(\bbloquear\b|\bme\s*bloqueia\b|\bnao\s*quero\s*mais\s*receber\b|\bnao\s*quero\s*receber\b|\bsair\s*da\s*lista\b|\bdescadastr\w*\b|\bpara\s*de\s*me\s*mandar\b|\bpare\s*de\s*me\s*enviar\b|\bremover\s*meu\s*numero\b)/.test(t);
 }
 
 /**

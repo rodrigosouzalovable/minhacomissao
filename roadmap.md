@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir falso opt-out em “desbloquear”: 97 testes passaram com data e confirmação obrigatória; atendimento e Clara publicados. Carlos teve só o bloqueio indevido retirado, preservando espera humana e boleto da Thailinny; chamada autenticada publicada retornou zero envios. Nenhum acordo/PIX real criado nos testes.
 - [x] Separar limites da calculadora UME por equipe; migração aplicada, Rodrigo em 18 e equipe Thiago inicializada com valor vigente. Nove testes de acesso/isolamento passaram; Inbox e calculadora avulsa conferidos com reabertura/recarga, sem salvar alterações reais nos testes.
 - [x] Fazer o IAGO formalizar propostas UME/Odres do portal no plantão, com telefone equivalente, identidade oficial e total recalculado, gravação no administrador e etiqueta Rodrigo, sem rodízio ou repetição financeira; 157 testes passaram e função publicada. Eloise preservada porque Rodrigo enviou boleto às 19:48; duas chamadas retornaram zero envios, nenhum acordo/PIX duplicado e Inbox conferido.
 - [x] Corrigir encaminhamento silencioso do IAGO e proteção de conferência no plantão/varredura; 195 testes passaram, quatro funções publicadas e duas chamadas reais retornaram zero mensagens. Inbox conferido com Aguardando Humano e resposta de Rodrigo preservados; links oficiais exigem emissão comprovada. Sem cobranças ou mudanças no histórico.
