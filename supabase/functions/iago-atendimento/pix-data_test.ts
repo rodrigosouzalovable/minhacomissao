@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { credorPixData, pedidoPixData, decidirPixData, decidirPixTurno, entradasTurnoPix, dataPix, executarPixData } from './pix-data.ts';
+import { credorPixData, pedidoPixData, decidirPixData, decidirPixTurno, entradasTurnoPix, dataPix, executarPixData, ehBotaoPixLembrete, respostaLembreteImediata } from './pix-data.ts';
 import { iagoPodeResponder } from '../_shared/iago-pode-responder.ts';
 const hoje = '2026-12-16';
 for (const pedido of ['QUERO O BOLETO', 'SIM ENVIAR PIX AGORA', 'Sim, enviar PIX agora', 'me manda o pix', 'pode enviar o boleto?', 'pix']) {
@@ -110,4 +110,50 @@ Deno.test('PIX turno: sem saída anterior usa somente 24h e inclui webhook não 
   ], 'QUERO O BOLETO', agora);
   assertEquals(entradas, ['vou pagar sexta-feira', 'QUERO O BOLETO']);
   assertEquals(decidirPixTurno(entradas, null, hoje), { acao: 'emitir', data: '2026-12-18' });
+});
+
+Deno.test('PIX lembrete: somente os botões exatos permitem emissão direta', () => {
+  for (const botao of ['QUERO O BOLETO', 'quero o boleto!', 'ENVIAR PIX AGORA', 'SIM ENVIAR PIX AGORA', 'Sim, enviar PIX agora']) {
+    assertEquals(ehBotaoPixLembrete(botao), true);
+    assertEquals(decidirPixTurno([botao], null, hoje, { emissaoDireta: true }), { acao: 'emitir', data: hoje });
+  }
+  for (const texto of ['me manda o PIX', 'quero o boleto para sexta', 'não quero boleto', 'já tenho o boleto']) {
+    assertEquals(ehBotaoPixLembrete(texto), false);
+  }
+});
+
+Deno.test('PIX lembrete: exige template de lembrete como última saída', () => {
+  const entrada = { direcao: 'entrada', conteudo: 'QUERO O BOLETO', criado_em: '2026-12-17T13:00:00Z' };
+  const lembrete = { direcao: 'saida', conteudo: 'Seu boleto vence em 10/12/2026', template_nome: 'novo_lembrete_envio_boleto_variavel', criado_em: '2026-12-17T12:59:00Z' };
+  assertEquals(respostaLembreteImediata([lembrete, entrada], 'QUERO O BOLETO'), true);
+  assertEquals(respostaLembreteImediata([{ ...lembrete, template_nome: 'nova_parcela_vencida_2' }, entrada], 'QUERO O BOLETO'), true);
+  assertEquals(respostaLembreteImediata([{ ...lembrete, template_nome: 'odres_portal_de_negociacao' }, entrada], 'QUERO O BOLETO'), false);
+  assertEquals(respostaLembreteImediata([lembrete, { direcao: 'saida', conteudo: 'Você consegue pagar hoje?', template_nome: null }, entrada], 'QUERO O BOLETO'), false);
+  assertEquals(respostaLembreteImediata([lembrete, entrada], 'me manda o PIX'), false);
+});
+
+Deno.test('PIX lembrete: data explícita válida continua prevalecendo sobre hoje', () => {
+  assertEquals(decidirPixTurno(['vou pagar sexta-feira', 'QUERO O BOLETO'], null, hoje, { emissaoDireta: true }), { acao: 'emitir', data: '2026-12-18' });
+  const passada = decidirPixTurno(['15/12/2026', 'QUERO O BOLETO'], null, hoje, { emissaoDireta: true });
+  assertEquals(passada.acao, 'perguntar');
+  if (passada.acao === 'perguntar') assertEquals(passada.etapa, 'data');
+});
+
+Deno.test('PIX lembrete: pagamento informado e recusa posterior não emitem', () => {
+  assertEquals(decidirPixTurno(['já paguei', 'QUERO O BOLETO'], null, hoje, { emissaoDireta: true }), { acao: 'encerrar', motivo: 'pagamento_informado' });
+  assertEquals(decidirPixTurno(['QUERO O BOLETO', 'não quero boleto'], null, hoje, { emissaoDireta: true }).acao, 'perguntar');
+});
+
+Deno.test('PIX lembrete: emite uma vez e envia somente a cobrança, sem pergunta', async () => {
+  const datas: string[] = [], mensagens: string[] = [];
+  let etapa: any = null;
+  const decisao = decidirPixTurno(['QUERO O BOLETO'], null, hoje, { emissaoDireta: true });
+  await executarPixData(decisao, {
+    salvar: async (e: any) => { etapa = e; },
+    emitir: async (data: string) => { datas.push(data); return 'PIX atualizado com código REAL-DA-API'; },
+    enviar: async (texto: string) => { mensagens.push(texto); },
+  });
+  assertEquals(datas, [hoje]);
+  assertEquals(mensagens, ['PIX atualizado com código REAL-DA-API']);
+  assertEquals(etapa, null);
 });

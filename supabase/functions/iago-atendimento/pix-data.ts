@@ -1,14 +1,28 @@
 import { ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { alegaPagamentoRealizado, pagamentoInformado } from '../_shared/iago-protecao.ts';
+import { ehTemplateLembrete } from '../_shared/lembrete-etiqueta.ts';
 // Deterministic payment-date dialogue: no AI and no accounting due-date edits.
 export type EtapaPix = 'hoje' | 'data' | null;
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export const etiquetaRodrigoPix = (tags: string[]) => tags.some(t => norm(t.replace(/^atendente:\s*/i, '')) === 'rodrigo ribeiro de souza');
 export const credorPixData = (s: string) => /^(ume|odres(?: cred)?)$/i.test(s.trim());
+
+/** Somente os botões exatos de uma cobrança; pedidos livres continuam conversando sobre a data. */
+export function ehBotaoPixLembrete(texto: string): boolean {
+  return /^(?:quero o boleto|(?:sim[,! ]*)?enviar pix agora)[.!?]*$/.test(norm(texto));
+}
+
+/** O template precisa ser a última saída: uma pergunta posterior do IAGO não reabre emissão direta. */
+export function respostaLembreteImediata(mensagens: MensagemTurnoPix[], textoAtual: string): boolean {
+  if (!ehBotaoPixLembrete(textoAtual)) return false;
+  const ultimaSaida = [...mensagens].reverse().find((mensagem) => mensagem.direcao === 'saida');
+  return ehTemplateLembrete(ultimaSaida?.template_nome);
+}
+
 export function pedidoPixData(texto: string): boolean {
   const t = norm(texto);
   if (/^(pix|boleto)[.!?]*$/.test(t)) return true;
-  if (/^(quero o boleto|sim[,! ]*enviar pix agora|preciso da (2[aª]?|segunda) via)[.!?]*$/.test(t)) return true;
+  if (/^(quero o boleto|(?:sim[,! ]*)?enviar pix agora|preciso da (2[aª]?|segunda) via)[.!?]*$/.test(t)) return true;
   if (/mensagem automatica|resposta automatica|fora do horario|promocao|oferta imperdivel/.test(t)) return false;
   if (/\b(nao quero|nao preciso|ja paguei|paguei|comprovante)\b/.test(t)) return false;
   return /\b(pix|boleto|segunda via|2ª via|linha digitavel)\b/.test(t) && /\b(quero|preciso|manda|mande|envia|envie|enviar|pode|gerar|gera|solicito|me passa|me da|pagar|pagamento|cad[eê])\b/.test(t);
@@ -43,6 +57,7 @@ export type MensagemTurnoPix = {
   conteudo?: string | null;
   transcricao?: string | null;
   criado_em?: string | null;
+  template_nome?: string | null;
 };
 
 const recusaPagamento = (texto: string) => /\b(nao quero|nao preciso|ja paguei|paguei|comprovante)\b/.test(norm(texto));
@@ -76,7 +91,7 @@ export function pedidoPixNoTurno(mensagens: string[]): boolean {
 }
 
 /** A intenção pode estar em uma mensagem e a data em outra; a data explícita mais recente prevalece. */
-export function decidirPixTurno(mensagens: string[], etapa: EtapaPix, hoje: string): DecisaoPix {
+export function decidirPixTurno(mensagens: string[], etapa: EtapaPix, hoje: string, opcoes: { emissaoDireta?: boolean } = {}): DecisaoPix {
   const textos = mensagens.map((texto) => String(texto || '').trim()).filter(Boolean);
   if (pagamentoInformado(textos)) return { acao: 'encerrar', motivo: 'pagamento_informado' };
   const pedido = pedidoPixNoTurno(textos);
@@ -94,7 +109,9 @@ export function decidirPixTurno(mensagens: string[], etapa: EtapaPix, hoje: stri
     }
     return decidirPixData(escolha.texto, etapa || 'data', hoje);
   }
-  return decidirPixData(textos[textos.length - 1] || '', etapa, hoje);
+  const ultimoTexto = textos[textos.length - 1] || '';
+  if (opcoes.emissaoDireta && pedido && ehBotaoPixLembrete(ultimoTexto)) return { acao: 'emitir', data: hoje };
+  return decidirPixData(ultimoTexto, etapa, hoje);
 }
 
 export function decidirPixData(texto: string, etapa: EtapaPix, hoje: string): DecisaoPix {

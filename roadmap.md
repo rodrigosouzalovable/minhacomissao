@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Emitir PIX/boleto para hoje sem perguntar a data quando UME/Odres responderem QUERO O BOLETO ou ENVIAR PIX AGORA a um lembrete; data explícita, demais fluxos e proteções preservados. Função publicada e 112 testes passaram, sem cobranças ou mensagens reais.
 - [x] Remover a confirmação CPF+telefone da calculadora, atendimento manual, IAGO, portal, PIX e acordos, preservando campanhas/cotas/horários; 146 testes passaram e navegador confirmou CPF divergente no Inbox e calculadora avulsa sem 409. Confirmações históricas vinculadas ao CPF verificado e esperas antigas exclusivamente de identidade liberadas; nenhuma mensagem, cobrança ou acordo real nos testes.
 - [x] Corrigir a calculadora UME para mostrar a orientação real do servidor e falhas compreensíveis, sem erro técnico genérico; 16 testes passaram e navegador confirmou consulta real no Inbox/avulsa até 18x e recusa 409 sem proposta. Vínculo oficial do CPF do print confirmado; nenhuma cobrança ou mensagem enviada.
 - [x] Corrigir falso opt-out em “desbloquear”: 97 testes passaram com data e confirmação obrigatória; atendimento e Clara publicados. Carlos teve só o bloqueio indevido retirado, preservando espera humana e boleto da Thailinny; chamada autenticada publicada retornou zero envios. Nenhum acordo/PIX real criado nos testes.

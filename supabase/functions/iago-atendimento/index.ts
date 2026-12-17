@@ -6,7 +6,7 @@ import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProt
 import { garantirEstadoPix } from './estado-pix.ts';
 import { resolverCredorPix } from '../_shared/iago-credor-pix.ts';
 import { dispensarRespostaReaquecimento } from '../_shared/reaquecimento-dispensa.ts';
-import { credorPixData, pedidoPixData, dataPix, decidirPixTurno, entradasTurnoPix, pedidoPixNoTurno, executarPixData, type EtapaPix } from './pix-data.ts';
+import { credorPixData, pedidoPixData, dataPix, decidirPixTurno, entradasTurnoPix, pedidoPixNoTurno, executarPixData, respostaLembreteImediata, type EtapaPix } from './pix-data.ts';
 import { ehCredorNovoMundo, aplicarPrazoNovoMundo, novoMundoPrazoEncerrado, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
@@ -426,7 +426,9 @@ Deno.serve(async (req) => {
         }
         if (est.optout) return json({ success: true, skipped: 'contato bloqueado' });
         if ((est.msgs_dia === hojeSP() ? Number(est.msgs_hoje || 0) : 0) >= Number(cfg.limite_msgs_dia ?? 20)) return json({ success: true, skipped: 'limite diário atingido' });
-        const decisao = decidirPixTurno(entradasPix, (est.contexto?.pix_data_etapa || null) as EtapaPix, hojeSP());
+        const decisao = decidirPixTurno(entradasPix, (est.contexto?.pix_data_etapa || null) as EtapaPix, hojeSP(), {
+          emissaoDireta: respostaLembreteImediata(recentesProtecao, textoEntrada),
+        });
         if (decisao.acao === 'encerrar') {
           await encerrarProtecao(supabase, contato, est, 'pagamento_informado', iago.id, textoTurnoPix);
           return json({ success: true, etapa: 'pagamento_informado', enviadas: 0 });
