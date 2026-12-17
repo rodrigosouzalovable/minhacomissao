@@ -9,19 +9,18 @@ type Chamada={user_id:string;chamada_id:string;cpf:string;conectado_em:string;re
 export function receberFichaAutomaticamente(parametro:string|null) { return parametro!=='0'; }
 export function DiscadorAtendimento3c({ativo,onAtivo,onFicha}:{ativo:boolean;onAtivo:(v:boolean)=>void;onFicha:(cpf:string)=>void}) {
  const {user}=useAuth();const {ligar}=useTelefoniaAccess();const qc=useQueryClient();
- const [visivel,setVisivel]=useState(!document.hidden);const [status,setStatus]=useState('Desativada');
+ const [status,setStatus]=useState('Desativada');
  const [calcular,setCalcular]=useState<Chamada|null>(null);const vista=useRef(new Set<string>());
  const callback=useRef(onFicha);callback.current=onFicha;
- const habilitado=ativo&&ligar&&visivel&&!!user;
+ const habilitado=ativo&&ligar&&!!user;
  const key=['discador-3c-chamada',user?.id];
  const chamada=useQuery({queryKey:key,enabled:habilitado,staleTime:10_000,retry:false,refetchOnWindowFocus:false,queryFn:async()=>{
   const {data,error}=await supabase.from('discador_3c_chamada_atual').select('user_id,chamada_id,cpf,conectado_em,recebido_em').eq('user_id',user!.id).maybeSingle();
   if(error) throw new Error('Não foi possível consultar sua chamada.');return data as Chamada|null;
  }});
- useEffect(()=>{const changed=()=>setVisivel(!document.hidden);document.addEventListener('visibilitychange',changed);return()=>document.removeEventListener('visibilitychange',changed);},[]);
  useEffect(()=>{vista.current.clear();setCalcular(null);},[user?.id]);
  useEffect(()=>{
-  if(!habilitado) {setStatus(ativo?'Em pausa nesta janela':'Desativada');return;}
+  if(!habilitado) {setStatus('Desativada');return;}
   setStatus('Conectando');
   const refresh=()=>qc.invalidateQueries({queryKey:['discador-3c-chamada',user!.id]});
   const channel=supabase.channel(`discador-${user!.id}-${crypto.randomUUID()}`)
