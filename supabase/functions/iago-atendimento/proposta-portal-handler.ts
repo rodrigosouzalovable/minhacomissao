@@ -1,5 +1,4 @@
 import { efetivarAcordoIago, mensagemAcordoIago, mensagemPosPixIago, type ResultadoAcordoIago } from '../_shared/iago-acordo-auto.ts';
-import { confirmarIdentidadeOficial, verificarIdentidadeCobranca } from '../_shared/identidade-ume.ts';
 import { etiquetarAcordoFechado, etiquetarAguardandoHumano } from '../_shared/iago.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
@@ -22,19 +21,10 @@ export async function processarPropostaPortalPlantao(db: any, p: {
   const idsEnviados: string[] = [];
   try {
     const { data: cliente, error: erroCarteira } = await db.from('ume_carteira_clientes')
-      .select('cpf, nome, carteira, telefone, telefones').eq('cpf', p.proposta.cpf).maybeSingle();
+      .select('cpf, nome, carteira').eq('cpf', p.proposta.cpf).maybeSingle();
     if (erroCarteira) throw new Error('consulta_inconclusiva');
-    const vinculo = vinculoPropostaPortal(p.proposta, cliente, p.contato.telefone);
+    const vinculo = vinculoPropostaPortal(p.proposta, cliente);
     if (!vinculo.ok) throw new Error(vinculo.motivo);
-    const identidade = await verificarIdentidadeCobranca(db, {
-      cpf: p.proposta.cpf, telefone: p.contato.telefone || '', instanciaId: p.contato.instancia_id,
-    });
-    if (!identidade.ok) throw new Error(identidade.motivo);
-    const confirmado = await confirmarIdentidadeOficial(db, {
-      contatoId: p.contato.id, cpf: p.proposta.cpf, telefoneConversa: p.contato.telefone,
-      telefoneOficial: vinculo.telefoneOficial, origem: 'carteira_sftp',
-    });
-    if (!confirmado) throw new Error('identidade_nao_confirmada');
     const { error: erroContato } = await db.from('meta_whatsapp_contatos').update({
       cpf: p.proposta.cpf, credor: vinculo.credor, atualizado_em: new Date().toISOString(),
     }).eq('id', p.contato.id);

@@ -7,7 +7,6 @@ import { consultarUme } from './ume-desconto.ts';
 import { notificarAdmin } from './notificar-admin.ts';
 import { alvoUme, contaUmeDaInstancia } from './ume-conta.ts';
 import { pagamentoRenegociacao } from './ume-cobranca.ts';
-import { verificarIdentidadeCobranca } from './identidade-ume.ts';
 
 export const ADMIN_ACORDO_IAGO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 export const CARTEIRA_IAGO: Record<string, 'ume' | 'odres_cred'> = { '201845262': 'ume', '217490215': 'odres_cred' };
@@ -62,8 +61,6 @@ export async function efetivarAcordoIago(db: any, p: {
   if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
   const cpf = String(p.cpf || '').replace(/\D/g, '');
   if (cpf.length !== 11) return { ok: false, motivo: 'cpf_invalido' };
-  const identidade = await verificarIdentidadeCobranca(db, { cpf, telefone: p.telefone, instanciaId: p.instanciaId });
-  if (!identidade.ok) return { ok: false, motivo: 'identidade_nao_confirmada' };
   const { data: ativos } = await db.from('acordos').select('id').eq('cliente_cpf', cpf).eq('status', 'ativo').limit(1);
   if (ativos?.length) return { ok: false, motivo: 'acordo_existente' };
 

@@ -27,19 +27,16 @@ Deno.test('texto livre ou proposta incompleta não autoriza fechamento', () => {
   assertEquals(lerPropostaPortalIago(ELOISE.replace('Total: R$ 933,90.', '')), null);
 });
 
-Deno.test('carteira oficial aceita telefone com ou sem nono dígito', () => {
+Deno.test('carteira oficial e mesmo credor autorizam sem consultar telefone', () => {
   const proposta = lerPropostaPortalIago(ELOISE)!;
-  const cliente = { carteira: '201845262', telefone: '5541996404069', telefones: ['5541996404069'] };
-  assertEquals(vinculoPropostaPortal(proposta, cliente, '554196404069'), { ok: true, credor: 'UME', telefoneOficial: '5541996404069' });
-  assertEquals(vinculoPropostaPortal(proposta, cliente, '5541996404069'), { ok: true, credor: 'UME', telefoneOficial: '5541996404069' });
+  assertEquals(vinculoPropostaPortal(proposta, { carteira: '201845262' }), { ok: true, credor: 'UME' });
 });
 
-Deno.test('telefone divergente, credor divergente e ausência da carteira bloqueiam', () => {
+Deno.test('credor divergente e ausência da carteira continuam bloqueando', () => {
   const proposta = lerPropostaPortalIago(ELOISE)!;
-  const cliente = { carteira: '201845262', telefone: '5541996404069', telefones: [] };
-  assertEquals(vinculoPropostaPortal(proposta, cliente, '5511999999999'), { ok: false, motivo: 'identidade_nao_confirmada' });
-  assertEquals(vinculoPropostaPortal(proposta, { ...cliente, carteira: '217490215' }, '554196404069'), { ok: false, motivo: 'credor_divergente' });
-  assertEquals(vinculoPropostaPortal(proposta, null, '554196404069'), { ok: false, motivo: 'fora_carteira_ume_odres' });
+  const cliente = { carteira: '201845262' };
+  assertEquals(vinculoPropostaPortal(proposta, { ...cliente, carteira: '217490215' }), { ok: false, motivo: 'credor_divergente' });
+  assertEquals(vinculoPropostaPortal(proposta, null), { ok: false, motivo: 'fora_carteira_ume_odres' });
 });
 
 Deno.test('faixa invertida usa sucessor numérico e nunca til', () => {

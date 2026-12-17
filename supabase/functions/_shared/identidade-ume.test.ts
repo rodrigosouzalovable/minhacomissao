@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert';
-import { telefonesEquivalentes, telefoneConstaNaCarteira, verificarIdentidadeCobranca } from './identidade-ume.ts';
+import { exigeIdentidadeCampanha, telefonesEquivalentes, telefoneConstaNaCarteira, verificarIdentidadeCobranca } from './identidade-ume.ts';
 
 const TEL_MARIA_VITORIA = '5585991650720';
 const CPF_OUTRA = '82508445304';
@@ -24,6 +24,22 @@ function dbCom({ contatos = [], cliente = null, acordos = [], erro = false }: an
     },
   };
 }
+
+Deno.test('campanha própria UME/Odres mantém a confirmação CPF+telefone', () => {
+  assertEquals(exigeIdentidadeCampanha({ proprietario: true, credor: 'ume', cpf: CPF_CORRETO }), true);
+  assertEquals(exigeIdentidadeCampanha({ proprietario: true, credor: 'odres_cred', cpf: CPF_CORRETO }), true);
+});
+
+Deno.test('atendimento manual e confirmação não exigem correspondência de telefone', () => {
+  assertEquals(exigeIdentidadeCampanha({ proprietario: true, credor: 'ume', cpf: CPF_CORRETO, manualInbox: true }), false);
+  assertEquals(exigeIdentidadeCampanha({ proprietario: true, credor: 'odres_cred', cpf: CPF_CORRETO, proativo: false }), false);
+});
+
+Deno.test('parceiros, outros credores e CPF inválido não entram na trava da campanha', () => {
+  assertEquals(exigeIdentidadeCampanha({ proprietario: false, credor: 'ume', cpf: CPF_CORRETO }), false);
+  assertEquals(exigeIdentidadeCampanha({ proprietario: true, credor: 'novo_mundo', cpf: CPF_CORRETO }), false);
+  assertEquals(exigeIdentidadeCampanha({ proprietario: true, credor: 'ume', cpf: '123' }), false);
+});
 
 Deno.test('telefone é comparado pelo sufixo sem confundir CPF', () => {
   assertEquals(telefonesEquivalentes(TEL_MARIA_VITORIA, '85991650720'), true);
@@ -55,7 +71,15 @@ Deno.test('telefone alternativo atual da carteira permite a cobrança', async ()
 Deno.test('CPF confirmado diferente nunca é substituído pela campanha', async () => {
   const r = await verificarIdentidadeCobranca(dbCom(), {
     cpf: CPF_OUTRA, telefone: TEL_MARIA_VITORIA,
-    contato: { cpf: CPF_CORRETO, cpf_confirmado_em: '2026-12-16T19:32:00Z' },
+    contato: { cpf: CPF_CORRETO, cpf_confirmado_cpf: CPF_CORRETO, cpf_confirmado_em: '2026-12-16T19:32:00Z' },
+  });
+  assertEquals(r, { ok: false, motivo: 'conflito_com_cpf_confirmado' });
+});
+
+Deno.test('troca de CPF na conversa não herda a confirmação da identidade anterior', async () => {
+  const r = await verificarIdentidadeCobranca(dbCom(), {
+    cpf: CPF_OUTRA, telefone: TEL_MARIA_VITORIA,
+    contato: { cpf: CPF_OUTRA, cpf_confirmado_cpf: CPF_CORRETO, cpf_confirmado_em: '2026-12-16T19:32:00Z' },
   });
   assertEquals(r, { ok: false, motivo: 'conflito_com_cpf_confirmado' });
 });

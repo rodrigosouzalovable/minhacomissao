@@ -3,10 +3,10 @@ export const perguntaSobreGolpe = (texto: string): boolean => /\b(golpe|golpista
 const urls = (texto: string) => (texto.match(/https:\/\/[^\s<>]+/g) || []).map(u => u.replace(/[),;.!*]+$/, ''));
 
 /** Certify only an exact invoice URL issued by the API and actually sent in this thread. */
-export function respostaLinkOficial(texto: string, credor: string, identidadeOk: boolean,
+export function respostaLinkOficial(texto: string, credor: string,
   historico: Array<{ direcao: string; conteudo?: string | null }>,
   registros: Array<{ invoice_url: string | null; origem: string; ambiente: string }>): string | null {
-  if (!identidadeOk || !perguntaSobreGolpe(texto)) return null;
+  if (!perguntaSobreGolpe(texto)) return null;
   const nome = /^ume$/i.test(credor.trim()) ? 'UME' : /^odres[ _]?cred$/i.test(credor.trim()) ? 'ODRES CRED' : null;
   if (!nome) return null;
   const enviadas = historico.filter(m => m.direcao === 'saida').flatMap(m => urls(m.conteudo || ''));

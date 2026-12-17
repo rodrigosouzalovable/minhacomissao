@@ -55,19 +55,18 @@ Deno.test('proposta válida fecha uma vez, envia PIX e não chama rodízio', asy
   assertEquals(db.escritas.includes('iago_conversa_estado:update'), true);
 });
 
-Deno.test('telefone fora da carteira não chama fechamento nem envia mensagem', async () => {
+Deno.test('telefone fora da carteira não impede fechamento nem PIX', async () => {
   const db = bancoSimulado({ ...cliente, telefone: '5511999999999', telefones: [] });
   let fechamentos = 0;
   const envios: string[] = [];
   const r = await processarPropostaPortalPlantao(db, {
     contato: { ...contato }, proposta, entradaId: 'entrada-1', estado: { contexto: {} }, hoje: '2026-12-16',
-    enviarTexto: async (texto) => { envios.push(texto); return {}; },
+    enviarTexto: async (texto) => { envios.push(texto); return { mensagemId: `m${envios.length}` }; },
     fecharAcordo: (async () => { fechamentos++; return sucesso; }) as any,
   });
-  assertEquals(r.ok, false);
-  assertEquals(r.motivo, 'identidade_nao_confirmada');
-  assertEquals(fechamentos, 0);
-  assertEquals(envios.length, 0);
+  assertEquals(r.ok, true);
+  assertEquals(fechamentos, 1);
+  assertEquals(envios.length, 2);
   assertEquals(db.escritas.includes('iago_conversa_estado:update'), true);
 });
 

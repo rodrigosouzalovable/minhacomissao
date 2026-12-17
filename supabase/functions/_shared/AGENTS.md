@@ -7,7 +7,7 @@
 
 - IAGO safety decisions live in iago-protecao.ts and run before PIX questions and follow-ups; confirmed wrong contacts are silently suppressed with checked writes, while payment allegations cancel collection without changing accounting records.
 - New IAGO agreements use negociacao-data.ts for customer-only date selection and explicit confirmation within D+10; revalidate the latest incoming message before the financial POST so consecutive replies cannot authorize stale terms.
-- UME/Odres debt sends and financial actions require an exact CPF+phone match from current SFTP, an active agreement or recorded official/manual confirmation (identidade-ume.ts); enrichment-only, conflicting or inconclusive identities fail closed before Meta, debt disclosure, PIX or agreement creation, and partners stay outside the owner-only campaign guard.
+- Only UME/Odres campaigns and proactive sends require an exact CPF+phone match from current SFTP, an active agreement or recorded official/manual confirmation (identidade-ume.ts); calculators, manual service, IAGO, portal, PIX and agreements do not use that match as an authorization gate, while authentication, permissions, CPF suppression and financial validations remain mandatory.
 
 - IAGO doubts persist a silent human-review state before tag rotation, re-read claimed state before work, and block takeover/sweeps until human release; payment links are certified only from exact production invoice provenance in the current thread.
 

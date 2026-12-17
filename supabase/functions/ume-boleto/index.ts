@@ -8,7 +8,6 @@ import { borrowerIdSftp } from '../_shared/ume-carteira.ts';
 import { traduzirErroUme } from '../_shared/ume-erros.ts';
 import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
 import { contaUmeDoUsuario, alvoUme, usaContaUnica } from '../_shared/ume-conta.ts';
-import { verificarIdentidadeCobranca } from '../_shared/identidade-ume.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -41,18 +40,10 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: parsed.error.flatten() }, 400);
-    const { cpf: cpfBruto, vencimento, origem, renegotiationId, paymentId, conversaId } = parsed.data;
+    const { cpf: cpfBruto, vencimento, origem, renegotiationId, paymentId } = parsed.data;
     const cpf = soDigitos(cpfBruto);
     if (cpf.length !== 11) return json({ error: 'CPF inválido' }, 400);
     if (!(await callerCanAccessUmeCpf(__caller, cpf))) return json({ error: 'Sem permissão para este cliente' }, 403);
-    if (conversaId) {
-      const { data: contato, error } = await service.from('meta_whatsapp_contatos')
-        .select('id, instancia_id, telefone, cpf, cpf_confirmado_em').eq('id', conversaId).maybeSingle();
-      if (error || !contato) return json({ success: false, error: 'identidade_nao_confirmada', message: 'Conversa não encontrada para confirmar a identidade.' }, 403);
-      const identidade = await verificarIdentidadeCobranca(service, { cpf, telefone: contato.telefone, contato });
-      if (!identidade.ok) return json({ success: false, error: 'identidade_nao_confirmada', message: 'O CPF não está confirmado para o telefone desta conversa. Nenhum PIX ou boleto foi gerado.' }, 409);
-    }
-
     const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
     if (vencimento < hoje) {
       const [a, m, d] = vencimento.split('-');

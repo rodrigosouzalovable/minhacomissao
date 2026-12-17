@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Remover a confirmação CPF+telefone da calculadora, atendimento manual, IAGO, portal, PIX e acordos, preservando campanhas/cotas/horários; 146 testes passaram e navegador confirmou CPF divergente no Inbox e calculadora avulsa sem 409. Confirmações históricas vinculadas ao CPF verificado e esperas antigas exclusivamente de identidade liberadas; nenhuma mensagem, cobrança ou acordo real nos testes.
 - [x] Corrigir a calculadora UME para mostrar a orientação real do servidor e falhas compreensíveis, sem erro técnico genérico; 16 testes passaram e navegador confirmou consulta real no Inbox/avulsa até 18x e recusa 409 sem proposta. Vínculo oficial do CPF do print confirmado; nenhuma cobrança ou mensagem enviada.
 - [x] Corrigir falso opt-out em “desbloquear”: 97 testes passaram com data e confirmação obrigatória; atendimento e Clara publicados. Carlos teve só o bloqueio indevido retirado, preservando espera humana e boleto da Thailinny; chamada autenticada publicada retornou zero envios. Nenhum acordo/PIX real criado nos testes.
 - [x] Separar limites da calculadora UME por equipe; migração aplicada, Rodrigo em 18 e equipe Thiago inicializada com valor vigente. Nove testes de acesso/isolamento passaram; Inbox e calculadora avulsa conferidos com reabertura/recarga, sem salvar alterações reais nos testes.

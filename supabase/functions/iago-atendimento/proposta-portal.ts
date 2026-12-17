@@ -1,5 +1,4 @@
 import { ehPropostaPortal } from '../_shared/iago.ts';
-import { telefonesEquivalentes } from '../_shared/identidade-ume.ts';
 
 export type PropostaPortalIago = {
   cpf: string;
@@ -28,17 +27,14 @@ export function lerPropostaPortalIago(texto: string): PropostaPortalIago | null 
   return { cpf, credor, parcelas, escolha: parcelas === 1 ? 'à vista' : `${parcelas}x`, total, vencimento };
 }
 
-type ClienteCarteira = { carteira?: string | null; telefone?: unknown; telefones?: unknown } | null | undefined;
+type ClienteCarteira = { carteira?: string | null } | null | undefined;
 
-/** Só a carteira oficial com o mesmo credor e telefone autoriza preencher a identidade. */
-export function vinculoPropostaPortal(proposta: PropostaPortalIago, cliente: ClienteCarteira, telefoneConversa: unknown):
-  | { ok: true; credor: 'UME' | 'Odres Cred'; telefoneOficial: unknown }
+/** A carteira oficial e o mesmo credor autorizam a proposta; o telefone não precisa coincidir. */
+export function vinculoPropostaPortal(proposta: PropostaPortalIago, cliente: ClienteCarteira):
+  | { ok: true; credor: 'UME' | 'Odres Cred' }
   | { ok: false; motivo: string } {
   const credor = cliente?.carteira === '201845262' ? 'UME' : cliente?.carteira === '217490215' ? 'Odres Cred' : null;
   if (!credor) return { ok: false, motivo: 'fora_carteira_ume_odres' };
   if (credor !== proposta.credor) return { ok: false, motivo: 'credor_divergente' };
-  const telefones = [cliente?.telefone, ...(Array.isArray(cliente?.telefones) ? cliente.telefones : [])];
-  const telefoneOficial = telefones.find((telefone) => telefonesEquivalentes(telefoneConversa, telefone));
-  if (telefoneOficial == null) return { ok: false, motivo: 'identidade_nao_confirmada' };
-  return { ok: true, credor, telefoneOficial };
+  return { ok: true, credor };
 }

@@ -7,7 +7,6 @@ import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme } from '../_shared/ume-desconto.ts';
 import { traduzirErroUme } from '../_shared/ume-erros.ts';
 import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
-import { verificarIdentidadeCobranca } from '../_shared/identidade-ume.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -52,14 +51,6 @@ Deno.serve(async (req) => {
     if (!parsed.success) return json({ error: parsed.error.flatten() }, 400);
     const b = parsed.data;
     if (!(await callerCanAccessUmeCpf(__caller, b.cpf))) return json({ error: 'Sem permissão para este cliente' }, 403);
-    if (b.conversaId) {
-      const { data: contato, error } = await db.from('meta_whatsapp_contatos')
-        .select('id, instancia_id, telefone, cpf, cpf_confirmado_em').eq('id', b.conversaId).maybeSingle();
-      if (error || !contato) return json({ success: false, error: 'identidade_nao_confirmada', message: 'Conversa não encontrada para confirmar a identidade.' }, 403);
-      const identidade = await verificarIdentidadeCobranca(db, { cpf: b.cpf, telefone: contato.telefone, contato });
-      if (!identidade.ok) return json({ success: false, error: 'identidade_nao_confirmada', message: 'O CPF não está confirmado para o telefone desta conversa. Revise o cadastro antes de consultar ou gerar cobrança.' }, 409);
-    }
-
     const { data: cli } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira, data_lote').eq('cpf', b.cpf).maybeSingle();
     if (!cli?.borrower_id) {
       // Fora do arquivo do dia: busca o cadastro online da UME (cache 12h) para permitir boleto e lançamento.

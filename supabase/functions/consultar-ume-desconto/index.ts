@@ -2,7 +2,6 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { consultarUme, propostaDaUme, soDigitos } from '../_shared/ume-desconto.ts';
 import { notificarAdmin } from '../_shared/notificar-admin.ts';
-import { verificarIdentidadeCobranca } from '../_shared/identidade-ume.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -39,15 +38,6 @@ serve(async (req) => {
     const cpf = soDigitos((body as any)?.cpf);
     const forcar = !!(body as any)?.forcar;
     if (cpf.length !== 11) return json({ error: 'CPF inválido' }, 400);
-    const conversaId = typeof (body as any)?.conversaId === 'string' ? String((body as any).conversaId) : '';
-    if (conversaId) {
-      const { data: contato, error } = await service.from('meta_whatsapp_contatos')
-        .select('id, instancia_id, telefone, cpf, cpf_confirmado_em').eq('id', conversaId).maybeSingle();
-      if (error || !contato) return json({ success: false, error: 'identidade_nao_confirmada', message: 'Conversa não encontrada para confirmar a identidade.' }, 403);
-      const identidade = await verificarIdentidadeCobranca(service, { cpf, telefone: contato.telefone, contato });
-      if (!identidade.ok) return json({ success: false, error: 'identidade_nao_confirmada', message: 'O CPF não está confirmado para o telefone desta conversa. Confira o cadastro antes de consultar a dívida.' }, 409);
-    }
-
     const inicioConfig = performance.now();
     const configPromise = service.from('iago_config').select('ume_tabela').limit(1).maybeSingle();
     let tabela: 'padrao' | 'especial' | 'sem_juros_10' = 'sem_juros_10';

@@ -12,7 +12,6 @@ import { notificarAdmin } from '../_shared/notificar-admin.ts';
 import { enviarConfirmacaoPortal } from '../_shared/portal-confirmacao-cliente.ts';
 import { usaOdres0202, confirmacaoExclusiva0202, ehFimDeSemanaBRT, ehDepoisDas17BRT, enviarPeloOdres0202, textoConfirmacaoOdres } from '../_shared/odres-0202.ts';
 import { pagamentoRenegociacao } from '../_shared/ume-cobranca.ts';
-import { telefoneConstaNaCarteira, telefonesEquivalentes } from '../_shared/identidade-ume.ts';
 
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const CARTEIRA: Record<'ume' | 'odres_cred', string> = { ume: '201845262', odres_cred: '217490215' };
@@ -69,9 +68,6 @@ Deno.serve(async (req) => {
 
     // Principal recalculado no servidor (nunca confia no valor do navegador)
     const consulta = await consultarUme(db, b.cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true });
-    if (!telefonesEquivalentes(b.telefone, consulta?.telefone) && !telefoneConstaNaCarteira(b.telefone, cli)) {
-      return fallback(NAO, 'identidade_telefone_cpf');
-    }
     const principal = Number(consulta?.valorSemJuros);
     if (!Number.isFinite(principal) || principal <= 0) return fallback(NAO, 'sem_principal');
     const total = b.modo === 'avista' ? r2(principal) : r2(principal * 1.1);

@@ -12,7 +12,7 @@ import { classifyMessagingHealth, hasBan, isQualityOnlyHold } from './meta-messa
 import { authorizeMetaInboxSend } from './meta-inbox-send-auth.ts';
 import { getMetaButtonLink, resolveButtonUrlParam } from './meta-button-url.ts';
 import { CAMPAIGN_IMAGE_BUCKET, campaignImageForTemplate, campaignImagePathAllowed, withCampaignImage } from './meta-campaign-image.ts';
-import { verificarIdentidadeCobranca } from './identidade-ume.ts';
+import { exigeIdentidadeCampanha, verificarIdentidadeCobranca } from './identidade-ume.ts';
 
 
 const corsHeaders = {
@@ -816,11 +816,13 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
     // Cotas de ramp-up removidas: o usuário controla volume via delay e planilha.
     // Bloqueios reais (pool/pausa/qualidade/horário/domingo) permanecem acima.
 
-    // UME/Odres do proprietário: telefone enriquecido sozinho não autoriza cobrança.
-    // A trava fica antes da reserva diária, da Meta e de qualquer escrita no Inbox.
+    // Somente campanhas/envios proativos UME/Odres do proprietário exigem CPF+telefone.
+    // Inbox manual e confirmações não usam essa trava; a decisão fica antes da Meta.
     const cpfIdentidade = getCpfCnpj(cliente);
-    const exigeIdentidade = user_id === OWNER_COTAS
-      && (credor === 'ume' || credor === 'odres_cred') && cpfIdentidade.length === 11;
+    const exigeIdentidade = exigeIdentidadeCampanha({
+      proprietario: user_id === OWNER_COTAS, credor, cpf: cpfIdentidade,
+      manualInbox: manual_inbox === true, proativo,
+    });
     let identidadeFonte = '';
     if (exigeIdentidade) {
       const identidade = await verificarIdentidadeCobranca(supabase, {
@@ -1006,6 +1008,7 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
           if (exigeIdentidade && identidadeFonte) {
             updContato.cpf_confirmado_em = nowIso;
             updContato.cpf_confirmado_origem = identidadeFonte;
+            updContato.cpf_confirmado_cpf = cpfIdentidade;
           }
           if (credor === 'novo_mundo' || credor === 'ume') updContato.credor = credor;
           await supabase.from('meta_whatsapp_contatos').update(updContato).eq('id', ex.id);
@@ -1018,6 +1021,7 @@ export async function handleSendWhatsAppMeta(req: Request): Promise<Response> {
             cpf: cpfValido,
             cpf_confirmado_em: exigeIdentidade && identidadeFonte ? nowIso : null,
             cpf_confirmado_origem: exigeIdentidade && identidadeFonte ? identidadeFonte : null,
+            cpf_confirmado_cpf: exigeIdentidade && identidadeFonte ? cpfIdentidade : null,
             ultima_mensagem: preview,
             ultima_mensagem_em: nowIso,
             folder_id: folder_id || null,

@@ -8,7 +8,7 @@ Deno.test('confirmação desatualizada impede qualquer fechamento ou gravação'
     telefone: '5565992919154', instanciaId: null, confirmacaoAtual: async () => false });
   assertEquals(r, { ok: false, motivo: 'confirmacao_desatualizada' });
 });
-Deno.test('CPF enriquecido com telefone divergente não formaliza acordo', async () => {
+Deno.test('telefone divergente não é recusado antes da validação da carteira', async () => {
   const chamadas: string[] = [];
   const query = (data: unknown): any => ({
     select: () => query(data), eq: () => query(data), in: () => query(data), like: () => query(data), limit: () => query(data),
@@ -23,7 +23,7 @@ Deno.test('CPF enriquecido com telefone divergente não formaliza acordo', async
   } };
   const r = await efetivarAcordoIago(db, { cpf: '82508445304', escolha: '11x', vencimento: H, hoje: H,
     telefone: '5585991650720', instanciaId: null, confirmacaoAtual: async () => true });
-  assertEquals(r, { ok: false, motivo: 'identidade_nao_confirmada' });
+  assertEquals(r, { ok: false, motivo: 'fora_carteira_ume_odres' });
   assertEquals(chamadas.includes('ume_acordo_api_log'), false);
 });
 

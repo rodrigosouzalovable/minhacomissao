@@ -19,6 +19,18 @@ export function telefoneConstaNaCarteira(telefone: unknown, cliente: { telefone?
   return lista.some((t) => telefonesEquivalentes(telefone, t));
 }
 
+/** A exigência vale somente para campanhas/envios proativos do proprietário. */
+export function exigeIdentidadeCampanha(p: {
+  proprietario: boolean;
+  credor?: string | null;
+  cpf?: string | null;
+  manualInbox?: boolean;
+  proativo?: boolean;
+}): boolean {
+  return p.manualInbox !== true && p.proativo !== false && p.proprietario
+    && (p.credor === 'ume' || p.credor === 'odres_cred') && digitar(p.cpf).length === 11;
+}
+
 export type IdentidadeCobranca =
   | { ok: true; fonte: 'contato_confirmado' | 'carteira_sftp' | 'acordo_ativo' }
   | { ok: false; motivo: 'identidade_nao_confirmada' | 'conflito_com_cpf_confirmado' | 'consulta_inconclusiva' };
@@ -28,23 +40,23 @@ export async function verificarIdentidadeCobranca(db: Db, p: {
   cpf: string;
   telefone: string;
   instanciaId?: string | null;
-  contato?: { id?: string; cpf?: string | null; cpf_confirmado_em?: string | null } | null;
+  contato?: { id?: string; cpf?: string | null; cpf_confirmado_em?: string | null; cpf_confirmado_cpf?: string | null } | null;
 }): Promise<IdentidadeCobranca> {
   const cpf = digitar(p.cpf);
   const sufixo = sufixoTelefone(p.telefone);
   if (cpf.length !== 11 || sufixo.length !== 8) return { ok: false, motivo: 'identidade_nao_confirmada' };
 
-  let contatos: Array<{ id?: string; cpf?: string | null; cpf_confirmado_em?: string | null }> = [];
+  let contatos: Array<{ id?: string; cpf?: string | null; cpf_confirmado_em?: string | null; cpf_confirmado_cpf?: string | null }> = [];
   if (p.contato) contatos = [p.contato];
   else if (p.instanciaId) {
     const { data, error } = await db.from('meta_whatsapp_contatos')
-      .select('id, cpf, cpf_confirmado_em').eq('instancia_id', p.instanciaId)
+      .select('id, cpf, cpf_confirmado_em, cpf_confirmado_cpf').eq('instancia_id', p.instanciaId)
       .like('telefone', `%${sufixo}`).limit(20);
     if (error) return { ok: false, motivo: 'consulta_inconclusiva' };
     contatos = data || [];
   }
-  const confirmados = contatos.filter((c) => c.cpf_confirmado_em && digitar(c.cpf).length === 11);
-  if (confirmados.some((c) => digitar(c.cpf) === cpf)) return { ok: true, fonte: 'contato_confirmado' };
+  const confirmados = contatos.filter((c) => c.cpf_confirmado_em && digitar(c.cpf_confirmado_cpf).length === 11);
+  if (confirmados.some((c) => digitar(c.cpf_confirmado_cpf) === cpf)) return { ok: true, fonte: 'contato_confirmado' };
   if (confirmados.length) return { ok: false, motivo: 'conflito_com_cpf_confirmado' };
 
   const { data: cli, error: erroCli } = await db.from('ume_carteira_clientes')
@@ -73,6 +85,7 @@ export async function confirmarIdentidadeOficial(db: Db, p: {
   if (!telefonesEquivalentes(p.telefoneConversa, p.telefoneOficial)) return false;
   const { error } = await db.from('meta_whatsapp_contatos').update({
     cpf: digitar(p.cpf),
+    cpf_confirmado_cpf: digitar(p.cpf),
     cpf_confirmado_em: new Date().toISOString(),
     cpf_confirmado_origem: p.origem || 'ume_oficial',
     atualizado_em: new Date().toISOString(),

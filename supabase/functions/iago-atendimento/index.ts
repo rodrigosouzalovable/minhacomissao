@@ -25,7 +25,6 @@ import { notificarAdmin } from '../_shared/notificar-admin.ts';
 // Na PADRÃO pode escalar; na AQUECIMENTO responde curto, sem humano e sem follow-up.
 import { requireCaller, mask } from '../_shared/auth-guard.ts';
 import { borrowerIdSftp } from '../_shared/ume-carteira.ts';
-import { verificarIdentidadeCobranca, confirmarIdentidadeOficial, telefonesEquivalentes } from '../_shared/identidade-ume.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import {
   corsHeaders, json, fmtBRL, soDigitos, primeiroNome, cpfFormatado, agoraSP, sleep,
@@ -460,17 +459,6 @@ Deno.serve(async (req) => {
           },
           enviar: enviarSeguro,
           emitir: async (venc) => {
-            let identidade = await verificarIdentidadeCobranca(supabase, {
-              cpf: cpfBol, telefone: contato.telefone || '', contato,
-            });
-            if (!identidade.ok && cpfBol.length === 11) {
-              const oficial = await consultarUme(supabase, cpfBol, { perfil: 'essencial', aguardarCache: false }).catch(() => null);
-              if (oficial?.encontrado && telefonesEquivalentes(contato.telefone, oficial.telefone)
-                && await confirmarIdentidadeOficial(supabase, { contatoId: contato_id, cpf: cpfBol, telefoneConversa: contato.telefone, telefoneOficial: oficial.telefone })) {
-                identidade = { ok: true, fonte: 'contato_confirmado' };
-              }
-            }
-            if (!identidade.ok) throw new Error('identidade_nao_confirmada');
             if (cpfBol.length !== 11 && cpfBol.length !== 14) {
               const res = await resolverTelefone(supabase, contato.telefone);
               cpfBol = res?.cpf && res.candidatos.length <= 1 ? res.cpf : '';
@@ -1237,41 +1225,11 @@ Deno.serve(async (req) => {
       }
     }
 
-    // CPF vindo de campanha/enriquecimento não basta para expor dívida ou negociar.
-    // Novo Mundo segue suas regras próprias; UME/Odres exigem vínculo confirmado.
-    if (cpf && !modoAquecimento && !modoVendas && !/novo\s*mundo/i.test(credorCaixa || '')) {
-      let identidade = await verificarIdentidadeCobranca(supabase, {
-        cpf, telefone: String((contato as any).telefone || ''), contato,
-      });
-      if (!identidade.ok && cpf.length === 11) {
-        const oficial = await consultarUme(supabase, cpf, { perfil: 'essencial', aguardarCache: false }).catch(() => null);
-        if (oficial?.encontrado && telefonesEquivalentes((contato as any).telefone, oficial.telefone)
-          && await confirmarIdentidadeOficial(supabase, { contatoId: contato_id, cpf, telefoneConversa: (contato as any).telefone, telefoneOficial: oficial.telefone })) {
-          identidade = { ok: true, fonte: 'contato_confirmado' };
-          (contato as any).cpf_confirmado_em = new Date().toISOString();
-        }
-      }
-      if (!identidade.ok) {
-        console.warn('[IAGO] identidade CPF+telefone não confirmada; dívida e operações bloqueadas', { contato_id, motivo: identidade.motivo });
-        cpf = '';
-        cpfPorTelefone = false;
-        await supabase.from('iago_conversa_estado').update({ cpf: null }).eq('id', estado.id);
-        // Persist silence before tag rotation, even if the rotation fails.
-        await registrarEsperaHumana(supabase, contato_id, `cadastro precisa de conferência: ${identidade.motivo}`, 'identidade_nao_confirmada');
-        await transferirParaHumano(`cadastro precisa de conferência: ${identidade.motivo}`);
-        await finalizarEntrada();
-        return json({ success: true, etapa: 'identidade_nao_confirmada', enviadas: 0 });
-      }
-    }
-
     if (!modoAquecimento && !modoVendas && perguntaSobreGolpe(textoAtual)) {
-      const identidade = !credorAmbiguo && cpf ? await verificarIdentidadeCobranca(supabase, {
-        cpf, telefone: contato.telefone || '', contato,
-      }) : { ok: false };
-      const { data: registros, error: erroLinks } = identidade.ok ? await supabase.from('ume_boleto_log')
+      const { data: registros, error: erroLinks } = cpf ? await supabase.from('ume_boleto_log')
         .select('invoice_url, origem, ambiente').eq('cpf', cpf).not('invoice_url', 'is', null)
         .order('criado_em', { ascending: false }).limit(5) : { data: [], error: null };
-      const resposta = !erroLinks ? respostaLinkOficial(textoAtual, credorCaixa || '', identidade.ok, historico, registros || []) : null;
+      const resposta = !erroLinks ? respostaLinkOficial(textoAtual, credorCaixa || '', historico, registros || []) : null;
       if (!resposta) {
         await registrarEsperaHumana(supabase, contato_id, 'origem do link de pagamento requer conferência');
         await transferirParaHumano('origem do link de pagamento requer conferência');
