@@ -181,7 +181,7 @@
 - [x] Vínculos dos funcionários informados como concluídos pelo proprietário.
 - [x] Restringir Ramais 3C Plus ao admin proprietário e ocultar Ligar 3C de Amaral/parceiros no Inbox e CobMais; 11 testes de interface passaram, compilação OK.
 - [ ] Conferir primeira ligação real; aguarda operador disponível no ramal e teste autorizado.
-- [ ] Tela de discagem automática UME/Odres por operador com abertura da ficha; etapa posterior, aguarda definição e aprovação próprias.
+- [ ] Discador no CobMais: envio automático por API da carteira inteira UME/Odres e ficha calculada ao conectar. Aguarda aprovação explícita de custo adicional; validar contratos da API/conexão, eventos e campanha de destino antes de ativar. Não iniciar ligações reais em testes.
 
 ## Nova API de cobrança UME
 - [x] Credenciais dev/prd salvas, autenticação validada nos dois ambientes e integração migrada para external-integrations no portal, Inbox, IAGO e segundas vias; IDs de acordo/parcela persistidos, sem repetição automática de POST inconclusivo.
