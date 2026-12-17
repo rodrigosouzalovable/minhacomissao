@@ -18,7 +18,7 @@ import { identificarCredorPorCpf } from '@/lib/credorPorCpf';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AcordoUmeApiDialog } from './AcordoUmeApiDialog';
-import { propostaDaCalculadora } from '@/lib/umeAcordoApi';
+import { opcoesLancamentoSemJurosUme, propostaDaCalculadora } from '@/lib/umeAcordoApi';
 import type { PropostaPortal } from '@/lib/umePropostaPortal';
 
 interface ParcelaAtualizada {
@@ -428,7 +428,9 @@ export function ConsultaUmeDialog({
 
   const t = consulta && tetoPronto ? tabelaComParcelas(consulta, tabela, teto) : null;
   const base10 = consulta ? baseSemJuros10(consulta) : null;
-  const opcoesAcordo = (t?.parcelas ?? []).filter((p) => p.parcelas === 1 || p.valorParcela >= 100);
+  const opcoesAcordo = tabela === 'sem_juros_10' && t
+    ? opcoesLancamentoSemJurosUme(consulta.valorSemJuros, teto)
+    : (t?.parcelas ?? []).filter((p) => p.parcelas === 1 || p.valorParcela >= 100);
   const numeroAcordo = opcoesAcordo.some((p) => p.parcelas === parcelasAcordo) ? parcelasAcordo! : opcoesAcordo[0]?.parcelas ?? null;
   const opcaoAcordo = opcoesAcordo.find((p) => p.parcelas === numeroAcordo) ?? null;
   const totalAcordo = consulta && opcaoAcordo

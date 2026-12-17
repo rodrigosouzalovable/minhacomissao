@@ -272,6 +272,7 @@
 - [x] 146 testes passaram (conversa do Victor reproduzida); cinco funções publicadas; chamada publicada com aviso de ligação retornou sem envio. Nenhuma mensagem, acordo ou PIX real criado; a resposta livre a dúvidas depende do próximo atendimento real para ser observada.
 
 ## Calculadora UME — lançamento de acordos pela API
+- [x] Oferecer todos os números de parcelas no seletor de lançamento, preservando grade resumida, valores, mínimo e teto da equipe; 14 testes passaram e navegador confirmou 18 opções e lançamento em 6x com total R$2.216,50, sem efetivação real. Compilação OK.
 - [ ] Adaptar a calculadora para efetivar UME/Odres pela API oficial, registrar localmente de forma atômica e concluir a formalização, sem mensagens ou cobranças automáticas.
 - [ ] Validar limites por equipe, simulação atualizada, prevenção de duplicidade e retomada local sem repetir efetivação; testes simulados, sem operações reais.
 

@@ -7,6 +7,17 @@ export interface OpcaoAcordoUme {
   total: number;
 }
 
+/** Lista de lançamento independente da grade resumida usada nas mensagens. */
+export function opcoesLancamentoSemJurosUme(principal: number | null, teto: number) {
+  if (principal == null || !Number.isFinite(principal) || principal <= 0 || !Number.isInteger(teto) || teto < 1) return [];
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const total = round(principal * 1.1);
+  return Array.from({ length: Math.min(teto, 18) }, (_, i) => ({
+    parcelas: i + 1,
+    valorParcela: round(i === 0 ? principal : total / (i + 1)),
+  })).filter((p) => p.parcelas === 1 || p.valorParcela >= 100);
+}
+
 export interface PagamentoOficialUme {
   number: number;
   paymentId: string;
