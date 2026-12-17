@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTetoUmeEquipe } from '@/hooks/useTetoUmeEquipe';
 import { filtrarParcelasPorTeto } from '@/lib/umeTetoEquipe';
+import { invokeErrorMessage } from '@/lib/invokeErrorMessage';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -391,7 +392,10 @@ export function ConsultaUmeDialog({
       if (!c.encontrado) setErro('CPF não localizado na base da UME.');
 
     } catch (e) {
-      setErro(String((e as Error)?.message || e));
+      setErro(await invokeErrorMessage(e, {
+        preferMessage: true,
+        fallback: 'Não foi possível consultar a UME agora. Tente novamente.',
+      }));
       setConsulta(null);
     } finally {
       setLoading(false);

@@ -25,4 +25,25 @@ describe('send refusal details', () => {
     }
     expect(await invokeErrorMessage(new Error('Falha de rede'))).toBe('Falha de rede');
   });
+  it('shows the confirmed-identity guidance from a 409 response', async () => {
+    const error = failure(JSON.stringify({
+      success: false,
+      error: 'identidade_nao_confirmada',
+      message: 'O CPF não está confirmado para o telefone desta conversa. Confira o cadastro antes de consultar a dívida.',
+    }), 409);
+    expect(await invokeErrorMessage(error, { preferMessage: true }))
+      .toBe('O CPF não está confirmado para o telefone desta conversa. Confira o cadastro antes de consultar a dívida.');
+    expect(error.context.bodyUsed).toBe(false);
+  });
+  it('keeps the default error precedence for existing callers', async () => {
+    const error = failure(JSON.stringify({ error: 'codigo_estavel', message: 'Orientação ao usuário' }), 409);
+    expect(await invokeErrorMessage(error)).toBe('codigo_estavel');
+  });
+  it('uses a clear calculator fallback for gateway and network failures', async () => {
+    const options = { preferMessage: true, fallback: 'Não foi possível consultar a UME agora. Tente novamente.' };
+    expect(await invokeErrorMessage(failure('<html>indisponível</html>', 502), options))
+      .toBe('Não foi possível consultar a UME agora. Tente novamente.');
+    expect(await invokeErrorMessage(new Error('Failed to fetch'), options))
+      .toBe('Não foi possível consultar a UME agora. Tente novamente.');
+  });
 });

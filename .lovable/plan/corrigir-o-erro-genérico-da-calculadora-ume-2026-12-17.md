@@ -2,9 +2,9 @@
 
 ## Causa confirmada
 
-A mensagem “Edge Function returned a non-2xx status code” é apenas o erro genérico exibido pela tela. Para o CPF `701.127.714-59`, a conversa contém o CPF, mas `cpf_confirmado_em` está vazio em todos os registros do telefone `5584992185774`. Também não há vínculo desse CPF e telefone na carteira oficial UME nem em acordo ativo.
+A mensagem “Edge Function returned a non-2xx status code” é apenas o erro genérico exibido pela tela, que descartava o corpo da resposta do servidor. O limite de 18 parcelas por equipe não é a causa.
 
-Nesse caso, `consultar-ume-desconto` interrompe a operação antes da consulta externa e responde HTTP 409 com a orientação: “O CPF não está confirmado para o telefone desta conversa. Confira o cadastro antes de consultar a dívida.” A calculadora descarta essa resposta e mostra somente o erro genérico. O limite de 18 parcelas por equipe não é a causa.
+Embora `cpf_confirmado_em` esteja vazio nos registros do telefone `5584992185774`, a carteira oficial UME contém o CPF `701.127.714-59` associado a esse mesmo telefone. Portanto, a consulta do print é autorizada e foi concluída com sucesso durante a verificação. Os logs também registraram timeouts intermitentes da UME, que já possuem orientação própria. Para uma conversa sem nenhum vínculo aceito, o servidor responde HTTP 409 com a orientação: “O CPF não está confirmado para o telefone desta conversa. Confira o cadastro antes de consultar a dívida.”
 
 ## Correção
 
@@ -16,9 +16,9 @@ Nesse caso, `consultar-ume-desconto` interrompe a operação antes da consulta e
 
 ## Verificações
 
-- Reproduzir a consulta na conversa de Alanderson e conferir que a tela apresenta a orientação de confirmação do cadastro, sem a mensagem genérica.
-- Confirmar que nenhuma consulta externa ou proposta é produzida enquanto o vínculo estiver sem validação.
-- Testar uma consulta com vínculo válido para garantir que a proposta continua aparecendo e respeita o limite da equipe.
+- Simular uma resposta 409 na conversa de Alanderson e conferir que a tela apresenta a orientação de confirmação do cadastro, sem a mensagem genérica e sem proposta.
+- Confirmar no servidor que nenhuma consulta externa ou proposta é produzida enquanto o vínculo estiver sem validação.
+- Testar a consulta real de Alanderson, cujo vínculo consta na carteira oficial, e uma consulta na calculadora avulsa para garantir que a proposta continua aparecendo e respeita o limite da equipe.
 - Testar as respostas 401, 409 e falhas sem corpo de resposta, garantindo mensagens compreensíveis e sem repetição automática.
 - Executar os testes da calculadora, a verificação de compilação e uma conferência no Inbox.
 
