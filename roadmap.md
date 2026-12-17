@@ -194,6 +194,12 @@
 - [ ] Discador: validar primeiro evento real e conexão do áudio/ramal; envio da carteira e chamadas reais não autorizados pelo proprietário nesta etapa.
 - [ ] Discador: criação automática de lista aguarda corpo completo/etapa de arquivo da documentação. Ativação/login automático da telefonia aguarda documentação e validação, sem chamadas reais de teste.
 
+## API UME da equipe Thiago Nogueira (Amaral)
+- [x] Receber as quatro credenciais v2 do Amaral em campos seguros separados, sem expor valores nem alterar as credenciais da Souza e Ribeiro.
+- [x] Migrar somente Amaral para external-integrations, remover qualquer retorno automático à conta principal e aplicar identificadores exatos nas cobranças.
+- [x] Executar 194 testes compartilhados e verificar a tipagem das quatro funções alteradas; autenticação real da Souza e Ribeiro confirmada, sem boletos, PIX, acordos ou mensagens reais.
+- [ ] Validar autenticação real do Amaral: a UME respondeu `unauthorized_client`; aguarda habilitar o Client ID do Amaral para password grant/Direct Access Grants no realm external-integrations.
+
 ## Nova API de cobrança UME
 - [x] Credenciais dev/prd salvas, autenticação validada nos dois ambientes e integração migrada para external-integrations no portal, Inbox, IAGO e segundas vias; IDs de acordo/parcela persistidos, sem repetição automática de POST inconclusivo.
 - [x] Compilação OK, 140 testes compartilhados e 16 testes de interface/regras passaram; autorização de IDs falsos recusada e nenhum boleto ou acordo real criado nos testes.

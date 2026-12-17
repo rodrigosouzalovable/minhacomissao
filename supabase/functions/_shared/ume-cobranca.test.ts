@@ -25,11 +25,12 @@ Deno.test('acordo novo usa os campos da external-integrations e juros em fraçã
   assert(!('borrowerId' in b));
 });
 
-Deno.test('conta legada do parceiro preserva o formato anterior', () => {
-  const b = corpoReneg({ borrowerId: '123', installmentsIds: [1], monetaryDiscount: 0, firstPaymentDueDate: '2026-12-20', numberOfPayments: 1, interestRate: 0 }, 'amaral') as any;
-  assertEquals(b.borrowerId, '123');
-  assertEquals(b.generatedAt, 'Amaral');
-  assert(!('customerId' in b));
+Deno.test('conta Amaral usa o formato v2 sem campos da API legada', () => {
+  const b = corpoReneg({ borrowerId: '123', installmentsIds: [1], monetaryDiscount: 0, firstPaymentDueDate: '2026-12-20', numberOfPayments: 1, interestRate: 0 }) as any;
+  assertEquals(b.customerId, '123');
+  assertEquals(b.installmentIds, ['1']);
+  assert(!('borrowerId' in b));
+  assert(!('generatedAt' in b));
 });
 
 Deno.test('cada parcela usa somente seu próprio paymentId', () => {

@@ -1,8 +1,8 @@
 import { requireCaller, callerCanAccessUmeCpf } from '../_shared/auth-guard.ts';
-import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
+import { loginIndividualObrigatorio, sessaoUme, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'https://esm.sh/zod@3.23.8';
-import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
+import { type UmeAmbiente } from '../_shared/ume-api.ts';
 import { consultarUme, soDigitos } from '../_shared/ume-desconto.ts';
 import { borrowerIdSftp } from '../_shared/ume-carteira.ts';
 import { traduzirErroUme } from '../_shared/ume-erros.ts';
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
 
     // Quando a tela informa os IDs recém-devolvidos pela efetivação, exige que eles
     // pertençam a um efetivamento autorizado e registrado para este mesmo CPF.
-    if (conta === 'padrao' && (renegotiationId || paymentId)) {
+    if (renegotiationId || paymentId) {
       if (!renegotiationId || !paymentId) return json({ success: false, message: 'Identificadores da parcela incompletos.' }, 400);
       const { data: logs } = await service.from('ume_acordo_api_log').select('resposta')
         .eq('cpf', cpf).eq('acao', 'efetivar').eq('sucesso', true)
@@ -95,18 +95,7 @@ Deno.serve(async (req) => {
       return json({ success: false, error: msg, message: traduzirErroUme(msg, 'a geração do boleto', r.status) });
     }
 
-    let d = r.data as Record<string, unknown>;
-    // Somente a conta legada do parceiro ainda pode precisar da reemissão antiga.
-    if (conta !== 'padrao' && sessao && String(d?.invoiceDueDate ?? vencimento).slice(0, 10) !== vencimento) {
-      const ids = new Set<string>();
-      for (const k of ['installmentIds', 'installmentsIds']) if (Array.isArray((d as any)?.[k])) (d as any)[k].forEach((x: unknown) => ids.add(String(x)));
-      if (Array.isArray((d as any)?.installments)) (d as any).installments.forEach((x: any) => { if (x?.id != null) ids.add(String(x.id)); });
-      if (ids.size) {
-        const r2 = await umeApi.gerarBoletos(alvo, consulta.borrowerId, [...ids], vencimento, operadorDoToken(sessao.token, sessao.username));
-        const d2 = r2.data as Record<string, unknown>;
-        if (r2.ok && (d2?.pixCode || d2?.invoiceUrl)) d = d2;
-      }
-    }
+    const d = r.data as Record<string, unknown>;
     const boleto = {
       invoiceId: String(d.invoiceId ?? d.id ?? ''),
       valor: Number(d.invoiceTotalValue ?? d.amount ?? 0) || null,

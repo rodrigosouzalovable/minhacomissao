@@ -1,6 +1,6 @@
 // Resolve qual cobrança a API nova deve emitir: parcela de acordo quando houver
 // identificadores da renegociação; caso contrário, parcela original do SFTP.
-import { contaDe, umeApi, type UmeAlvo, type UmeResposta } from './ume-api.ts';
+import { umeApi, type UmeAlvo, type UmeResposta } from './ume-api.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -36,8 +36,6 @@ export async function gerarBoletoCpf(db: Db, alvo: UmeAlvo, p: {
   paymentIds?: Array<string | number>;
   installmentIds?: Array<string | number>;
 }): Promise<UmeResposta> {
-  if (contaDe(alvo) !== 'padrao') return umeApi.gerarBoletoUnico(alvo, p.borrowerId, p.vencimento);
-
   if (p.renegotiationId || p.paymentIds?.length) {
     if (!p.renegotiationId || !p.paymentIds?.length) return falha(400, 'RENEGOTIATION_PAYMENT_REQUIRED', 'Identificadores do acordo incompletos.');
     return umeApi.gerarBoletoAcordo(alvo, p.borrowerId, p.renegotiationId, p.paymentIds, p.vencimento);

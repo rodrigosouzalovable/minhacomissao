@@ -99,12 +99,10 @@ Deno.serve(async (req) => {
     const conta = await contaUmeDoUsuario(db, u.user.id);
     // Acordo real sai no nome do atendente: exige o login UME dele.
     let operador: { nome: string; operatorId?: string } | undefined;
-    let tokenAtendente: string | null = null;
     if (b.acao === 'efetivar' && !usaContaUnica(conta)) {
       const sessao = await sessaoUme(db, u.user.id, ambiente);
       if (sessao) {
         operador = operadorDoToken(sessao.token, sessao.username);
-        tokenAtendente = sessao.token;
       } else if (await loginIndividualObrigatorio(db)) {
         return json({ success: false, error: 'login_ume', message: MSG_LOGIN_UME.replace('enviar', 'efetivar o acordo no seu nome') });
       }
@@ -143,14 +141,7 @@ Deno.serve(async (req) => {
     }
     const r = b.acao === 'simular'
       ? await umeApi.simularRenegociacao(alvoUme(ambiente, conta), corpo)
-      : conta === 'padrao'
-        ? await umeApi.fecharAcordo(alvoUme(ambiente, conta), { ...corpo, operador: undefined })
-        : tokenAtendente
-          ? await umeApi.fecharAcordoComoAtendente(ambiente, tokenAtendente, corpo)
-          : await umeApi.fecharAcordo(alvoUme(ambiente, conta), { ...corpo, operador: undefined });
-    if (b.acao === 'efetivar' && conta !== 'padrao' && tokenAtendente && (r.status === 401 || r.status === 403)) {
-      return json({ success: false, error: 'login_ume', message: 'A UME recusou seu login. Entre de novo no quadro "Login UME" para o acordo sair no seu nome.' });
-    }
+      : await umeApi.fecharAcordo(alvoUme(ambiente, conta), { ...corpo, operador: undefined });
     if (r.data && typeof r.data === 'object') (r.data as Record<string, unknown>).lancadoPor = { umeLogin: operador?.nome, operatorId: operador?.operatorId ?? null };
     console.log('[ume-acordo-api]', { acao: b.acao, ambiente, status: r.status, parcelas: ids.length, operador: operador?.operatorId ?? null });
 

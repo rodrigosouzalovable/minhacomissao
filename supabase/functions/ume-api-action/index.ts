@@ -20,7 +20,7 @@ const reneg = z.object({
   interestRate: z.number().min(0),
 });
 const Body = z.discriminatedUnion('acao', [
-  z.object({ acao: z.literal('testar_conexao') }),
+  z.object({ acao: z.literal('testar_conexao'), conta: z.enum(['padrao', 'amaral']).default('padrao') }),
   z.object({ acao: z.literal('simular_boletos'), borrowerId: z.string().min(1).max(100), idsOrdem: z.array(z.union([z.string(), z.number()])).min(1).max(50), data }),
   z.object({ acao: z.literal('gerar_boletos'), borrowerId: z.string().min(1).max(100), installmentsIds: z.array(idParcela).min(1).max(200), dueDate: data }),
   z.object({ acao: z.literal('simular_renegociacao'), ...reneg.shape }),
@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
     const t0 = Date.now();
     let r: unknown;
     switch (b.acao) {
-      case 'testar_conexao': await obterTokenUme(ambiente, true); r = { status: 200, ok: true, data: { autenticado: true } }; break;
+      case 'testar_conexao': await obterTokenUme(ambiente, true, b.conta); r = { status: 200, ok: true, data: { autenticado: true, conta: b.conta } }; break;
       case 'simular_boletos': r = await umeApi.simularBoletos(ambiente, b.borrowerId, b.idsOrdem, b.data); break;
       case 'gerar_boletos': r = await umeApi.gerarBoletos(ambiente, b.borrowerId, b.installmentsIds, b.dueDate); break;
       case 'simular_renegociacao': { const { acao: _a, ...p } = b; r = await umeApi.simularRenegociacao(ambiente, p); break; }

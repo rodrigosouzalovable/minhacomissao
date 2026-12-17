@@ -59,7 +59,7 @@
 - Overdue audits owner-admin cost consent; isolated scheduler credentials start bounded cycles and stop after drain.
 - Inbox phone search uses indexed reverse ranges and bounded invoker RPC; RLS precedes pagination; opening selects the actual box.
 
-- UME/Odres company collections use _shared/ume-api.ts external-integrations (UME_EXT_* secrets, cached token, 30 req/min); production needs UME_PRD_LIBERADO=true. Acordos store ume_renegotiation_id and pagamentos ume_payment_id for exact invoices; missing legacy IDs require backoffice, and inconclusive POSTs never auto-retry.
+- UME/Odres collections use per-account external-integrations credentials (UME_EXT_* or UME_AMARAL_EXT_*), cached tokens and 30 req/min; production needs UME_PRD_LIBERADO=true. Acordos store ume_renegotiation_id and pagamentos ume_payment_id for exact invoices; missing legacy IDs require backoffice, and inconclusive POSTs never auto-retry.
 - Partner-owned Meta conversations never stay boxless: a DB trigger moves them to the partner's configured default box, keeping the admin PADRÃO box limited to the admin's numbers.
 - SFTP UME/Odres payments for CPFs with an active agreement that did not match exactly settle the nearest open installment (±35 days) or append a new paid one, deduplicated across daily snapshots, so recurring files never double-count.
 - Shared read-only lookups (sending instances, BM quotas, unread counts) use short in-memory caches/RPCs; sends still revalidate server-side, so caches never bypass limits.
@@ -68,7 +68,7 @@
 - Template onboarding queues the owner's main campaign templates (Odres portal, UME portal, Novo Mundo debt) with top priority so new numbers get them approved first.
 - UME proposal text uses a per-user saved template filled locally; AI only suggests fields on explicit click.
 - Public sign-up stays disabled; accounts are created by admins and team-wide reads require an app role (`is_staff_member`).
-- Souza e Ribeiro collections use only the company integration token, never attendant tokens; Amaral stays on its isolated legacy account until new credentials arrive. SFTP installment IDs stay text and boletos are logged.
+- Each UME company uses only its own integration token, never attendant tokens or the other company's account. SFTP installment IDs stay text and boletos are logged.
 - Video factory (/admin/fabrica-videos) is admin-only via RLS and stores scripts, affiliate products, a posting queue and social account status (video_contas_sociais: profile/status only, never passwords or tokens); social logins go through official OAuth connectors checked on demand by video-social-status, which flags a wrong connected account, and nothing posts or spends money automatically until publishing permission exists.
 - USA B2B trial clients (cliente_usa_config) get only /cliente-usa, /inbox and /conta via admin_definir_cliente_usa; they connect their own UAZAPI number through whatsapp-qr and whatsapp-chatbot answers with their own prompt under a per-trial reply cap, so they never see company data and AI cost stays bounded.
 - iCred FGTS/consignado opportunities live in icred_oportunidades (admin-only RLS, unique CPF+product) and the iCred credential stays server-side as ICRED_CLIENT_ID, because the API documentation is still password-protected and calls must never expose the key.
