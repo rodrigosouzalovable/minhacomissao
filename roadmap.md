@@ -294,3 +294,8 @@
 - [x] Gerar Excel completo de pagos com CPF texto, valores e data efetiva, e folhas separadas para parcelas sem pagamento identificado e baixas sem data.
 - [x] Dois anexos conferidos na tela: 13.197 pagamentos e Excel com 13.197 registros; completo de teste com três folhas. Acesso permitido/negado conferido com permissões simuladas, sem baixas reais.
 - [x] Acesso concedido e confirmado para Thiago Nogueira, Bruno, Wesley e Wesley Amaral, preservando suas demais permissões; proprietário também vê a aba no menu.
+
+## Restaurar acessos Amaral — 18/12/2026
+- [x] Remover exclusividade do extrator nos quatro cadastros e restaurar abas Meta comprovadas; demais integrantes preservados.
+- [x] Menu real de Bruno conferido: Inbox Meta, API Oficial Meta, Envio Meta, Pagamentos SFTP e Calculadora UME. API Oficial Meta abre; baixa administrativa oculta. Permissões salvas dos quatro cadastros conferidas.
+- [ ] Recuperar outras abas e permissões complementares: aguarda indicação do proprietário, pois as listas anteriores completas não foram preservadas nos registros disponíveis.
