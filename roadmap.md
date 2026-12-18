@@ -302,6 +302,6 @@
 - [ ] Restauração histórica integral de eventuais compartilhamentos e outras abas dos dois Wesley: aguarda evidência anterior ou confirmação do proprietário; não conceder acessos indiscriminadamente.
 
 ## Lentidão Inbox Meta — 18/12/2026
-- [ ] Eliminar avaliação de acesso por contato nas listas e contagens, sem ampliar permissões.
-- [ ] Esperar a caixa autorizada antes da leitura e preservar histórico quando a consulta falhar.
-- [ ] Conferir listas, abertura e mensagens anteriores com acesso real e testes de isolamento.
+- [x] Eliminar avaliação de acesso por contato nas listas e contagens, sem ampliar permissões; quatro testes de isolamento passaram.
+- [x] Esperar a caixa autorizada antes da leitura e preservar lista/histórico quando a consulta falhar; recuperação manual mantém a página anterior.
+- [x] Bruno e Thiago: listas reais em 1,4–2,6s, histórico aberto sem 500, sem consulta antecipada à PADRÃO; falha de paginação e retomada conferidas com dados simulados. Compilação OK; nenhuma mensagem ou permissão alterada.
