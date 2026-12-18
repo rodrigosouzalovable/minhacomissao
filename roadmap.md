@@ -298,4 +298,5 @@
 ## Restaurar acessos Amaral — 18/12/2026
 - [x] Remover exclusividade do extrator nos quatro cadastros e restaurar abas Meta comprovadas; demais integrantes preservados.
 - [x] Menu real de Bruno conferido: Inbox Meta, API Oficial Meta, Envio Meta, Pagamentos SFTP e Calculadora UME. API Oficial Meta abre; baixa administrativa oculta. Permissões salvas dos quatro cadastros conferidas.
-- [ ] Recuperar outras abas e permissões complementares: aguarda indicação do proprietário, pois as listas anteriores completas não foram preservadas nos registros disponíveis.
+- [x] Recuperar as sete abas do menu anterior salvo de Thiago (UAZAPI, API Oficial Meta, Envio Meta, Inbox, Campanhas, Templates e Blacklist), mantendo Pagamentos SFTP; sessão real confirmou todas e abriu Campanhas. Nenhum integrante Amaral permanece com exclusividade do extrator.
+- [ ] Restauração histórica integral de eventuais compartilhamentos e outras abas dos dois Wesley: aguarda evidência anterior ou confirmação do proprietário; não conceder acessos indiscriminadamente.
