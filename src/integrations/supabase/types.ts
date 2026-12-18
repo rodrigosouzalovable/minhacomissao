@@ -14901,6 +14901,10 @@ export type Database = {
         }
         Returns: Json
       }
+      carteira_ume_quitacao_candidatos_json: {
+        Args: { p_dias: number; p_limite: number; p_teto: number }
+        Returns: Json
+      }
       certificado_redistribuir_pendentes_instancia: {
         Args: { p_instancia_id: string; p_job_id: string; p_limite?: number }
         Returns: number

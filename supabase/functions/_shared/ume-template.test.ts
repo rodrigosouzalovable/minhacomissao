@@ -10,7 +10,7 @@ Deno.test('UME novo template exige 3 números aptos', () => {
 
 Deno.test('UME condição: à vista pelo principal, parcelado +10%, mínimo R$100, linha única', () => {
   const t = textoCondicaoUme(300);
-  assertEquals(t, 'à vista por R$ 300,00 ou parcelado: • 2x de R$ 165,00 • 3x de R$ 110,00. As parcelas são mensais, não quinzenais');
+  assertEquals(t, 'à vista por R$ 300,00 ou parcelado: • 2x de R$ 165,00 • 3x de R$ 110,00. Quitou, voltou: ao concluir o pagamento da dívida, seu crédito UME é liberado de novo para novas compras');
   assertEquals(t.includes('\n'), false);
-  assertEquals(textoCondicaoUme(90), 'à vista por R$ 90,00');
+  assertEquals(textoCondicaoUme(90), 'à vista por R$ 90,00. Quitou, voltou: ao concluir o pagamento da dívida, seu crédito UME é liberado de novo para novas compras');
 });

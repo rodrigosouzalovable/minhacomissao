@@ -21,10 +21,10 @@ export function textoOferta(credor: 'ume' | 'odres_cred', principal: number, mes
   const o = calcularOferta(principal);
   const parcelado = o.parcelas >= 2 ? ` ou parcele em até ${o.parcelas}x de R$ ${brl(o.valorParcela)}` : '';
   if (credor === 'odres_cred') {
-    return `*Odres Cred referente ao seu telefone. Quite à vista por apenas R$ ${brl(o.avista)}${parcelado}${parcelado ? ' POR MÊS' : ''}. Pagando a 1ª no PIX seu aparelho desbloqueia na hora!*`;
+    return `*Odres Cred referente ao seu telefone. Quite à vista por apenas R$ ${brl(o.avista)}${parcelado}${parcelado ? ' POR MÊS (mensal, não quinzenal)' : ''}. Pagou a 1ª parcela, seu aparelho é desbloqueado e seu nome sai do Serasa e SPC!*`;
   }
   const chamada = mes === 11 ? 'de BLACK FRIDAY de final de ano' : mes === 12 ? 'de final de ano' : 'para quitar seu débito';
-  return `*UME com condições especiais ${chamada}. Quite à vista por R$ ${brl(o.avista)}${parcelado}. Pague a 1ª no PIX e volte a comprar a prazo!*`;
+  return `*UME com condições especiais ${chamada}. Quite à vista por R$ ${brl(o.avista)}${parcelado}. Quitou a dívida, seu crédito volta para novas compras!*`;
 }
 
 // Variável {{2}} do modelo odres_desbloqueio_aparelho_pix ("Condição disponível: {{2}}.").
@@ -37,17 +37,34 @@ export function opcoesParcelas(maximo: number, quantidade = 5): number[] {
   return [...set].sort((a, b) => a - b);
 }
 
-export function textoCondicaoOdres(principal: number): string {
+// Benefício informado logo após os valores; sem pontuação final porque o modelo fecha a frase com ponto.
+export const BENEFICIO_ODRES = 'Pagou a 1ª parcela, destravou: seu telefone é desbloqueado e seu nome sai do Serasa e SPC';
+export const BENEFICIO_UME = 'Quitou, voltou: ao concluir o pagamento da dívida, seu crédito UME é liberado de novo para novas compras';
+export const BENEFICIO_QUITACAO_UME = 'Pagou, zerou: seu crédito UME é reabilitado para novas compras e você começa 2027 com o nome limpo';
+
+// A Meta recusa variáveis com quebra de linha (erro 132018): marcadores na mesma linha.
+function condicao(principal: number): { avista: string; parcelado: string } {
   const o = calcularOferta(principal);
   const avista = `à vista por R$ ${brl(o.avista)}`;
-  if (o.parcelas < 2) return avista;
+  if (o.parcelas < 2) return { avista, parcelado: '' };
   const total = o.avista * (1 + ACRESCIMO_PARCELADO);
   const linhas = opcoesParcelas(o.parcelas).map((n) => `• ${n}x de R$ ${brl(Math.round((total / n) * 100) / 100)}`);
-  // A Meta recusa variáveis com quebra de linha (erro 132018): marcadores na mesma linha.
-  return `${avista} ou parcelado: ${linhas.join(' ')}. As parcelas são mensais, não quinzenais`;
+  return { avista, parcelado: ` ou parcelado: ${linhas.join(' ')}` };
 }
 
-// Variável {{2}} do modelo ume_notificacao_liberacao_credito_pix_1 ("Opções: {{2}}."): mesma regra e formato em linha única.
+export function textoCondicaoOdres(principal: number): string {
+  const c = condicao(principal);
+  return `${c.avista}${c.parcelado}. ${c.parcelado ? 'As parcelas são mensais, não quinzenais. ' : ''}${BENEFICIO_ODRES}`;
+}
+
+// Variável {{2}} do modelo ume_notificacao_liberacao_credito_pix_1 ("Opções: {{2}}."): mesmos valores, benefício da UME.
 export function textoCondicaoUme(principal: number): string {
-  return textoCondicaoOdres(principal);
+  const c = condicao(principal);
+  return `${c.avista}${c.parcelado}. ${BENEFICIO_UME}`;
+}
+
+// Lote de quitação da UME (saldos menores): destaca o valor à vista, que é o principal sem juros nem multa.
+export function textoQuitacaoUme(principal: number): string {
+  const c = condicao(principal);
+  return `quitação ${c.avista}, sem juros e sem multa. ${BENEFICIO_QUITACAO_UME}${c.parcelado ? '. Se preferir, também é possível parcelar' : ''}`;
 }

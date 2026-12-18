@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aguardarHorario, limitesCarteira, selecionarPorLimite } from '../../supabase/functions/carteira-sftp-auto/economia';
+import { aguardarHorario, limitesCarteira, selecionarPorLimite, QUITACAO_UME, quitacaoUmeNoDia } from '../../supabase/functions/carteira-sftp-auto/economia';
 describe('carteira econômica própria', () => {
   it('manhã aguarda 08h BRT', () => {
     expect(aguardarHorario(new Date('2026-12-18T07:59:00Z'),false)).toBe(true);
@@ -33,5 +33,15 @@ describe('carteira econômica própria', () => {
     expect(selecionados.filter(c=>c.credor==='ume')).toHaveLength(1500);
     expect(selecionados.filter(c=>c.credor==='odres_cred')).toHaveLength(6000);
     expect(selecionados[0].id).toBe(0);
+  });
+  it('quitação UME em 18/12: até R$ 600, 1.000 contatos às 08h e teto diário de 1.500 mantido', () => {
+    expect(quitacaoUmeNoDia('2026-12-18')).toBe(true);
+    expect(quitacaoUmeNoDia('2026-12-19')).toBe(false);
+    expect(QUITACAO_UME.teto).toBe(600);
+    const z = {ume:0,odres_cred:0};
+    expect(limitesCarteira(false, z, false, QUITACAO_UME.acumulado)).toEqual({ume:1000,odres_cred:2000});
+    expect(limitesCarteira(true, {ume:1000,odres_cred:2000}, false, QUITACAO_UME.acumulado)).toEqual({ume:0,odres_cred:2000});
+    expect(limitesCarteira(true, {ume:1000,odres_cred:4000}, true, QUITACAO_UME.acumulado)).toEqual({ume:500,odres_cred:2000});
+    expect(limitesCarteira(false, z, false, [5000,5000,5000]).ume).toBe(1500);
   });
 });

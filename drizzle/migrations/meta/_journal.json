@@ -2367,6 +2367,13 @@
       "when": 1797546144847,
       "tag": "0337_proteger_registro_acordo_ume_api",
       "breakpoints": true
+    },
+    {
+      "idx": 338,
+      "version": "7",
+      "when": 1797590309975,
+      "tag": "0338_carteira_ume_quitacao_candidatos",
+      "breakpoints": true
     }
   ]
 }

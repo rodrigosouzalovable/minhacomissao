@@ -8,12 +8,12 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { authenticateCronRequest } from '../_shared/cron-auth.ts';
 import { planoLoteTarde, saldoLoteTarde, combinarLoteTarde } from '../_shared/carteira-lote-tarde.ts';
-import { textoCondicaoOdres, textoCondicaoUme, textoOferta } from '../_shared/oferta-carteira.ts';
+import { textoCondicaoOdres, textoCondicaoUme, textoOferta, textoQuitacaoUme } from '../_shared/oferta-carteira.ts';
 import { dividirNumeros } from '../_shared/carteira-divisao.ts';
 import { semInstanciasSoLembrete } from '../_shared/instancias-so-lembrete.ts';
 import { ODRES_TEMPLATE_NOVO, podeUsarNovoTemplateOdres } from '../_shared/odres-template.ts';
 import { UME_TEMPLATE_NOVO, podeUsarNovoTemplateUme } from '../_shared/ume-template.ts';
-import { aguardarHorario, limitesCarteira, selecionarPorLimite } from './economia.ts';
+import { aguardarHorario, limitesCarteira, selecionarPorLimite, QUITACAO_UME, quitacaoUmeNoDia } from './economia.ts';
 import { telefoneConstaNaCarteira } from '../_shared/identidade-ume.ts';
 
 const DONO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
@@ -95,7 +95,8 @@ Deno.serve(async (req) => {
       if (j.credor === 'odres_cred') jaHoje.odres_cred += Number(j.total || 0);
     }
   }
-  const limites = limitesCarteira(complemento, jaHoje, terceiro);
+  const quitacaoHoje = quitacaoUmeNoDia(hoje) && !extraCredor && !higienizacaoDoBody(body);
+  const limites = limitesCarteira(complemento, jaHoje, terceiro, quitacaoHoje ? QUITACAO_UME.acumulado : undefined);
 
   // Resultado único em JSON: a consulta por linhas era cortada em 1.000 pela API (500 por credor).
   // Higienização (Limit): campanha única com os telefones novos de carteira_telefones_extra, agendada.
@@ -156,7 +157,19 @@ Deno.serve(async (req) => {
     p_limite_odres: extraCredor ? (extraCredor === 'odres_cred' ? extraLimite : 0) : limites.odres_cred,
   });
   if (error) return json({ success: false, error: error.message }, 500);
-  const listaBruta = (Array.isArray(cand) ? cand : []) as Array<{ cpf: string; nome: string; telefone: string; credor: 'ume' | 'odres_cred'; avista: number; atraso: number; novo: boolean; score: number }>;
+  let listaBruta = (Array.isArray(cand) ? cand : []) as Array<{ cpf: string; nome: string; telefone: string; credor: 'ume' | 'odres_cred'; avista: number; atraso: number; novo: boolean; score: number }>;
+  // Lote de quitação: a UME do dia sai só com saldos até o teto; se a consulta falhar, mantém a seleção normal.
+  let quitacaoAtiva = false;
+  if (quitacaoHoje && !candTarde && !candFoco) {
+    const { data: q, error: erroQ } = await db.rpc('carteira_ume_quitacao_candidatos_json', {
+      p_teto: QUITACAO_UME.teto, p_dias: DIAS_FADIGA.ume, p_limite: limites.ume,
+    });
+    if (erroQ || !Array.isArray(q)) console.error('[carteira-sftp-auto] quitação UME indisponível', erroQ?.message);
+    else {
+      quitacaoAtiva = true;
+      listaBruta = [...(q as typeof listaBruta).filter((c) => c.credor === 'ume' && Number(c.avista) <= QUITACAO_UME.teto), ...listaBruta.filter((c) => c.credor !== 'ume')];
+    }
+  }
   const lista = higienizacao ? listaBruta : selecionarPorLimite(listaBruta, limites);
   const mes = brt.getUTCMonth() + 1;
   const clientes = lista.map((c) => {
@@ -169,6 +182,7 @@ Deno.serve(async (req) => {
     ume: lista.filter((c) => c.credor === 'ume').length,
     odres_cred: lista.filter((c) => c.credor === 'odres_cred').length,
     novos: lista.filter((c) => c.novo).length,
+    quitacao_ume: quitacaoAtiva,
   };
   if (simular) return json({ success: true, simulado: true, resumo, campanha: nomeTarde || undefined, amostra: clientes.slice(0, 5).map((c) => ({ ...c, telefone: `***${c.telefone.slice(-4)}`, cpf: undefined })) });
   if (!clientes.length) return json({ success: true, clientes: 0, resumo });
@@ -201,7 +215,7 @@ Deno.serve(async (req) => {
   const usarUmeNovo = podeUsarNovoTemplateUme(Object.keys(umeNovo).filter((i) => por.odres_cred[i]).length);
   if (usarUmeNovo) {
     por.ume = Object.fromEntries(Object.entries(umeNovo).filter(([i]) => por.odres_cred[i]));
-    for (const c of clientes) if (c.credor === 'ume') c.vars['2'] = textoCondicaoUme(c.saldo);
+    for (const c of clientes) if (c.credor === 'ume') c.vars['2'] = quitacaoAtiva ? textoQuitacaoUme(c.saldo) : textoCondicaoUme(c.saldo);
   }
   const tplNome = (cr: 'ume' | 'odres_cred') => cr === 'odres_cred'
     ? (usarOdresNovo ? ODRES_NOVO : TEMPLATES.odres_cred)
