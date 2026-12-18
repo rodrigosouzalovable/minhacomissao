@@ -1,4 +1,4 @@
-// Campanha diária automática da carteira SFTP (UME + Odres Cred), seg–sáb às 09:30 e 14:00 BRT.
+// Campanha diária automática da carteira SFTP (UME + Odres Cred), seg–sáb às 08:00, 12:00 e 17:30 BRT.
 // Agendamento próprio de manhã e complemento existente à tarde; parceiros mantêm seus horários.
 // Seleção: clientes novos primeiro, depois maior score (atraso recente + valor), sem acordo ativo,
 // sem blacklist/supressão e sem campanha recente (UME 7 dias, Odres 5). Duas campanhas em paralelo,
@@ -46,8 +46,9 @@ Deno.serve(async (req) => {
   const db = createClient(url, key);
   const body = await req.json().catch(() => ({}));
   const simular = body?.simular === true;
+  const terceiro = body?.terceiro === true;
   // Complemento: completa o lote de hoje até o limite por credor (ex.: lote saiu menor).
-  const complemento = body?.complemento === true;
+  const complemento = body?.complemento === true || terceiro;
   // Lote extra sob demanda (admin): nova campanha de um credor no mesmo dia, respeitando fadiga e trava diária.
   const extraCredor = body?.extra === true && (body?.credor === 'ume' || body?.credor === 'odres_cred') ? body.credor as 'ume' | 'odres_cred' : null;
   const extraLimite = Math.min(5000, Math.max(1, Number(body?.limite) || 0));
@@ -59,9 +60,9 @@ Deno.serve(async (req) => {
   const hoje = brt.toISOString().slice(0, 10);
   const prefixo = `${NOME} ${hoje}`;
   if (tarde15) return json({ success: true, pulado: 'lote extra das 15h desativado para economia' });
-  if (!simular && !extraCredor && body?.higienizacao !== true && aguardarHorario(brt, complemento))
-    return json({ success: true, pulado: 'aguardando horário da carteira (09h30/14h BRT)' });
-  const sufixo = extraCredor ? ` extra ${new Date().toISOString().slice(11, 16)}` : complemento ? ' complemento' : '';
+  if (!simular && !extraCredor && body?.higienizacao !== true && aguardarHorario(brt, complemento, terceiro))
+    return json({ success: true, pulado: 'aguardando horário da carteira (08h/12h/17h30 BRT)' });
+  const sufixo = extraCredor ? ` extra ${new Date().toISOString().slice(11, 16)}` : terceiro ? ' 1730' : complemento ? ' complemento' : '';
   if (!simular) {
     // Lote de higienização da tarde substitui o lote extra das 17h30 no mesmo dia.
     if (extraCredor) {
@@ -73,17 +74,18 @@ Deno.serve(async (req) => {
     // 11 e 12/12/2026: dias 100% dedicados à campanha final da Novo Mundo (sem UME/Odres).
     if (PAUSA_FOCO_NOVO_MUNDO.includes(hoje)) return json({ success: true, pulado: 'foco Novo Mundo' });
     if (brt.getUTCDay() === 0) return json({ success: true, pulado: 'domingo' });
-    if (!complemento && !extraCredor && !tarde15 && body?.higienizacao !== true) {
-      const { data: ja } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
-        .in('nome_campanha', [prefixo, `${prefixo} UME`, `${prefixo} Odres`]).limit(1);
-      if (ja?.length) return json({ success: true, pulado: 'campanha de hoje já criada', job_id: ja[0].id });
+    if (!extraCredor && !tarde15 && body?.higienizacao !== true) {
+      const { data: ja, error: erroLote } = await db.from('envio_meta_job').select('id').eq('user_id', DONO)
+        .in('nome_campanha', [`${prefixo}${sufixo}`, `${prefixo}${sufixo} UME`, `${prefixo}${sufixo} Odres`]).limit(1);
+      if (erroLote) return json({ success: false, error: erroLote.message }, 500);
+      if (ja?.length) return json({ success: true, pulado: 'lote de hoje já criado', job_id: ja[0].id });
     }
   }
 
   // Complemento: desconta o que as campanhas de hoje já incluíram, por credor.
   const jaHoje = { ume: 0, odres_cred: 0 };
-  // Primeiro lote reserva metade; o segundo desconta todas as reservas, inclusive falhas.
-  const fator = !complemento && !extraCredor ? 0.5 : 1;
+  // Tetos acumulados de 1/3, 2/3 e total; descontam reservas inclusive falhas.
+  const fator = extraCredor || terceiro ? 1 : complemento ? 2 / 3 : 1 / 3;
   if (!higienizacaoDoBody(body)) {
     const { data: jh, error: erroReservas } = await db.from('envio_meta_job').select('credor,total').eq('user_id', DONO)
       .or(`nome_campanha.ilike.${prefixo}%,nome_campanha.ilike.Enriquecimento UME ${hoje}%`);
@@ -93,7 +95,7 @@ Deno.serve(async (req) => {
       if (j.credor === 'odres_cred') jaHoje.odres_cred += Number(j.total || 0);
     }
   }
-  const limites = limitesCarteira(complemento, jaHoje);
+  const limites = limitesCarteira(complemento, jaHoje, terceiro);
 
   // Resultado único em JSON: a consulta por linhas era cortada em 1.000 pela API (500 por credor).
   // Higienização (Limit): campanha única com os telefones novos de carteira_telefones_extra, agendada.

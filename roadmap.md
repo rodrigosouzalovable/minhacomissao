@@ -280,3 +280,6 @@
 - [x] Aplicar teto UME 1.500, Odres 6.000 e seleção econômica própria; migração aplicada, parceiros e lembretes preservados.
 - [x] Carteira às 09h30/14h: manhã própria 170, complemento 134 remarcado e extras 145/167 desativados; outras rotinas preservadas.
 - [x] 21 testes passaram, tipos das funções e compilação OK; funções publicadas, horários ativos conferidos e revisão independente sem defeitos. Chamadas sem sessão recusadas 401; nenhum disparo de teste. A primeira execução automática e o efeito sobre pagamentos ainda precisam de acompanhamento operacional.
+
+## Carteira própria — três horários 18/12/2026
+- [x] Repartir UME 1.500/Odres 6.000 em 08h, 12h e 17h30: tetos acumulados de 1/3, 2/3 e total, com saldo transferido aos lotes seguintes. Função publicada, 18 testes passaram, horários 170/134/172 ativos conferidos; extras antigos continuam desligados. Chamada sem sessão recusada 401; nenhum disparo de teste. Execuções reais começam nos horários agendados.
