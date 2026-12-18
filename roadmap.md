@@ -300,3 +300,8 @@
 - [x] Menu real de Bruno conferido: Inbox Meta, API Oficial Meta, Envio Meta, Pagamentos SFTP e Calculadora UME. API Oficial Meta abre; baixa administrativa oculta. Permissões salvas dos quatro cadastros conferidas.
 - [x] Recuperar as sete abas do menu anterior salvo de Thiago (UAZAPI, API Oficial Meta, Envio Meta, Inbox, Campanhas, Templates e Blacklist), mantendo Pagamentos SFTP; sessão real confirmou todas e abriu Campanhas. Nenhum integrante Amaral permanece com exclusividade do extrator.
 - [ ] Restauração histórica integral de eventuais compartilhamentos e outras abas dos dois Wesley: aguarda evidência anterior ou confirmação do proprietário; não conceder acessos indiscriminadamente.
+
+## Lentidão Inbox Meta — 18/12/2026
+- [ ] Eliminar avaliação de acesso por contato nas listas e contagens, sem ampliar permissões.
+- [ ] Esperar a caixa autorizada antes da leitura e preservar histórico quando a consulta falhar.
+- [ ] Conferir listas, abertura e mensagens anteriores com acesso real e testes de isolamento.

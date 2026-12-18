@@ -16024,6 +16024,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      meta_inbox_caixas_autorizadas: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       meta_inbox_default_can_manage: {
         Args: { _uid: string }
         Returns: boolean

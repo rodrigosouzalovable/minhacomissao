@@ -268,6 +268,8 @@ export default function InboxMeta() {
   const [enviando, setEnviando] = useState(false);
   const [enviandoArquivo, setEnviandoArquivo] = useState(false);
   const [carregandoMsgs, setCarregandoMsgs] = useState(false);
+  const [erroMensagens, setErroMensagens] = useState(false);
+  const mensagensRetryLoadMoreRef = useRef(false);
   const [paginaAtual, setPaginaAtual] = useState(0);
   const [temMaisAnteriores, setTemMaisAnteriores] = useState(true);
   const [carregandoAnteriores, setCarregandoAnteriores] = useState(false);
@@ -916,6 +918,8 @@ export default function InboxMeta() {
 
   const fetchContatos = useCallback(async () => {
     if (!user) return;
+    // Never query the owner's default box before this viewer's access resolves.
+    if (!padraoVerificado || (currentFolderId === null && !podeVerPadrao)) return;
     const request = ++contatosRequestRef.current;
     const selectCols = 'id, instancia_id, telefone, nome, nome_perfil, cpf, ultima_mensagem, ultima_mensagem_em, ultima_msg_entrada_em, sla_dispensado_em, nao_lido, fixado, folder_id, credor, prioridade_pagamento_em';
 
@@ -927,14 +931,13 @@ export default function InboxMeta() {
       if (request !== contatosRequestRef.current) return;
       setBuscandoTelefone(false);
       if (error) {
-        setContatos([]);
-        contatoIdsRef.current = [];
         setErroBuscaTelefone(true);
         console.error('Inbox phone search failed', { code: error.code });
         toast({ title: 'Não foi possível concluir a pesquisa', description: 'Tente novamente pelo botão abaixo da pesquisa.', variant: 'destructive' });
         return;
       }
       const lista = (data as MetaContato[]) ?? [];
+      setErroLista(false);
       setContatos(lista);
       contatoIdsRef.current = lista.map(c => c.id);
       void Promise.all([fetchContatoEtiquetas(contatoIdsRef.current), fetchQualifContatos(contatoIdsRef.current), fetchContatosNaoCliente(contatoIdsRef.current)]);
@@ -976,7 +979,7 @@ export default function InboxMeta() {
           p_limit: PAGE_CONTATOS, p_offset: rows.length,
         });
         if (request !== contatosRequestRef.current) return;
-        if (error) { console.error('Falha ao carregar conversas por etiqueta:', error); return; }
+        if (error) { setErroLista(true); console.error('Falha ao carregar conversas por etiqueta:', error); return; }
         const page = (data as MetaContato[]) ?? [];
         rows.push(...page);
         if (page.length < PAGE_CONTATOS) exhausted = true;
@@ -984,6 +987,7 @@ export default function InboxMeta() {
       if (request !== contatosRequestRef.current) return;
       taggedPageRef.current = { key, rows, exhausted };
       const lista = rows.slice(0, limiteContatos);
+      setErroLista(false);
       setContatos(lista);
       contatoIdsRef.current = lista.map(c => c.id);
       void Promise.all([fetchContatoEtiquetas(contatoIdsRef.current), fetchQualifContatos(contatoIdsRef.current), fetchContatosNaoCliente(contatoIdsRef.current)]);
@@ -1025,7 +1029,10 @@ export default function InboxMeta() {
     const { data: base, error: erroBase } = await q;
     if (request !== contatosRequestRef.current) return;
     setErroLista(!!erroBase);
-    if (erroBase) console.error('[inbox-meta] lista', erroBase.message);
+    if (erroBase) {
+      console.error('[inbox-meta] lista', erroBase.message);
+      return; // Keep the last successful list during a temporary read failure.
+    }
     let combinados: MetaContato[] = (base as MetaContato[]) ?? [];
 
     // Busca server-side: se usuário digitou algo, procura no banco inteiro
@@ -1077,7 +1084,7 @@ export default function InboxMeta() {
     contatoIdsRef.current = combinados.map(c => c.id);
     // Etiquetas apenas dos contatos que entraram na lista
     void Promise.all([fetchContatoEtiquetas(contatoIdsRef.current), fetchQualifContatos(contatoIdsRef.current), fetchContatosNaoCliente(contatoIdsRef.current)]);
-  }, [user, filtroInstancia, buscaDebounced, currentFolderId, limiteContatos, fetchContatoEtiquetas, fetchQualifContatos, fetchContatosNaoCliente, modoMeusClientes, minhaEtiquetaId, mcDataIni, mcDataFim, mcMarcadores, filtroEtiqueta, filtroLeitura, instancias, toast, separarCampanhas]);
+  }, [user, padraoVerificado, podeVerPadrao, filtroInstancia, buscaDebounced, currentFolderId, limiteContatos, fetchContatoEtiquetas, fetchQualifContatos, fetchContatosNaoCliente, modoMeusClientes, minhaEtiquetaId, mcDataIni, mcDataFim, mcMarcadores, filtroEtiqueta, filtroLeitura, instancias, toast, separarCampanhas]);
   fetchContatosRef.current = fetchContatos;
 
   // Debounce da busca — evita bater no banco a cada tecla
@@ -1163,13 +1170,22 @@ export default function InboxMeta() {
     // Casa pelo sufixo de 8 dígitos para unificar variações com/sem "9" do celular
     const telDigits = String(contato.telefone || '').replace(/\D/g, '');
     const telSuffix = telDigits.length >= 8 ? telDigits.slice(-8) : telDigits;
-    const { data } = await supabase.rpc('meta_mensagens_thread', {
+    const { data, error } = await supabase.rpc('meta_mensagens_thread', {
       _instancia: contato.instancia_id,
       _suffix: telSuffix,
       _limit: PAGE_SIZE,
       _offset: offset,
     });
     if (activeThreadIdRef.current !== contato.id || request !== threadRequestRef.current) return;
+    if (error) {
+      // A failed read is not an empty history and must not advance pagination.
+      mensagensRetryLoadMoreRef.current = loadMore;
+      setErroMensagens(true);
+      setCarregandoMsgs(false);
+      setCarregandoAnteriores(false);
+      return;
+    }
+    setErroMensagens(false);
     const pagina = ((data as MetaMensagem[]) ?? []);
     const lista = [...pagina].reverse();
     if (loadMore) {
@@ -1200,6 +1216,7 @@ export default function InboxMeta() {
   }, [paginaAtual]);
 
   useEffect(() => {
+    setErroMensagens(false);
     if (contatoAtivo) {
       // Hidrata na hora com o cache (se houver) e revalida em background
       const cached = msgCacheRef.current.get(contatoAtivo.id);
@@ -1303,13 +1320,13 @@ export default function InboxMeta() {
     const container = chatContainerRef.current;
     if (!container || !contatoAtivo) return;
     const onScroll = () => {
-      if (container.scrollTop < 100 && temMaisAnteriores && !carregandoAnteriores && !carregandoMsgs) {
+      if (container.scrollTop < 100 && temMaisAnteriores && !carregandoAnteriores && !carregandoMsgs && !erroMensagens) {
         fetchMensagens(contatoAtivo, true);
       }
     };
     container.addEventListener('scroll', onScroll);
     return () => container.removeEventListener('scroll', onScroll);
-  }, [contatoAtivo, temMaisAnteriores, carregandoAnteriores, carregandoMsgs, fetchMensagens]);
+  }, [contatoAtivo, temMaisAnteriores, carregandoAnteriores, carregandoMsgs, erroMensagens, fetchMensagens]);
 
   // ============== Filtros derivados ==============
   const norm = (s: string) =>
@@ -3023,6 +3040,21 @@ export default function InboxMeta() {
 
 
               <div ref={chatContainerRef} className={cn('flex-1 overflow-y-auto p-3 relative', dragOver && 'bg-primary/10')}>
+                {temMaisAnteriores && !carregandoMsgs && !erroMensagens && (
+                  <div className="flex justify-center py-2">
+                    <Button variant="ghost" size="sm" disabled={carregandoAnteriores} onClick={() => fetchMensagens(contatoAtivo, true)}>
+                      Carregar mensagens anteriores
+                    </Button>
+                  </div>
+                )}
+                {erroMensagens && (
+                  <div role="alert" className="flex items-center justify-center gap-2 py-2 text-sm text-destructive">
+                    Não foi possível carregar as mensagens.
+                    <Button variant="outline" size="sm" onClick={() => fetchMensagens(contatoAtivo, mensagensRetryLoadMoreRef.current)}>
+                      Tentar carregar mensagens novamente
+                    </Button>
+                  </div>
+                )}
                 {carregandoAnteriores && (
                   <div className="flex justify-center py-2"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>
                 )}
