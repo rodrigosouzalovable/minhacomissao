@@ -45,6 +45,18 @@ describe('relatório de pagamentos SFTP', () => {
   it('recusa carteiras desconhecidas', () => {
     expect(() => criar().adicionar(lerArquivoSftp(texto), 'outra')).toThrow('Carteira não reconhecida');
   });
+  it('recusa arquivos do administrador no extrator restrito da Amaral', () => {
+    const r = new RelatorioSftp(true);
+    for (const carteira of ['201845262', '217490215']) {
+      expect(() => r.adicionar(lerArquivoSftp(texto.replace('209701249', carteira)), carteira)).toThrow('carteira do administrador');
+    }
+    expect(r.resumo().pagamentos).toBe(0);
+  });
+  it('mantém as carteiras do administrador disponíveis no extrator irrestrito', () => {
+    const r = new RelatorioSftp(false);
+    r.adicionar(lerArquivoSftp(texto.replace('209701249', '201845262')), '201845262');
+    expect(r.resumo().pagamentos).toBe(1);
+  });
   it('lê arquivo em blocos com a última linha sem quebra', async () => {
     const r = new RelatorioSftp(); await lerRelatorioSftp(new Blob([texto]), 'teste.csv', r);
     expect(r.resumo()).toMatchObject({ arquivos: ['teste.csv'], pagamentos: 1, emAberto: 1 });

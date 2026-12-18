@@ -12429,6 +12429,7 @@ export type Database = {
           pode_excluir_acordos: boolean
           pode_marcar_pago_global: boolean
           recebe_consulta_cpf: boolean | null
+          somente_extrator_sftp: boolean
           user_id: string
           ve_campanhas: boolean
           visivel_ranking: boolean
@@ -12454,6 +12455,7 @@ export type Database = {
           pode_excluir_acordos?: boolean
           pode_marcar_pago_global?: boolean
           recebe_consulta_cpf?: boolean | null
+          somente_extrator_sftp?: boolean
           user_id: string
           ve_campanhas?: boolean
           visivel_ranking?: boolean
@@ -12478,6 +12480,7 @@ export type Database = {
           pode_excluir_acordos?: boolean
           pode_marcar_pago_global?: boolean
           recebe_consulta_cpf?: boolean | null
+          somente_extrator_sftp?: boolean
           user_id?: string
           ve_campanhas?: boolean
           visivel_ranking?: boolean

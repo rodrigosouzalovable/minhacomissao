@@ -5,7 +5,7 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.acao === 'ler') {
       relatorio = null;
-      const novo = new RelatorioSftp();
+      const novo = new RelatorioSftp(data.somenteAmaral === true);
       const arquivos = data.arquivos as File[];
       if (!arquivos.length || arquivos.length > 6 || arquivos.reduce((s, f) => s + f.size, 0) > 150 * 1024 * 1024) {
         throw new Error('Selecione até seis arquivos, somando no máximo 150 MB.');

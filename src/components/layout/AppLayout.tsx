@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useUserPermissions } from '@/hooks/useUserPermissions';
+import { ehAcessoSomenteExtratorAmaral } from '@/lib/acessoAmaral';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebarPreference } from '@/hooks/useSidebarPreference';
@@ -182,7 +183,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { tr } = useClienteUsaLang();
   const { user, signOut } = useAuth();
   const { isAdmin, isGestor } = useUserRole();
-  const { abasPermitidas, acordosCompartilhados, veCampanhas } = useUserPermissions();
+  const { abasPermitidas, acordosCompartilhados, veCampanhas, equipeUme } = useUserPermissions();
+  const somenteExtratorAmaral = ehAcessoSomenteExtratorAmaral(equipeUme);
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -212,6 +214,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   // Fetch inbox unread count
   const fetchUnreadCount = useCallback(async () => {
     if (!user) return;
+    if (somenteExtratorAmaral) { setInboxUnreadCount(0); return; }
 
     if (isAdmin || abasPermitidas?.includes('/inbox')) {
       // Check if user has shared inbox access
@@ -281,7 +284,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       .gt('nao_lido', 0).eq('arquivado', false);
     
     setInboxUnreadCount(count ?? 0);
-  }, [user, isAdmin, abasPermitidas]);
+  }, [user, isAdmin, abasPermitidas, somenteExtratorAmaral]);
 
   // (as inscrições Realtime dos badges ficam consolidadas num único canal, mais abaixo)
 
@@ -289,6 +292,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   // Fetch Meta Inbox unread count
   const fetchMetaUnreadCount = useCallback(async () => {
     if (!user) return;
+    if (somenteExtratorAmaral) { setMetaInboxUnreadCount(0); return; }
     // Lista de instâncias visíveis muda pouco: reaproveita por 5 min.
     const instanceIds = await cachedFetch<string[]>(`meta-ativas-ids:${user.id}`, 300_000, async () => {
       const { data, error } = await supabase
@@ -305,12 +309,17 @@ export function AppLayout({ children }: AppLayoutProps) {
     // Contagem em uma única chamada no banco (permissão avaliada uma vez).
     const { data, error } = await (supabase as any).rpc('meta_inbox_nao_lidas_count', { _instancia_ids: instanceIds });
     if (!error) setMetaInboxUnreadCount(Number(data ?? 0));
-  }, [user]);
+  }, [user, somenteExtratorAmaral]);
 
   // Canal Realtime único para os dois badges, com debounce e guarda de aba visível.
   // Antes eram dois canais sem filtro: cada linha alterada em contatos disparava
   // uma consulta de contagem em todas as abas abertas de todos os funcionários.
   useEffect(() => {
+    if (somenteExtratorAmaral) {
+      setInboxUnreadCount(0);
+      setMetaInboxUnreadCount(0);
+      return;
+    }
     fetchUnreadCount();
     fetchMetaUnreadCount();
 
@@ -344,7 +353,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       if (tMeta) clearTimeout(tMeta);
       supabase.removeChannel(channel);
     };
-  }, [fetchUnreadCount, fetchMetaUnreadCount]);
+  }, [fetchUnreadCount, fetchMetaUnreadCount, somenteExtratorAmaral]);
 
   // Save sidebar order with debounce
   const saveSidebarOrder = useCallback((newOrder: string[]) => {
@@ -361,6 +370,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   // Filter nav items based on role
   const filteredNavItems = navItems.filter((item) => {
+    if (somenteExtratorAmaral) return item.href === '/pagamentos-sftp';
     // Educational-only owner area; explicitly excludes every other account.
     if (item.href === '/investimentos') return canAccessInvestments(user?.id, isAdmin);
     // Calculadora UME avulsa: todos os atendentes da equipe (exceto clientes USA).
@@ -422,10 +432,10 @@ export function AppLayout({ children }: AppLayoutProps) {
           <h1 className="text-lg font-bold">MEUS ACORDOS</h1>
         </div>
         <div className="flex items-center gap-2">
-          <div className="text-primary-foreground">
+          {!somenteExtratorAmaral && <div className="text-primary-foreground">
             <PaymentReminders />
             <SomConversasToggle />
-          </div>
+          </div>}
           <Button
             variant="ghost"
             size="icon"
@@ -458,8 +468,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 <img src={acordosIcon} alt="Meus Acordos" className="h-8 w-8" />
                 <h1 className="text-xl font-bold">MEUS ACORDOS</h1>
               </div>
-              <PaymentReminders />
-              <SomConversasToggle />
+              {!somenteExtratorAmaral && <><PaymentReminders /><SomConversasToggle /></>}
             </div>
             <p className="text-sm opacity-80 mt-2 ml-10">{user?.email}</p>
           </div>
@@ -480,7 +489,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                       key={item.href}
                       id={item.href}
                       href={item.href}
-                      label={tr(item.label)}
+                      label={somenteExtratorAmaral ? 'Extrator de pagamentos / Amaral' : tr(item.label)}
                       icon={item.icon}
                       isActive={location.pathname === item.href}
                       onClick={() => setMobileMenuOpen(false)}
@@ -541,19 +550,21 @@ export function AppLayout({ children }: AppLayoutProps) {
               <TooltipContent side="bottom">{sidebarCollapsed ? 'Mostrar lista de abas' : 'Ocultar lista de abas'}</TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          {sidebarCollapsed && <PaymentReminders />}
-          <SomConversasToggle />
+          {!somenteExtratorAmaral && sidebarCollapsed && <PaymentReminders />}
+          {!somenteExtratorAmaral && <SomConversasToggle />}
         </div>
         <div className="p-6">
-          <PontoGate>{children}</PontoGate>
+          {somenteExtratorAmaral ? children : <PontoGate>{children}</PontoGate>}
         </div>
       </main>
 
       {/* Global Retorno Alert Checker */}
-      <RetornoAlertChecker />
-      <MetaAtendenteNotifier />
-      <InatividadeFlutuante />
-      <PontoLembreteFlutuante />
+      {!somenteExtratorAmaral && <>
+        <RetornoAlertChecker />
+        <MetaAtendenteNotifier />
+        <InatividadeFlutuante />
+        <PontoLembreteFlutuante />
+      </>}
 
 
     </div>

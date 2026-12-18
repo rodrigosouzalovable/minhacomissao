@@ -1,4 +1,5 @@
 import { lerArquivoSftp, type ArquivoSftpLido, type BaixaSftp, type ParcelaSftp } from './umeSftpCsv';
+import { validarCarteiraExtrator } from './acessoAmaral';
 
 export const CARTEIRAS_SFTP: Record<string, { credor: string; equipe: string }> = {
   '201845262': { credor: 'UME', equipe: 'Souza e Ribeiro' },
@@ -16,6 +17,8 @@ const cpf = (v: string) => v.replace(/\D/g, '').padStart(11, '0');
 const data = (v: string | null) => v ? v.split('-').reverse().join('/') : '';
 
 export class RelatorioSftp {
+  constructor(private readonly somenteAmaral = false) {}
+
   arquivos: string[] = [];
   carteiras = new Set<string>();
   nomes = new Map<string, string>();
@@ -27,6 +30,7 @@ export class RelatorioSftp {
 
   adicionar(lido: ArquivoSftpLido, carteira: string) {
     if (!CARTEIRAS_SFTP[carteira]) throw new Error('Carteira não reconhecida. Use arquivos SFTP UME/Odres das carteiras cadastradas.');
+    validarCarteiraExtrator(carteira, this.somenteAmaral);
     this.carteiras.add(carteira);
     for (const c of lido.clientes) this.nomes.set(`${carteira}|${cpf(c.cpf)}`, c.nome ?? '');
     for (const b of lido.baixas) {

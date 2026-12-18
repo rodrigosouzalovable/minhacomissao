@@ -9,13 +9,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useUserRole } from '@/hooks/useUserRole';
 import { CARTEIRAS_SFTP, type ResumoSftp } from '@/lib/sftpRelatorio';
+import { ehAcessoSomenteExtratorAmaral } from '@/lib/acessoAmaral';
+import { useUserPermissions } from '@/hooks/useUserPermissions';
 import SftpUme from './SftpUme';
 
 const dinheiro = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export default function PagamentosSftp() {
   const { isAdmin, loading } = useUserRole();
+  const { equipeUme, isLoading: permissoesCarregando } = useUserPermissions();
+  const somenteAmaral = ehAcessoSomenteExtratorAmaral(equipeUme);
   const [params, setParams] = useSearchParams();
-  const aba = isAdmin && params.get('aba') !== 'extrator' ? 'baixa' : 'extrator';
+  const aba = isAdmin && !somenteAmaral && params.get('aba') !== 'extrator' ? 'baixa' : 'extrator';
   const [resumo, setResumo] = useState<ResumoSftp | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [progresso, setProgresso] = useState('');
@@ -48,7 +52,7 @@ export default function PagamentosSftp() {
     if (!arquivos?.length || ocupado) return;
     setResumo(null); setErro(''); setOcupado(true); setFiltrado(false); setInicio(''); setFim(''); setPeriodoAplicado({ inicio: '', fim: '' });
     setProgresso('Lendo os arquivos…');
-    worker.current?.postMessage({ acao: 'ler', arquivos: Array.from(arquivos) });
+    worker.current?.postMessage({ acao: 'ler', arquivos: Array.from(arquivos), somenteAmaral });
   };
   const filtrar = () => {
     if (inicio && fim && inicio > fim) { setErro('A data inicial deve ser anterior ou igual à final.'); return; }
@@ -60,15 +64,15 @@ export default function PagamentosSftp() {
     worker.current?.postMessage({ acao: 'exportar', completo, inicio: periodoAplicado.inicio, fim: periodoAplicado.fim });
   };
 
-  if (loading) return <AppLayout><p className="p-6">Carregando permissões…</p></AppLayout>;
+  if (loading || permissoesCarregando) return <AppLayout><p className="p-6">Carregando permissões…</p></AppLayout>;
   return <AppLayout>
     <div className="space-y-6 p-4 md:p-6">
-      <header><h1 className="text-2xl font-bold">Pagamentos SFTP</h1>
-        <p className="text-sm text-muted-foreground">UME e Odres Cred · baixa dos acordos e relatórios de pagamentos.</p></header>
+      <header><h1 className="text-2xl font-bold">{somenteAmaral ? 'Extrator de pagamentos / Amaral' : 'Pagamentos SFTP'}</h1>
+        <p className="text-sm text-muted-foreground">{somenteAmaral ? 'UME, Odres Cred e Aiva · relatórios da equipe Amaral.' : 'UME e Odres Cred · baixa dos acordos e relatórios de pagamentos.'}</p></header>
       <Tabs value={aba} onValueChange={(v) => setParams((p) => { p.set('aba', v); return p; })}>
-        <TabsList>{isAdmin && <TabsTrigger value="baixa">Baixa dos meus acordos</TabsTrigger>}
-          <TabsTrigger value="extrator">Extrator de pagamentos / Amaral</TabsTrigger></TabsList>
-        {isAdmin && <TabsContent value="baixa"><SftpUme embedded /></TabsContent>}
+        {!somenteAmaral && <TabsList>{isAdmin && <TabsTrigger value="baixa">Baixa dos meus acordos</TabsTrigger>}
+          <TabsTrigger value="extrator">Extrator de pagamentos / Amaral</TabsTrigger></TabsList>}
+        {isAdmin && !somenteAmaral && <TabsContent value="baixa"><SftpUme embedded /></TabsContent>}
         <TabsContent value="extrator" className="space-y-5">
           <Card><CardHeader><CardTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5" />Importar e separar pagamentos</CardTitle>
             <CardDescription>Selecione os arquivos .csv do SFTP da UME/Aiva e da Odres. Esta opção não altera nenhum acordo.</CardDescription></CardHeader>
