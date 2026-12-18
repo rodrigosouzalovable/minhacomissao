@@ -1,4 +1,5 @@
 import { lerRelatorioSftp, RelatorioSftp } from './sftpRelatorio';
+import * as XLSX from 'xlsx';
 
 let relatorio: RelatorioSftp | null = null;
 self.onmessage = async ({ data }) => {
@@ -19,7 +20,6 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ tipo: 'resumo', resumo: relatorio.resumo(data.inicio, data.fim) });
     } else if (data.acao === 'exportar') {
       if (!relatorio) throw new Error('Importe os arquivos primeiro.');
-      const XLSX = await import('xlsx');
       const wb = XLSX.utils.book_new();
       const tipos = data.completo ? ['pagos', 'abertas', 'baixas'] as const : ['pagos'] as const;
       const nomes = { pagos: 'Pagos', abertas: 'Sem pagamento identificado', baixas: 'Baixas sem data' };
