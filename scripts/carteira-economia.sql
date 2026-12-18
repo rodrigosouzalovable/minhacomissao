@@ -55,6 +55,15 @@ base AS (
           CASE WHEN c.carteira = '201845262' THEN p_dias_ume ELSE p_dias_odres END)))
     AND NOT EXISTS (SELECT 1 FROM meta_destinatario_supressao s WHERE s.telefone_sufixo = right(c.telefone, 8))
 ),
+-- A economia deve preceder o ranking/cota, para contatos inativos não consumirem vagas Odres.
+odres_economia AS MATERIALIZED (
+  SELECT public.economia_meta_filtrar(coalesce(array_agg(DISTINCT right(telefone, 8)), ARRAY[]::text[])) AS cortes
+  FROM base WHERE credor = 'odres_cred'
+),
+odres_excluidos AS MATERIALIZED (
+  SELECT jsonb_array_elements_text(coalesce(cortes->'respiro', '[]'::jsonb) || coalesce(cortes->'inativos', '[]'::jsonb)) AS suf
+  FROM odres_economia
+),
 sc AS (
   SELECT b.*, (CASE WHEN b.score_ume >= 7 THEN 300 WHEN b.score_ume >= 5 THEN 50 ELSE 0 END
     + CASE WHEN b.novo THEN 100 ELSE 0 END
@@ -63,6 +72,8 @@ sc AS (
            WHEN b.atraso > 360 THEN 5 ELSE 10 END
     + CASE WHEN b.avista BETWEEN 100 AND 1500 THEN 20 WHEN b.avista > 1500 AND b.avista <= 3000 THEN 10 ELSE 5 END)::int AS score
   FROM base b
+  WHERE b.credor <> 'odres_cred' OR NOT EXISTS (
+    SELECT 1 FROM odres_excluidos e WHERE e.suf = right(b.telefone, 8))
 ),
 uni AS (SELECT DISTINCT ON (right(sc.telefone, 8)) sc.* FROM sc ORDER BY right(sc.telefone, 8), sc.score DESC, sc.avista DESC),
 rk AS (SELECT u.*, row_number() OVER (PARTITION BY u.credor ORDER BY u.score DESC, u.avista DESC, u.cpf) AS rn FROM uni u),

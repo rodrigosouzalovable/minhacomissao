@@ -283,3 +283,8 @@
 
 ## Carteira própria — três horários 18/12/2026
 - [x] Repartir UME 1.500/Odres 6.000 em 08h, 12h e 17h30: tetos acumulados de 1/3, 2/3 e total, com saldo transferido aos lotes seguintes. Função publicada, 18 testes passaram, horários 170/134/172 ativos conferidos; extras antigos continuam desligados. Chamada sem sessão recusada 401; nenhum disparo de teste. Execuções reais começam nos horários agendados.
+
+## Odres — completar cotas por horário
+- [x] Aplicar economia antes da cota Odres: migração aplicada e 22 testes passaram, preservando filtros e UME.
+- [x] Complemento autorizado criado (10fc5beb-8966-4a1a-b53f-daea8da99db8) com 1.675 contatos; painel real confirmou Rodando e 14 envios, zero erros. Pedido demorou e retornou erro HTTP, mas a criação foi confirmada sem repetir a solicitação.
+- [x] Metas Odres 2.000/4.000/6.000 acumuladas testadas e três horários ativos conferidos: 08h/12h/17h30 BRT, seg–sáb. Entrega e estoque apto dependem da operação/Meta; não removidas proteções.

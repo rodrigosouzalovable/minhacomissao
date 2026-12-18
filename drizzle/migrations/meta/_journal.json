@@ -2374,6 +2374,13 @@
       "when": 1797590309975,
       "tag": "0338_carteira_ume_quitacao_candidatos",
       "breakpoints": true
+    },
+    {
+      "idx": 339,
+      "version": "7",
+      "when": 1797594635909,
+      "tag": "0339_odres_economia_antes_cota",
+      "breakpoints": true
     }
   ]
 }

@@ -24,6 +24,12 @@ describe('carteira econômica própria', () => {
     expect(limitesCarteira(true, {ume:1000,odres_cred:4000},true)).toEqual({ume:500,odres_cred:2000});
     expect(limitesCarteira(true, {ume:800,odres_cred:3500},true)).toEqual({ume:700,odres_cred:2500});
   });
+  it('complemento Odres da manhã completa os 325 até 2.000 sem mudar UME', () => {
+    expect(limitesCarteira(false,{ume:798,odres_cred:325},false,QUITACAO_UME.acumulado))
+      .toEqual({ume:202,odres_cred:1675});
+    expect(limitesCarteira(true,{ume:1000,odres_cred:2000}).odres_cred).toBe(2000);
+    expect(limitesCarteira(true,{ume:1000,odres_cred:4000},true).odres_cred).toBe(2000);
+  });
   it('estoque reservado acima do teto não permite novos contatos', () => {
     expect(limitesCarteira(true, {ume:4254,odres_cred:6500},true)).toEqual({ume:0,odres_cred:0});
   });
