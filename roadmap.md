@@ -288,3 +288,9 @@
 - [x] Aplicar economia antes da cota Odres: migração aplicada e 22 testes passaram, preservando filtros e UME.
 - [x] Complemento autorizado criado (10fc5beb-8966-4a1a-b53f-daea8da99db8) com 1.675 contatos; painel real confirmou Rodando e 14 envios, zero erros. Pedido demorou e retornou erro HTTP, mas a criação foi confirmada sem repetir a solicitação.
 - [x] Metas Odres 2.000/4.000/6.000 acumuladas testadas e três horários ativos conferidos: 08h/12h/17h30 BRT, seg–sáb. Entrega e estoque apto dependem da operação/Meta; não removidas proteções.
+
+## Pagamentos SFTP e Amaral
+- [x] Criar aba dedicada com baixa própria e extrator isolado para a Amaral, sem novas rotinas Cloud.
+- [x] Gerar Excel completo de pagos com CPF texto, valores e data efetiva, e folhas separadas para parcelas sem pagamento identificado e baixas sem data.
+- [x] Dois anexos conferidos na tela: 13.197 pagamentos e Excel com 13.197 registros; completo de teste com três folhas. Acesso permitido/negado conferido com permissões simuladas, sem baixas reais.
+- [x] Acesso concedido e confirmado para Thiago Nogueira, Bruno, Wesley e Wesley Amaral, preservando suas demais permissões; proprietário também vê a aba no menu.

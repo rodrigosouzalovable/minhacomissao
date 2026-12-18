@@ -125,6 +125,7 @@ export const navItems: NavItem[] = [
   { href: '/admin/meta-billing', label: 'Cobranças Meta', icon: CreditCard, adminOnly: true },
   { href: '/admin/meta-templates', label: 'Templates Meta', icon: MessageSquareText, adminOnly: true },
   { href: '/admin/sftp-ume', label: 'SFTP UME / Odres', icon: Download, adminOnly: true },
+  { href: '/pagamentos-sftp', label: 'Pagamentos SFTP', icon: FileSpreadsheet, adminOnly: true },
   { href: '/admin/exportar-dados', label: 'Exportar Dados', icon: Download, adminOnly: true },
   { href: '/relatorios', label: 'Relatórios', icon: BarChart3 },
   { href: '/admin/mentoria', label: 'Mentoria WhatsApp', icon: Target, adminOnly: true },

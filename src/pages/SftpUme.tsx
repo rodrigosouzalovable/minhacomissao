@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { CheckCircle2, Download, FolderOpen, Loader2, RefreshCw, Upload } from 'lucide-react';
 import { lerArquivoSftp } from '@/lib/umeSftpCsv';
 import { exportarParaExcel } from '@/lib/exportExcel';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 type ArquivoRemoto = { nome: string; caminho: string; tamanho: number; modificado: number };
 type Importado = {
@@ -24,17 +25,21 @@ async function assinatura(texto: string) {
   return Array.from(new Uint8Array(h)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export default function SftpUme() {
+export default function SftpUme({ embedded = false }: { embedded?: boolean }) {
+  const queryClient = useQueryClient();
   const [pastas, setPastas] = useState<Record<string, ArquivoRemoto[]> | null>(null);
   const [erroConexao, setErroConexao] = useState('');
   const [listando, setListando] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [historico, setHistorico] = useState<Importado[]>([]);
-
-  const carregarHistorico = useCallback(async () => {
-    const { data } = await supabase.from('sftp_ume_arquivos').select('*').order('criado_em', { ascending: false }).limit(30);
-    setHistorico((data as Importado[]) ?? []);
-  }, []);
+  const { data: historico = [], error: erroHistorico, isLoading: carregandoHistorico } = useQuery({
+    queryKey: ['sftp-ume-arquivos'], staleTime: 60000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('sftp_ume_arquivos').select('*').order('criado_em', { ascending: false }).limit(30);
+      if (error) throw error;
+      return (data as Importado[]) ?? [];
+    },
+  });
+  const carregarHistorico = useCallback(() => queryClient.invalidateQueries({ queryKey: ['sftp-ume-arquivos'] }), [queryClient]);
 
   const listar = useCallback(async () => {
     setListando(true); setErroConexao('');
@@ -49,7 +54,7 @@ export default function SftpUme() {
     const { data } = await supabase.rpc('sftp_ume_chave_status');
     setChaveEm((data as string | null) ?? null);
   }, []);
-  useEffect(() => { carregarHistorico(); carregarChave(); }, [carregarHistorico, carregarChave]);
+  useEffect(() => { carregarChave(); }, [carregarChave]);
 
   const enviarChave = async (f: File | undefined) => {
     if (!f) return;
@@ -62,6 +67,7 @@ export default function SftpUme() {
   const processar = async (nome: string, texto: string, origem: string) => {
     const lido = lerArquivoSftp(texto);
     if (!lido.dataLote) throw new Error('Arquivo fora do layout UME (sem cabeçalho 00).');
+    if (!['201845262', '217490215'].includes(lido.carteira ?? '')) throw new Error('Este arquivo não é das suas carteiras. Para arquivos da Amaral, use o Extrator de pagamentos, sem dar baixa nos seus acordos.');
     const { error } = await supabase.rpc('sftp_ume_registrar', {
       p_nome: nome, p_origem: origem, p_data_lote: lido.dataLote, p_assinatura: await assinatura(texto),
       p_total_linhas: lido.totalLinhas, p_baixas: lido.baixas as never,
@@ -124,7 +130,7 @@ export default function SftpUme() {
     } else if (res.some((r) => r.data?.em_andamento)) {
       toast.success('A baixa já está em andamento. O resultado aparece em "Arquivos importados" em alguns minutos.');
     } else toast.success('Baixa iniciada. Os arquivos grandes levam alguns minutos; o resultado aparece em "Arquivos importados".');
-    setTimeout(carregarHistorico, 60000);
+    await carregarHistorico();
   };
 
   const aplicar = async (h: Importado) => {
@@ -133,11 +139,23 @@ export default function SftpUme() {
     const { data, error } = await supabase.rpc('sftp_ume_aplicar', { p_arquivo: h.id });
     setOcupado(null);
     if (error) toast.error(error.message); else toast.success(`${data} parcelas marcadas como pagas.`);
+    if (!error) await queryClient.invalidateQueries({ predicate: (q) => !String(q.queryKey[0]).startsWith('sftp-ume') });
     carregarHistorico();
   };
 
   const exportar = async (h: Importado) => {
-    const { data } = await supabase.from('sftp_ume_baixas').select('*').eq('arquivo_id', h.id).limit(10000);
+    setOcupado(`export-${h.id}`);
+    try {
+    const data: any[] = [];
+    let ultimo: string | null = null;
+    for (;;) {
+      let consulta = supabase.from('sftp_ume_baixas').select('*').eq('arquivo_id', h.id).order('id').limit(500);
+      if (ultimo) consulta = consulta.gt('id', ultimo);
+      const { data: pagina, error } = await consulta;
+      if (error) throw error;
+      if (!pagina?.length) break;
+      data.push(...pagina); ultimo = pagina[pagina.length - 1].id;
+    }
     const rot: Record<string, string> = { casado: 'Pronta para baixa', aplicado: 'Baixada', ja_pago: 'Já estava paga', sem_acordo: 'Sem acordo no sistema' };
     const linhas: Record<string, unknown>[] = (data ?? []).map((b: any) => ({
       Tipo: b.tipo === '08' ? 'Pagamento' : 'Baixa de acordo', CPF: b.cpf, Contrato: b.contrato, Parcela: b.parcela_ref,
@@ -146,11 +164,12 @@ export default function SftpUme() {
     }));
     const cols = Object.keys(linhas[0] ?? { Tipo: '' }).map((k) => ({ chave: k, titulo: k }));
     await exportarParaExcel(linhas, cols, `auditoria_${h.nome_arquivo.replace(/\.csv$/i, '')}`);
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Falha ao exportar.'); }
+    finally { setOcupado(null); }
   };
 
-  return (
-    <AppLayout>
-      <div className="space-y-6 p-4 md:p-6">
+  const conteudo = (
+      <div className={embedded ? 'space-y-5' : 'space-y-6 p-4 md:p-6'}>
         <div>
           <h1 className="text-2xl font-bold">SFTP UME / Odres</h1>
           <p className="text-sm text-muted-foreground">Arquivos enviados pela UME com clientes e baixas de pagamento.</p>
@@ -233,7 +252,10 @@ export default function SftpUme() {
             <CardDescription>Revise as parcelas encontradas e confirme a baixa.</CardDescription>
           </CardHeader>
           <CardContent className="divide-y">
-            {historico.length === 0 && <p className="text-sm text-muted-foreground">Nenhum arquivo importado ainda.</p>}
+            <Button variant="outline" size="sm" className="mb-3" onClick={() => carregarHistorico()} disabled={!!ocupado}>Atualizar arquivos importados</Button>
+            {carregandoHistorico && <p className="text-sm text-muted-foreground">Carregando arquivos…</p>}
+            {erroHistorico && <p role="alert" className="text-sm text-destructive">Não foi possível carregar os arquivos. Clique em Atualizar arquivos importados.</p>}
+            {!carregandoHistorico && !erroHistorico && historico.length === 0 && <p className="text-sm text-muted-foreground">Nenhum arquivo importado ainda.</p>}
             {historico.map((h) => (
               <div key={h.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                 <div className="min-w-0">
@@ -245,7 +267,7 @@ export default function SftpUme() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary">{h.casadas} prontas</Badge>
                   <Badge variant="outline"><CheckCircle2 className="mr-1 h-3 w-3" />{h.aplicadas} baixadas</Badge>
-                  <Button size="sm" variant="outline" onClick={() => exportar(h)}><Download className="mr-1 h-4 w-4" />Excel</Button>
+                  <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => exportar(h)}><Download className="mr-1 h-4 w-4" />Excel</Button>
                   <Button size="sm" disabled={h.casadas === 0 || !!ocupado} onClick={() => aplicar(h)}>
                     {ocupado === h.id ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Dar baixa'}
                   </Button>
@@ -255,6 +277,6 @@ export default function SftpUme() {
           </CardContent>
         </Card>
       </div>
-    </AppLayout>
   );
+  return embedded ? conteudo : <AppLayout>{conteudo}</AppLayout>;
 }
