@@ -2381,13 +2381,6 @@
       "when": 1797594635909,
       "tag": "0339_odres_economia_antes_cota",
       "breakpoints": true
-    },
-    {
-      "idx": 340,
-      "version": "7",
-      "when": 1797596880376,
-      "tag": "0340_restringir_quatro_acessos_extrator_amaral",
-      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,6 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { canAccessInvestments } from "@/lib/investmentMath";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
-import { ehAcessoSomenteExtratorAmaral, ROTA_EXTRATOR_AMARAL } from "@/lib/acessoAmaral";
 import { useInitialRoute } from "@/hooks/useInitialRoute";
 import { AutoSendProvider } from "@/hooks/useAutoSend";
 import { WhatsAppSendingProvider } from "@/contexts/WhatsAppSendingContext";
@@ -255,28 +254,6 @@ function GestorRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function AmaralAccessGate({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
-  const { equipeUme, isLoading: permLoading } = useUserPermissions();
-  const location = useLocation();
-
-  if (loading || (user && permLoading)) return <PageFallback />;
-  if (user && ehAcessoSomenteExtratorAmaral(equipeUme)) {
-    const aba = new URLSearchParams(location.search).get('aba');
-    if (location.pathname !== '/pagamentos-sftp' || aba !== 'extrator') {
-      return <Navigate to={ROTA_EXTRATOR_AMARAL} replace />;
-    }
-  }
-  return <>{children}</>;
-}
-
-function CampanhasFlutuanteVisivel() {
-  const { user } = useAuth();
-  const { equipeUme } = useUserPermissions();
-  if (user && ehAcessoSomenteExtratorAmaral(equipeUme)) return null;
-  return <CampanhasFlutuante />;
-}
-
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -291,7 +268,6 @@ const App = () => (
           <MetaCallProvider>
           <Suspense fallback={<PageFallback />}>
 
-          <AmaralAccessGate>
           <Routes>
             <Route path="/" element={<Navigate to="/ume" replace />} />
             <Route path="/novomundo" element={<Navigate to="/ume" replace />} />
@@ -380,9 +356,8 @@ const App = () => (
 
             <Route path="*" element={<NotFound />} />
           </Routes>
-          </AmaralAccessGate>
           </Suspense>
-          <CampanhasFlutuanteVisivel />
+          <CampanhasFlutuante />
           </MetaCallProvider>
           </EnvioMetaSendingProvider>
 

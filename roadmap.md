@@ -6,7 +6,6 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
-- [x] Restringir Thiago Nogueira, Bruno, Wesley e Wesley Amaral somente ao extrator SFTP de UME/Aiva e Odres Cred; remover demais permissões, bloquear rotas e carteiras do administrador, preservar Excel e as duas abas do administrador.
 - [x] Painel flutuante do Discador: janela oficial sem tokens, identificação automática do próprio ramal, recolher/expandir e controle separado de fichas; 25 testes e quatro verificações do navegador passaram. Popup validado com destino simulado; sem login ou chamadas reais.
 - [ ] Login, pausa e Ramal Web integrados: acessos individuais já confirmados pelo proprietário; aguarda integração segura da autenticação ao painel, sem expor tokens ou iniciar chamadas automaticamente.
 - [x] Restaurar proprietário das duas BMs próprias sem alterar consulta restrita/cotas/parceiros; duas retomadas autenticadas HTTP 200. Tela real confirmou UME 17/63, zero erros e Recuperação processando, com nove recusas por trava diária de contato já acionado. Sem novos agendamentos ou remoção de proteções.

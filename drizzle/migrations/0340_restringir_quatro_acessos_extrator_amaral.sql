@@ -1,3 +1,0 @@
-ALTER TABLE public.user_permissions ADD COLUMN IF NOT EXISTS somente_extrator_sftp boolean NOT NULL DEFAULT false;
-COMMENT ON COLUMN public.user_permissions.somente_extrator_sftp IS 'Quando verdadeiro, o usuário pode acessar somente /pagamentos-sftp?aba=extrator e as carteiras Amaral autorizadas.';
-UPDATE public.user_permissions SET somente_extrator_sftp = true WHERE user_id IN ('a3e72fe9-5522-42ce-a0ce-fc1113a45f20','d3b86200-2921-43a8-a2d4-2194c4689db9','1029659c-42d7-4a4d-99e3-ad846a0962e1','32f37edf-a9ca-4ea9-aafe-a31cdac2698a');
