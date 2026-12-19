@@ -657,6 +657,8 @@ export async function enviarTexto(
     }
   }
   const { data, error } = await supabase.functions.invoke('send-whatsapp-meta-text', {
+    // The current SDK does not attach Bearer auth automatically for secret API keys.
+    headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
     body: {
       instancia_id: contato.instancia_id,
       telefone: contato.telefone || undefined,
@@ -665,7 +667,15 @@ export async function enviarTexto(
       origem: 'ia',
     },
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Keep the server refusal when invoke wraps a non-2xx response; never retry the send.
+    let detalhe = '';
+    try {
+      const corpo = await error.context?.clone?.().json();
+      detalhe = typeof corpo?.error === 'string' ? corpo.error : '';
+    } catch { /* transport errors have no response body */ }
+    throw new Error(detalhe || error.message);
+  }
   if (!data?.success && (data as any)?.destinatario_invalido) {
     return {
       mensagemId: (data as any)?.mensagem_id || null,

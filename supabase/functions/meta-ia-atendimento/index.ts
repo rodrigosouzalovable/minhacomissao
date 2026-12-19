@@ -119,6 +119,7 @@ async function enviarTexto(supabase: any, instanciaId: string, telefone: string 
     else if (textoRepetido(texto, anteriores || [])) return { repetida: true };
   }
   const { data, error } = await supabase.functions.invoke('send-whatsapp-meta-text', {
+    headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
     body: { instancia_id: instanciaId, telefone: telefone || undefined, bsuid: bsuid || undefined, texto, origem: 'ia' },
   });
   if (error) throw new Error(error.message);

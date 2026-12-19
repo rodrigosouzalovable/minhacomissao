@@ -3,6 +3,7 @@ import { esperaHumanaProtegida } from '../_shared/iago-espera-humana.ts';
 import { decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { iagoPodeResponder, ehSaidaHumana } from '../_shared/iago-pode-responder.ts';
+import { avisarEspera } from './aviso-espera.ts';
 // Follow-ups do IAGO: até 3 retomadas dentro da MESMA janela de 24h da Meta, cada uma
 // com mensagem diferente, sempre que o cliente não respondeu.
 //   Etapa 1 -> algumas horas após o nosso envio (cfg.followup_horas, padrão 2h)
@@ -156,6 +157,15 @@ Deno.serve(async (req) => {
 
   try {
     const cfg = await carregarConfig(supabase);
+    // Independent from sales follow-ups: protected human queues receive only this fixed notice.
+    // Reuses the guardian's existing tick; no new schedule, AI or change to human ownership.
+    const horaAviso = agoraSP().getHours();
+    if (cfg?.ativo && cfg.aviso_espera_ativo === true && horaAviso >= 8 && horaAviso < 19) {
+      const aviso = avisarEspera(supabase, enviarTexto)
+        .then((n) => console.log('[IAGO aviso espera] enviados', n))
+        .catch((e: any) => console.error('[IAGO aviso espera] erro', e?.message || e));
+      (globalThis as any).EdgeRuntime?.waitUntil?.(aviso);
+    }
     // Rede de segurança (PADRÃO, 24/7): mensagem do cliente sem resposta há 3+ min é reenviada ao IAGO 1x.
     let varridas = 0;
     if (cfg?.ativo) {

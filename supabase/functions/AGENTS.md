@@ -59,3 +59,5 @@
 - Payment creditor resolution uses bounded owner-scoped suffix evidence and indexed CPF lookups; conflicting evidence goes to the existing atomic human handoff, never a guessed financial call.
 - Warming-origin incoming messages are dismissed without deleting history; debt-customer conversations remain unread until a human reply/manual dismissal.
 - iago-atendimento/estado-pix.ts creates missing conversation state with conflict-ignore before claims, so first PIX requests can start without resetting concurrent date choices.
+
+- PADRÃO waiting notices reuse the existing IAGO tick behind explicit opt-in, with service-only permanent contact claims and cursor paging; this prevents duplicate or unapproved notices without changing human ownership/unread. Internal assistant sends attach server Bearer auth explicitly because secret-key SDK clients omit it by default.

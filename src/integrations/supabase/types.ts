@@ -4771,6 +4771,36 @@ export type Database = {
         }
         Relationships: []
       }
+      iago_avisos_espera: {
+        Row: {
+          contato_id: string
+          mensagem_id: string | null
+          reservado_em: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          contato_id: string
+          mensagem_id?: string | null
+          reservado_em?: string
+          status?: string
+        }
+        Update: {
+          contato_id?: string
+          mensagem_id?: string | null
+          reservado_em?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "iago_avisos_espera_contato_id_fkey"
+            columns: ["contato_id"]
+            isOneToOne: true
+            referencedRelation: "meta_whatsapp_contatos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       iago_boleto_envio_diario: {
         Row: {
           cpf: string
@@ -4795,6 +4825,7 @@ export type Database = {
           aprendizado_auto: boolean
           assina_nome: boolean
           ativo: boolean
+          aviso_espera_ativo: boolean
           created_at: string
           delay_digitacao_seg: number
           desconto_avista_pct: number | null
@@ -4823,6 +4854,7 @@ export type Database = {
           aprendizado_auto?: boolean
           assina_nome?: boolean
           ativo?: boolean
+          aviso_espera_ativo?: boolean
           created_at?: string
           delay_digitacao_seg?: number
           desconto_avista_pct?: number | null
@@ -4850,6 +4882,7 @@ export type Database = {
           aprendizado_auto?: boolean
           assina_nome?: boolean
           ativo?: boolean
+          aviso_espera_ativo?: boolean
           created_at?: string
           delay_digitacao_seg?: number
           desconto_avista_pct?: number | null
@@ -15668,6 +15701,57 @@ export type Database = {
       iago_assumir_plantao_padrao: {
         Args: { p_contato_id: string }
         Returns: boolean
+      }
+      iago_aviso_espera_elegiveis: {
+        Args: {
+          p_antes_em?: string
+          p_antes_id?: string
+          p_contato_id?: string
+        }
+        Returns: {
+          arquivado: boolean
+          atualizado_em: string
+          bsuid: string | null
+          cpf: string | null
+          cpf_confirmado_cpf: string | null
+          cpf_confirmado_em: string | null
+          cpf_confirmado_origem: string | null
+          credor: string | null
+          criado_em: string
+          fixado: boolean
+          folder_id: string | null
+          historico_inicial_importado_em: string | null
+          id: string
+          instancia_id: string
+          nao_lido: number
+          nome: string | null
+          nome_perfil: string | null
+          origem_aquecimento: string | null
+          prioridade_pagamento_em: string | null
+          sla_dispensado_em: string | null
+          telefone: string | null
+          telefone_busca_invertido: string | null
+          telefone_visivel: boolean
+          tenant_id: string
+          ultima_interacao_em: string | null
+          ultima_mensagem: string | null
+          ultima_mensagem_em: string | null
+          ultima_msg_entrada_em: string | null
+          ultima_msg_saida_em: string | null
+          user_id: string
+          wa_jid: string | null
+          whatsapp_username: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "meta_whatsapp_contatos"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      iago_aviso_espera_reservar: {
+        Args: { p_contato_id: string }
+        Returns: string[]
       }
       iago_claim_message: {
         Args: { p_contato_id: string; p_entrada_id: string }
