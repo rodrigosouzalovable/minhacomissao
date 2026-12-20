@@ -312,3 +312,6 @@
 
 ## Busca COB+
 - [x] Incluir clientes SFTP sem parcelas atuais na pesquisa; sete testes de CPF/nome/telefone/filtros/acesso passaram, migração aplicada e CPF real 02028890681 encontrado no navegador com ficha aberta e aviso sem presumir quitação. Compilação OK, sem mudanças em cobranças ou pagamentos.
+
+## Vincular renegociação do Backoffice UME
+- [ ] Adicionar vínculo pela Calculadora UME: aguarda documentação oficial de consulta por ID que devolva CPF/cliente, conta autorizada, situação e códigos exatos das parcelas. A integração atual só documenta criação/simulação e emissão com IDs já conhecidos; não aceitar IDs digitados como comprovação oficial nem liberar cobranças sem validação.
