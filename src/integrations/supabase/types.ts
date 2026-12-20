@@ -16846,6 +16846,14 @@ export type Database = {
           nome: string
         }[]
       }
+      vincular_acordo_ume_legado: {
+        Args: {
+          p_acordo_id: string
+          p_confirmar?: boolean
+          p_renegociacao_id: string
+        }
+        Returns: Json
+      }
       voltar_meta_instancia_pool_manual: {
         Args: { p_instancia_id: string }
         Returns: {

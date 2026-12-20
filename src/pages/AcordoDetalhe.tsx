@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Tables } from '@/integrations/supabase/types';
 import { FormalizarTermoDialog } from '@/components/acordos/FormalizarTermoDialog';
+import { VincularUmeLegado } from '@/components/acordos/VincularUmeLegado';
 
 type Acordo = Tables<'acordos'>;
 type Pagamento = Tables<'pagamentos'>;
@@ -913,6 +914,14 @@ export default function AcordoDetalhe() {
             </Card>
           )}
         </div>
+
+        {isAdmin && acordo.status === 'ativo' && ['mundo_da_moda', 'odres_cred'].includes(acordo.empresa) && (
+          <VincularUmeLegado key={acordo.id} acordoId={acordo.id} vinculado={acordo.ume_renegotiation_id} onVinculado={(renegociacaoId) => {
+            setAcordo(atual => atual ? { ...atual, ume_renegotiation_id: renegociacaoId } : atual);
+            void queryClient.invalidateQueries({ queryKey: ['acordos'] });
+            toast({ title: 'Vínculo oficial salvo', description: 'Valores e pagamentos preservados. Você já pode solicitar a parcela no portal.' });
+          }} />
+        )}
 
         {/* Detalhes do acordo */}
         <Card>

@@ -315,3 +315,8 @@
 
 ## Vincular renegociação do Backoffice UME
 - [ ] Adicionar vínculo pela Calculadora UME: aguarda documentação oficial de consulta por ID que devolva CPF/cliente, conta autorizada, situação e códigos exatos das parcelas. A integração atual só documenta criação/simulação e emissão com IDs já conhecidos; não aceitar IDs digitados como comprovação oficial nem liberar cobranças sem validação.
+
+## Vínculo de acordos legados para PIX no portal
+- [x] Conferência e confirmação administrativa na ficha do acordo por ID, usando a resposta oficial original da mesma conta; valida cliente, credor, quantidade, valores e vencimentos, preserva pagamentos e audita a confirmação.
+- [x] Onze testes passaram; navegador conferiu ID inválido e as 14 parcelas do caso da imagem (360849), com confirmação simulada e nenhum acordo real alterado. Compilação OK.
+- [ ] Emissão real da segunda parcela: aguarda o proprietário confirmar o vínculo e a UME aceitar os códigos históricos na API atual; nenhuma cobrança foi emitida nos testes. A documentação de consulta oficial por ID continua necessária para acordos sem resposta original salva.

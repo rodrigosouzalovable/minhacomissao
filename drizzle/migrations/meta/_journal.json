@@ -2402,6 +2402,13 @@
       "when": 1797764049548,
       "tag": "0342_cobmais_clientes_sem_parcelas",
       "breakpoints": true
+    },
+    {
+      "idx": 343,
+      "version": "7",
+      "when": 1797768096184,
+      "tag": "0343_vincular_acordo_ume_legado_com_evidencia",
+      "breakpoints": true
     }
   ]
 }
