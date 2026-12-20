@@ -32,7 +32,7 @@ const CAMPOS = ['nome', 'cpf', 'telefone', 'contrato', 'credor', 'atraso_de', 'a
 
 type Item = {
   cpf: string; nome: string; contrato: string; credor: string; atraso: number; parcelas: number;
-  total: number; total_atraso: number; acordo: boolean; operador: string | null;
+  total: number; total_atraso: number; acordo: boolean; operador: string | null; sem_parcelas_lote?: boolean;
 };
 
 function Pesquisa() {
@@ -59,7 +59,7 @@ function Pesquisa() {
         p_acordo: params.get('acordo') || 'todos',
       });
       if (error) throw error;
-      return data as { total_clientes: number; total_contratos: number; itens: Item[] };
+      return data as { total_clientes: number; total_contratos: number; total_resultados?: number; itens: Item[] };
     },
   });
 
@@ -135,7 +135,7 @@ function Pesquisa() {
           <CardHeader className="flex flex-row items-center gap-4 space-y-0">
             <Badge variant="secondary">{data.total_contratos} contrato(s)</Badge>
             <Badge variant="secondary">{data.total_clientes} cliente(s)</Badge>
-            {data.total_contratos > data.itens.length && (
+            {(data.total_resultados ?? data.total_contratos) > data.itens.length && (
               <span className="text-xs text-muted-foreground">Mostrando os primeiros {data.itens.length}; refine a busca.</span>
             )}
           </CardHeader>
@@ -158,9 +158,9 @@ function Pesquisa() {
                     <TableCell className="font-medium">{i.nome}</TableCell>
                     <TableCell>{fmtCpf(i.cpf)}</TableCell>
                     <TableCell>{i.credor}</TableCell>
-                    <TableCell>{i.contrato}</TableCell>
-                    <TableCell className="text-right">{i.atraso}</TableCell>
-                    <TableCell className="text-right">{brl(i.total_atraso)}</TableCell>
+                    <TableCell>{i.sem_parcelas_lote ? <Badge variant="outline">Sem parcelas no lote atual</Badge> : i.contrato}</TableCell>
+                    <TableCell className="text-right">{i.sem_parcelas_lote ? '—' : i.atraso}</TableCell>
+                    <TableCell className="text-right">{i.sem_parcelas_lote ? '—' : brl(i.total_atraso)}</TableCell>
                     <TableCell>{i.acordo ? <Badge>SIM</Badge> : <Badge variant="outline">NÃO</Badge>}</TableCell>
                     <TableCell>{i.operador ?? '-'}</TableCell>
                     <TableCell><Button size="sm" onClick={() => abrir(i.cpf)}>Abrir</Button></TableCell>
@@ -300,10 +300,10 @@ function Ficha({ cpf }: { cpf: string }) {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <CardTitle className="text-lg">Contratos</CardTitle>
-              <span className="text-sm">Total em Atraso <strong className="text-destructive">{brl(totalAtraso)}</strong></span>
+              <span className="text-sm">Total em Atraso <strong className="text-destructive">{contratos.length ? brl(totalAtraso) : '—'}</strong></span>
             </CardHeader>
             <CardContent className="space-y-4">
-              {contratos.length === 0 && <p className="text-muted-foreground">Nenhuma parcela em aberto no último arquivo.</p>}
+              {contratos.length === 0 && <p className="text-muted-foreground">Cadastro encontrado no SFTP, sem parcelas no lote atual. Isso não confirma quitação; consulte a Calculadora UME para verificar a situação atual.</p>}
               {contratos.map(([ctr, ps]) => {
                 const atraso = Math.max(0, ...ps.map((p) => p.atraso));
                 return (

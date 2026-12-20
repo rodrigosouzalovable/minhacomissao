@@ -2395,6 +2395,13 @@
       "when": 1797713729660,
       "tag": "0341_iago_aviso_cordial_espera",
       "breakpoints": true
+    },
+    {
+      "idx": 342,
+      "version": "7",
+      "when": 1797764049548,
+      "tag": "0342_cobmais_clientes_sem_parcelas",
+      "breakpoints": true
     }
   ]
 }

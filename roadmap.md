@@ -309,3 +309,6 @@
 ## Aviso cordial de espera PADRÃO
 - [x] Aviso único após mais de 60 minutos implementado, preservando atendimento humano, supressão e não lido; autorização específica e cursor impedem disparo não aprovado e bloqueio por rejeitados.
 - [x] 41 testes passaram, migração aplicada e rotina publicada/ativada com consumo aprovado. Seleção real em 1,1s e primeiros 18 avisos enviados como IAGO, todos não lidos; autorização interna corrigida nos atendimentos compartilhados. 33 recusas anteriores ao envio devolvidas à seleção com verificação de ausência da mensagem, sem repetir aceitação incerta.
+
+## Busca COB+
+- [x] Incluir clientes SFTP sem parcelas atuais na pesquisa; sete testes de CPF/nome/telefone/filtros/acesso passaram, migração aplicada e CPF real 02028890681 encontrado no navegador com ficha aberta e aviso sem presumir quitação. Compilação OK, sem mudanças em cobranças ou pagamentos.
