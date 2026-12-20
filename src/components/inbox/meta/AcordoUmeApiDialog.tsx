@@ -1,5 +1,5 @@
 import { conferirBoletoUme } from '@/lib/umeBoletoConferencia';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,7 @@ const fmtData = (iso: string) => { const m = String(iso || '').match(/^(\d{4})-(
 
 type Empresa = 'mundo_da_moda' | 'odres_cred';
 interface Carregado {
+  cpf: string;
   cliente: { borrowerId: string; nome: string | null; carteira: string; dataLote: string; diasAtraso?: number | null };
   online?: boolean;
   parcelas: { installment_id: string; contrato: string | null; vencimento: string | null; valor: number | null }[];
@@ -77,6 +78,9 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   const [telefone, setTelefone] = useState('');
   const [telefoneConfirmado, setTelefoneConfirmado] = useState(false);
   const [dias, setDias] = useState('');
+  const [erroAtraso, setErroAtraso] = useState('');
+  const cpfAtual = useRef(cpf);
+  cpfAtual.current = cpf;
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [simulacao, setSimulacao] = useState<any>(null);
   const [simulacaoChave, setSimulacaoChave] = useState('');
@@ -126,10 +130,32 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   }, [open, cpfInicial, JSON.stringify(proposta ?? null)]);
 
   useEffect(() => {
-    if (atrasoSftp.isFetching) return;
+    setDias('');
+    setErroAtraso('');
+  }, [cpf]);
+
+  useEffect(() => {
+    if (!open || carregando || atrasoSftp.isFetching) return;
     const detectado = atrasoSftp.data != null ? String(atrasoSftp.data) : '';
-    setDias((atual) => isAdmin ? atual || detectado || (dados?.cliente.diasAtraso ? String(dados.cliente.diasAtraso) : '') : detectado);
-  }, [atrasoSftp.data, atrasoSftp.isFetching, isAdmin, dados?.cliente.diasAtraso, cpf]);
+    setDias((atual) => isAdmin ? atual || detectado || (dados?.cpf === cpf && dados.cliente.diasAtraso ? String(dados.cliente.diasAtraso) : '') : detectado);
+  }, [open, carregando, atrasoSftp.data, atrasoSftp.dataUpdatedAt, atrasoSftp.isFetching, isAdmin, dados?.cpf, dados?.cliente.diasAtraso, cpf]);
+
+  const atualizarAtraso = async () => {
+    const solicitado = cpf;
+    setErroAtraso('');
+    const resultado = await atrasoSftp.refetch();
+    if (cpfAtual.current !== solicitado) return;
+    if (resultado.error) {
+      setErroAtraso('Não foi possível consultar os dias de atraso. Tente atualizar novamente.');
+      return;
+    }
+    if (resultado.data == null) {
+      setErroAtraso('Não há vencimento em atraso identificado no SFTP. Isso não confirma quitação; consulte a situação na UME.');
+      return;
+    }
+    setDias(String(resultado.data));
+    toast.success('Dias de atraso atualizados');
+  };
 
   const chamar = async (body: Record<string, unknown>) => {
     const { data, error } = await supabase.functions.invoke('ume-acordo-api', { body: { conversaId: conversaId || null, ...body } });
@@ -140,10 +166,11 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
 
   const carregar = async (c = cpf, forcar = false) => {
     if (soDigitos(c).length !== 11) { toast.error('Informe um CPF com 11 dígitos'); return; }
-    setCarregando(true); setErro(''); setSimulacao(null); setSimulacaoChave(''); setEfetivado(null); setAcordoLocalId(null); setBoleto(null); setDias(''); setTermoOk(false); setTermo(null);
+    setCarregando(true); setErro(''); setSimulacao(null); setSimulacaoChave(''); setEfetivado(null); setAcordoLocalId(null); setBoleto(null); setErroAtraso(''); setTermoOk(false); setTermo(null);
     try {
       const r = await chamar({ acao: 'carregar', cpf: soDigitos(c), forcar });
-      setDados(r);
+      if (cpfAtual.current !== soDigitos(c)) return;
+      setDados({ ...r, cpf: soDigitos(c) });
       setNome(String(r.cliente.nome || nomeContato || '').toUpperCase());
       if (!proposta?.total) setTotalAcordo((atual) => atual || String(r.totalAberto).replace('.', ','));
       const conhecida = proposta?.credor === 'odres_cred' || r.cliente.carteira === '217490215' || /odres/i.test(r.cliente.carteira || '')
@@ -356,7 +383,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
                   <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Nome do cliente</Label><Input aria-label="Nome do cliente" value={nome} onChange={(e) => setNome(e.target.value.toUpperCase())} disabled={bloquearDadosLocais} /></div>
                   <div className="space-y-1"><Label className="text-xs">Telefone</Label><Input aria-label="Telefone" value={telefone} maxLength={15} onChange={(e) => { setTelefone(formatarTelefoneBr(e.target.value)); setTelefoneConfirmado(false); }} disabled={bloquearDadosLocais} /></div>
                   <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Credor</Label><div className="flex gap-2"><Button type="button" size="sm" variant={empresa === 'mundo_da_moda' ? 'default' : 'outline'} onClick={() => setEmpresa('mundo_da_moda')} disabled={bloquearDadosLocais}>UME</Button><Button type="button" size="sm" variant={empresa === 'odres_cred' ? 'default' : 'outline'} onClick={() => setEmpresa('odres_cred')} disabled={bloquearDadosLocais}>Odres Cred</Button></div></div>
-                  <div className="space-y-1"><Label className="text-xs">Dias de atraso</Label><Input aria-label="Dias de atraso" value={dias} disabled={!isAdmin || bloquearDadosLocais} onChange={(e) => setDias(e.target.value.replace(/\D/g, '').slice(0, 4))} />{!isAdmin && <p className="text-[11px] text-muted-foreground">Detectado na carteira; somente o administrador pode corrigir.</p>}</div>
+                  <div className="space-y-1"><Label className="text-xs">Dias de atraso</Label><div className="flex gap-2"><Input aria-label="Dias de atraso" value={dias} disabled={!isAdmin || bloquearDadosLocais} onChange={(e) => setDias(e.target.value.replace(/\D/g, '').slice(0, 4))} /><Button type="button" variant="outline" size="icon" className="shrink-0" aria-label="Atualizar dias de atraso" title="Atualizar dias de atraso pelo SFTP" disabled={carregando || atrasoSftp.isFetching || bloquearDadosLocais || soDigitos(cpf).length !== 11} onClick={() => void atualizarAtraso()}><RefreshCw className={`h-4 w-4 ${atrasoSftp.isFetching ? 'animate-spin' : ''}`} /></Button></div>{erroAtraso && <p role="status" className="text-[11px] text-destructive">{erroAtraso}</p>}{!erroAtraso && atrasoSftp.isError && <p role="status" className="text-[11px] text-destructive">Falha ao consultar o atraso. Use o botão ao lado para tentar novamente.</p>}{!isAdmin && <p className="text-[11px] text-muted-foreground">Detectado na carteira; somente o administrador pode corrigir.</p>}</div>
                   <div className="space-y-1 sm:col-span-3"><Label className="text-xs">Lançar acordo para</Label>{isAdmin ? <Select value={operadorId ?? ''} onValueChange={setOperadorId} disabled={bloquearDadosLocais}><SelectTrigger><SelectValue placeholder="Selecione o operador" /></SelectTrigger><SelectContent>{operadores.map((o) => <SelectItem key={o.id} value={o.id}>{o.nome || o.email}</SelectItem>)}</SelectContent></Select> : <Input value={meuNome} disabled />}</div>
                 </div>
                 <label className="flex items-center gap-2 text-xs"><Checkbox checked={telefoneConfirmado} onCheckedChange={(v) => setTelefoneConfirmado(!!v)} disabled={bloquearDadosLocais} /> Confirmei que este telefone é do cliente</label>
