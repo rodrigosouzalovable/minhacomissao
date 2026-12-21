@@ -83,6 +83,32 @@ Deno.test('acordo existente não gera outro acordo nem PIX', async () => {
   assertEquals(envios.length, 0);
 });
 
+Deno.test('falha do WhatsApp após fechamento não repete financeiro nem anuncia PIX entregue', async () => {
+  const db = bancoSimulado();
+  let fechamentos = 0;
+  const r = await processarPropostaPortalPlantao(db, {
+    contato: { ...contato }, proposta, entradaId: 'entrada-1', estado: { contexto: {} }, hoje: '2026-12-16',
+    enviarTexto: async () => ({ erro: 'WhatsApp recusou' }),
+    fecharAcordo: (async () => { fechamentos++; return sucesso; }) as any,
+  });
+  assertEquals(fechamentos, 1);
+  assertEquals(r.ok, false);
+  assertEquals(r.enviadas, 0);
+  assertEquals(r.acordoId, 'acordo-1');
+  assertEquals(db.escritas.includes('acordos:update'), false);
+});
+
+Deno.test('resposta sem ID da mensagem não confirma o envio', async () => {
+  const db = bancoSimulado();
+  const r = await processarPropostaPortalPlantao(db, {
+    contato: { ...contato }, proposta, entradaId: 'entrada-1', estado: { contexto: {} }, hoje: '2026-12-16',
+    enviarTexto: async () => ({}), fecharAcordo: (async () => sucesso) as any,
+  });
+  assertEquals(r.ok, false);
+  assertEquals(r.enviadas, 0);
+  assertEquals(db.escritas.includes('acordos:update'), false);
+});
+
 Deno.test('acordo sem boleto fica para conferência e não promete PIX', async () => {
   const db = bancoSimulado();
   const envios: string[] = [];

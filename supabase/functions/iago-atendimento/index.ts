@@ -46,6 +46,8 @@ import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, textoPropostaA
 import { lerPropostaPortalIago } from './proposta-portal.ts';
 import { faixaPrefixoTelefone } from './telefone-prefixo.ts';
 import { processarPropostaPortalPlantao } from './proposta-portal-handler.ts';
+import { contextoNegociacaoPix } from './aceite-pix.ts';
+import { avisarFalhaPagamentoIago, erroEntregaPagamento, enviarPagamentoComprovado } from '../_shared/iago-falha-pagamento.ts';
 
 
 // Pedido explícito de boleto/PIX/segunda via (não confundir com "quero pagar"
@@ -287,7 +289,17 @@ Deno.serve(async (req) => {
         contato.credor = resolvido.nome;
       }
     }
-    const fluxoPix = !modoAquecimento && !modoVendas && !propostaPortalAtual && !credorAmbiguo && credorPixData(credorCaixa || '') && pedidoPagamento;
+    let aceitePixNegociacao = !modoAquecimento && !modoVendas && !propostaPortalAtual && !credorAmbiguo
+      && credorPixData(credorCaixa || '') ? contextoNegociacaoPix(recentesProtecao, entradasPix, estadoPix, hojeSP()) : null;
+    if (aceitePixNegociacao) {
+      const cpfAceite = soDigitos(String(contato.cpf || ''));
+      const mascara = cpfAceite.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+      const { data: ativos, error } = await supabase.from('acordos').select('id')
+        .in('cliente_cpf', [cpfAceite, mascara]).eq('status', 'ativo').limit(1);
+      if (error) throw error; // Never assume no agreement when the read failed.
+      if (!cpfAceite || ativos?.length) aceitePixNegociacao = null;
+    }
+    const fluxoPix = !aceitePixNegociacao && !modoAquecimento && !modoVendas && !propostaPortalAtual && !credorAmbiguo && credorPixData(credorCaixa || '') && pedidoPagamento;
 
     let plantaoPadrao = false;
     let liberarTransferenciaBotao = false;
@@ -435,8 +447,8 @@ Deno.serve(async (req) => {
         }
         const enviarSeguro = async (txt: string) => {
           const r = await enviarTexto(supabase, contato, txt);
-          if (r.erro) throw new Error(r.erro);
-          if (r.destinatarioInvalido) throw new Error('Destinatário inválido');
+          const erroEntrega = erroEntregaPagamento(r);
+          if (erroEntrega) throw new Error(erroEntrega);
           const agora = new Date().toISOString();
           est.contexto = { ...(est.contexto || {}), ultimo_envio_ia: agora,
             msgs_ia: [...(est.contexto?.msgs_ia || []), ...(r.mensagemId ? [r.mensagemId] : [])].slice(-30) };
@@ -500,6 +512,7 @@ Deno.serve(async (req) => {
         return json({ success: true, etapa: decisao.acao === 'emitir' ? 'pix_data_enviado' : 'pix_data_pergunta' });
       } catch (e) {
         console.error('[IAGO] fluxo data PIX falhou', String((e as Error)?.message || e));
+        await avisarFalhaPagamentoIago(supabase, { contato, hoje: hojeSP(), motivo: e, escolha: estadoPix?.contexto?.opcao_escolhida });
         await liberar();
         await registrarEsperaHumana(supabase, contato_id, String((e as Error)?.message || e), 'pix_data_revisao_humana');
         await etiquetarAguardandoHumano(supabase, contato_id);
@@ -1667,7 +1680,7 @@ Deno.serve(async (req) => {
     // UME/Odres na PADRÃO: a escolha precisa estar nas palavras do cliente, nunca só na leitura do modelo.
     const travaAplicavel = modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
     const escolhaIAValida = !travaAplicavel || escolhaComEvidencia(escolhaIA, turnoNegociacao) ? escolhaIA : '';
-    const escolha = escolhaTurno || escolhaIAValida || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior;
+    const escolha = escolhaTurno || escolhaIAValida || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior || aceitePixNegociacao?.escolha || '';
 
     const hojeIA = String((resultado as any)?.pagamento_hoje || '').toLowerCase();
     let pagamentoHoje: 'sim' | 'nao' | 'indefinido' =
@@ -1680,12 +1693,14 @@ Deno.serve(async (req) => {
     let acordoFechado = false;
     let dataIsoEscolha: string | null = null;
     let acordoIagoOk = false;
+    let acordoPagamentoId: string | null = null;
+    let mensagemPagamento: string | null = null;
     let entradaPendente: string | null = null;
     const negociarComTrava = !!escolha && travaAplicavel;
-    const dataClienteAnterior = dataClienteNaNegociacao(historico, hojeSP());
+    const dataClienteAnterior = aceitePixNegociacao?.data || dataClienteNaNegociacao(historico, hojeSP());
     // Dúvida, reclamação ou outro pedido no meio da negociação: responde ao que foi dito,
     // guarda as condições pendentes e não repete a pergunta de data/confirmação.
-    const conversaLivre = negociarComTrava && escolha === escolhaAnterior
+    const conversaLivre = !aceitePixNegociacao && negociarComTrava && escolha === escolhaAnterior
       && assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro';
     if (conversaLivre) {
       entradaPendente = ctxAnterior.entrada_pendente || null;
@@ -1768,6 +1783,16 @@ Deno.serve(async (req) => {
         }));
         const r = fechamento.resultado;
         if (r?.ok) {
+          acordoPagamentoId = r.acordoId;
+          if (!r.acordoId || (!r.pixCode && !r.invoiceUrl && !r.barcode)) {
+            await avisarFalhaPagamentoIago(supabase, { contato, hoje: hojeSP(), motivo: 'boleto_nao_emitido', escolha, data: dataIsoEscolha, acordoId: r.acordoId });
+            await registrarEsperaHumana(supabase, contato_id, 'acordo formalizado; boleto/PIX pendente');
+            await etiquetarAcordoFechado(supabase, contato_id);
+            await aplicarEtiquetaRodrigo(supabase, contato_id);
+            await etiquetarAguardandoHumano(supabase, contato_id);
+            return json({ success: false, etapa: 'acordo_boleto_pendente', enviadas: 0, acordoId: r.acordoId });
+          }
+          mensagemPagamento = mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome));
           acordoIagoOk = true;
           acordoIagoTurno = true;
           acordoFechado = true;
@@ -1777,6 +1802,7 @@ Deno.serve(async (req) => {
           mensagens = [mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome)), mensagemPosPixIago(r)].filter(Boolean) as string[];
           console.log('[IAGO] acordo formalizado automaticamente', { contato_id, cpf: mask(cpf), credor: r.credor, parcelas: r.parcelas });
         } else {
+          await avisarFalhaPagamentoIago(supabase, { contato, hoje: hojeSP(), motivo: r?.motivo, escolha, data: dataIsoEscolha });
           mensagens = [];
           escalouPorDuvida = true;
           motivo = `${motivo}; fechamento automático recusado (${r?.motivo || 'falha_inconclusiva'})`;
@@ -1786,6 +1812,7 @@ Deno.serve(async (req) => {
         mensagens = [];
         escalouPorDuvida = true;
         console.error('[IAGO] falha no fechamento automático', String((e as Error)?.message || e));
+        await avisarFalhaPagamentoIago(supabase, { contato, hoje: hojeSP(), motivo: e, escolha, data: dataIsoEscolha, acordoId: acordoPagamentoId });
       }
     }
 
@@ -1895,11 +1922,19 @@ Deno.serve(async (req) => {
 
     const delay = Math.max(0, Number(cfg.delay_digitacao_seg ?? 4)) * 1000;
     const novosIds: string[] = [];
+    let pagamentoAceito = false;
     for (let i = 0; i < mensagens.length; i++) {
       if (delay) await sleep(i === 0 ? Math.min(delay, 6000) : Math.min(delay, 4000));
-      const envio = await enviarTextoBase(supabase, contato, String(mensagens[i]).slice(0, 3500));
+      const envio = acordoIagoOk
+        ? await enviarPagamentoComprovado(() => enviarTextoBase(supabase, contato, String(mensagens[i]).slice(0, 3500)))
+        : await enviarTextoBase(supabase, contato, String(mensagens[i]).slice(0, 3500));
+      if (mensagemPagamento && String(mensagens[i]) === mensagemPagamento && !erroEntregaPagamento(envio)) pagamentoAceito = true;
+      if (acordoIagoOk && erroEntregaPagamento(envio)) {
+        await avisarFalhaPagamentoIago(supabase, { contato, hoje: hojeSP(), motivo: 'envio_nao_realizado', escolha, data: dataIsoEscolha, acordoId: acordoPagamentoId });
+      }
       if (envio.repetida) { bloqueadas++; continue; }
       if (envio.destinatarioInvalido) {
+        if (acordoIagoOk) break; // Pending financial delivery belongs to Rodrigo, never generic rotation.
         await supabase.from('iago_conversa_estado').update({
           etapa: 'destinatario_sem_whatsapp',
           aguardando_humano: travaHumano(),
@@ -1920,6 +1955,19 @@ Deno.serve(async (req) => {
         return json({ success: true, skipped: 'destinatario_sem_whatsapp' });
       }
       if (envio.mensagemId) novosIds.push(envio.mensagemId);
+    }
+    if (acordoIagoOk && !pagamentoAceito) {
+      await avisarFalhaPagamentoIago(supabase, { contato, hoje: hojeSP(), motivo: 'envio_nao_realizado', escolha, data: dataIsoEscolha, acordoId: acordoPagamentoId });
+      await registrarEsperaHumana(supabase, contato_id, 'acordo formalizado; WhatsApp não confirmou o envio do boleto/PIX');
+      await etiquetarAcordoFechado(supabase, contato_id);
+      await aplicarEtiquetaRodrigo(supabase, contato_id);
+      await etiquetarAguardandoHumano(supabase, contato_id);
+      await finalizarEntrada();
+      return json({ success: false, etapa: 'acordo_boleto_pendente', enviadas: novosIds.length, acordoId: acordoPagamentoId });
+    }
+    if (pagamentoAceito && acordoPagamentoId) {
+      const { error } = await supabase.from('acordos').update({ boleto_enviado: true }).eq('id', acordoPagamentoId);
+      if (error) throw error;
     }
     // Só havia repetição para enviar: silêncio e uma pessoa da equipe assume.
     if (planejadas > 0 && bloqueadas >= planejadas && !escalar && !modoAquecimento && !modoVendas && !acordoIagoOk) {
@@ -1974,7 +2022,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (acordoIagoOk) {
+    if (acordoIagoOk && pagamentoAceito) {
       await etiquetarAcordoFechado(supabase, contato_id);
       await aplicarEtiquetaRodrigo(supabase, contato_id).catch((e) => console.error('[IAGO] etiqueta Rodrigo', String(e)));
       // Check-in único 2h depois dentro da janela de 24h (mesmo fluxo do PIX do botão).

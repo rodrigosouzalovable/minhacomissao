@@ -40,7 +40,8 @@ const CONDICIONAL = /\b(nao|mas|porem|so se|depende|talvez|ainda nao|antes)\b/;
 export function aceiteNegociacao(texto: string): boolean {
   const t = norm(texto);
   if (!t || CONDICIONAL.test(t)) return false;
-  return /\b(sim|confirmo|confirmado|confirmada|confirmadas|pode fechar|pode fazer|pode formalizar|pode enviar|pode mandar|fechado|de acordo|isso mesmo|combinado)\b/.test(t)
+  return /\b(?:manda|mande|envia|envie|enviar) (?:o |meu )?(?:pix|boleto)\b/.test(t)
+    || /\b(sim|confirmo|confirmado|confirmada|confirmadas|pode fechar|pode fazer|pode formalizar|pode enviar|pode mandar|fechado|de acordo|isso mesmo|combinado)\b/.test(t)
     || /^(ok|okay|isso|certo|pode|pode sim|beleza|blz|consigo|perfeito|quero|aceito)[.!\s]*$/.test(t);
 }
 /** An explicit refusal; "não" inside a question about conditions is not one. */

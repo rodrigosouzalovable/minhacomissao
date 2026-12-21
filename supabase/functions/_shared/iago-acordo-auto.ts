@@ -121,8 +121,8 @@ export async function efetivarAcordoIago(db: any, p: {
     user_id: ADMIN_ACORDO_IAGO, cliente_nome: nome, cliente_cpf: cpf, cliente_telefone: String(p.telefone || '').replace(/\D/g, '').slice(-13),
     valor_total: plano.total, parcelas: plano.parcelas, valor_parcela: plano.valores[0], data_primeiro_pagamento: plano.vencimento,
     dias_atraso: dias, percentual_comissao: pct, comissao_total: r2(plano.valores.reduce((s, v) => s + v * pct / 100, 0)),
-    observacoes: `Acordo fechado pelo IAGO no WhatsApp (${label}) — ${ambiente.toUpperCase()}${pagamentoValido ? ' — PIX/boleto enviado' : ' — boleto pendente'}`,
-    empresa: credor === 'ume' ? 'mundo_da_moda' : 'odres_cred', boleto_enviado: pagamentoValido, termo_formalizacao_status: 'pendente',
+    observacoes: `Acordo fechado pelo IAGO no WhatsApp (${label}) — ${ambiente.toUpperCase()}${pagamentoValido ? ' — PIX/boleto emitido, envio pendente' : ' — boleto pendente'}`,
+    empresa: credor === 'ume' ? 'mundo_da_moda' : 'odres_cred', boleto_enviado: false, termo_formalizacao_status: 'pendente',
     ume_renegotiation_id: renegotiationId || null,
   }).select('id').single();
   if (error) console.error('[iago-acordo] lançamento', error.message);
@@ -146,7 +146,7 @@ export async function efetivarAcordoIago(db: any, p: {
       `👤 Cliente: ${nome}`, `📱 Telefone: ${p.telefone}`, `🏦 Credor: ${label}`,
       `💰 Negociação: ${n === 1 ? `À vista ${fmt(plano.total)}` : `${n}x de ${fmt(plano.valores[0])} — total ${fmt(plano.total)}`}`,
       `📅 1º vencimento: ${br(plano.vencimento)}`, `⏱️ Atraso: ${dias} dias (comissão ${pct}%)`,
-      pagamentoValido ? '⚡ PIX/boleto enviado na conversa.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.',
+      pagamentoValido ? '⚡ PIX/boleto emitido; envio na conversa ainda precisa ser confirmado.' : '⚠️ Acordo fechado, mas o boleto NÃO foi emitido — gerar manualmente.',
       acordoId ? '✅ Lançado no seu login em Meus Acordos.' : '⚠️ Falha ao lançar em Meus Acordos — lançar manualmente.',
     ].join('\n'),
   }).catch((e: unknown) => console.error('[iago-acordo] aviso', String(e)));

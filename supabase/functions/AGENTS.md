@@ -61,3 +61,5 @@
 - iago-atendimento/estado-pix.ts creates missing conversation state with conflict-ignore before claims, so first PIX requests can start without resetting concurrent date choices.
 
 - PADRÃO waiting notices reuse the existing IAGO tick behind explicit opt-in, with service-only permanent contact claims and cursor paging; this prevents duplicate or unapproved notices without changing human ownership/unread. Internal assistant sends attach server Bearer auth explicitly because secret-key SDK clients omit it by default.
+
+- Contextual PIX acceptance stays in the current negotiation and requires a full terms confirmation before finance; iago_falha_pagamento alerts reuse the owner-only queue with conversation/day keys, and boleto_enviado requires a confirmed WhatsApp message, because invoice generation is not delivery.

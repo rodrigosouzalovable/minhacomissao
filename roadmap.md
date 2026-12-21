@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir aceite contextual do PIX no IAGO, mantendo resumo/confirmacão e acordo existente protegido; avisos de falha ativados na fila própria, sem parceiros ou novos horários. 120 testes passaram, função publicada, chamada segura HTTP 200/zero envios e conversa real conferida sem reenviar PIX.
 - [x] Corrigir emissão na Calculadora UME para funcionários: salvamento automático após confirmação oficial, termo obrigatório e retomada sem nova efetivação. Dez testes passaram e diálogo real validado no navegador com papel de funcionário e operações simuladas; nenhum acordo ou boleto real criado.
 - [x] Painel flutuante do Discador: janela oficial sem tokens, identificação automática do próprio ramal, recolher/expandir e controle separado de fichas; 25 testes e quatro verificações do navegador passaram. Popup validado com destino simulado; sem login ou chamadas reais.
 - [ ] Login, pausa e Ramal Web integrados: acessos individuais já confirmados pelo proprietário; aguarda integração segura da autenticação ao painel, sem expor tokens ou iniciar chamadas automaticamente.

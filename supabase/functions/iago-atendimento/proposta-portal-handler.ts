@@ -4,6 +4,8 @@ import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
 import { registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
 import { vinculoPropostaPortal, type PropostaPortalIago } from './proposta-portal.ts';
 
+import { avisarFalhaPagamentoIago } from '../_shared/iago-falha-pagamento.ts';
+
 type Sucesso = Extract<ResultadoAcordoIago, { ok: true }>;
 
 /** Fecha uma proposta atual do portal no plantão. Nunca chama rodízio nem repete POST financeiro. */
@@ -55,10 +57,13 @@ export async function processarPropostaPortalPlantao(db: any, p: {
     const mensagens = [mensagemAcordoIago(resultado, nome), mensagemPosPixIago(resultado)].filter(Boolean) as string[];
     for (const mensagem of mensagens) {
       const envio = await p.enviarTexto(mensagem);
-      if (envio?.erro || envio?.destinatarioInvalido || envio?.repetida) throw new Error(String(envio?.erro || 'envio_nao_realizado'));
+      if (envio?.erro || envio?.destinatarioInvalido || envio?.repetida || !envio?.mensagemId) throw new Error(String(envio?.erro || 'envio_nao_realizado'));
       if (envio?.mensagemId) idsEnviados.push(String(envio.mensagemId));
       enviadas++;
     }
+
+    const { error: erroEnviado } = await db.from('acordos').update({ boleto_enviado: true }).eq('id', resultado.acordoId);
+    if (erroEnviado) throw erroEnviado;
 
     const { data: etiquetas, error: erroEtiquetas } = await db.from('meta_whatsapp_contato_etiquetas')
       .select('etiqueta_id, meta_whatsapp_etiquetas!inner(nome)').eq('contato_id', p.contato.id);
@@ -87,6 +92,7 @@ export async function processarPropostaPortalPlantao(db: any, p: {
     return { ok: true, etapa: 'acordo_fechado_iago', enviadas, acordoId: resultado.acordoId };
   } catch (e) {
     const motivo = String((e as Error)?.message || e).slice(0, 180);
+    await avisarFalhaPagamentoIago(db, { contato: p.contato, hoje: p.hoje, motivo, escolha: p.proposta.escolha, data: p.proposta.vencimento, acordoId: acordo?.acordoId });
     if (acordo) {
       await etiquetarAcordoFechado(db, p.contato.id);
       await aplicarEtiquetaRodrigo(db, p.contato.id);
