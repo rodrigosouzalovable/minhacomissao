@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir emissão na Calculadora UME para funcionários: salvamento automático após confirmação oficial, termo obrigatório e retomada sem nova efetivação. Dez testes passaram e diálogo real validado no navegador com papel de funcionário e operações simuladas; nenhum acordo ou boleto real criado.
 - [x] Painel flutuante do Discador: janela oficial sem tokens, identificação automática do próprio ramal, recolher/expandir e controle separado de fichas; 25 testes e quatro verificações do navegador passaram. Popup validado com destino simulado; sem login ou chamadas reais.
 - [ ] Login, pausa e Ramal Web integrados: acessos individuais já confirmados pelo proprietário; aguarda integração segura da autenticação ao painel, sem expor tokens ou iniciar chamadas automaticamente.
 - [x] Restaurar proprietário das duas BMs próprias sem alterar consulta restrita/cotas/parceiros; duas retomadas autenticadas HTTP 200. Tela real confirmou UME 17/63, zero erros e Recuperação processando, com nove recusas por trava diária de contato já acionado. Sem novos agendamentos ou remoção de proteções.

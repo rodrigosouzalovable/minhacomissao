@@ -236,6 +236,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
         setEfetivado(r.resultado ?? {});
         toast.success(r.resultado?.lancadoPor?.umeLogin ? `Acordo efetivado na UME por ${r.resultado.lancadoPor.umeLogin}` : 'Acordo efetivado na UME');
         onEfetivado?.({ cpf: soDigitos(cpf), nome: nome || nomeContato || '', total: round2(vTotal), parcelas: n, primeiroVencimento: primeiroVenc, observacao: `acordo UME efetivado, ID UME ${dados?.cliente.borrowerId ?? ''}` });
+        await registrarLocal(r.resultado ?? {});
       }
     } catch (e) { setErro(String((e as Error)?.message || e)); }
     finally { setOcupado(''); }
@@ -252,10 +253,10 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     setTermo({ acordo: a, pagamentos: p || [] }); setTermoOpen(true);
   };
 
-  const registrarLocal = async () => {
-    if (!efetivado || !empresa || !dadosLocaisProntos) return;
-    const renegotiationId = String(efetivado.renegotiationId ?? '');
-    const payments = pagamentosOficiaisUme(efetivado);
+  const registrarLocal = async (resultado = efetivado) => {
+    if (!resultado || !empresa || !dadosLocaisProntos) return;
+    const renegotiationId = String(resultado.renegotiationId ?? '');
+    const payments = pagamentosOficiaisUme(resultado);
     if (!renegotiationId || payments.length !== n || payments.some((p, i) => p.number !== i + 1)) {
       setErro('A UME confirmou o acordo, mas não devolveu os identificadores de todas as parcelas. Nenhum registro local foi criado; solicite o backoffice sem efetivar novamente.');
       return;
@@ -396,7 +397,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
               {efetivado && <div className="space-y-3 rounded border p-3 text-sm">
                 <div className="font-medium">Acordo registrado na UME</div>
                 {efetivado.origem !== 'backoffice' && <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs text-muted-foreground">{resumoResultado(efetivado) || JSON.stringify(efetivado, null, 2).slice(0, 1500)}</pre>}
-                {efetivado.origem !== 'backoffice' && !acordoLocalId && <Button size="sm" onClick={() => void registrarLocal()} disabled={!!ocupado || !dadosLocaisProntos}>{ocupado === 'registrar' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-2 h-4 w-4" />} Salvar em Meus Acordos e emitir o termo</Button>}
+                {efetivado.origem !== 'backoffice' && !acordoLocalId && <><Button size="sm" onClick={() => void registrarLocal()} disabled={!!ocupado || !dadosLocaisProntos}>{ocupado === 'registrar' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-2 h-4 w-4" />} Salvar em Meus Acordos e emitir o termo</Button><p role="status" className="text-xs text-muted-foreground">{ocupado === 'registrar' ? 'Salvando o acordo e preparando o termo. Aguarde para gerar o boleto.' : 'Para liberar o boleto e PIX, salve este acordo e conclua o envio ou download do termo. Não efetive outro acordo.'}</p></>}
                 {acordoLocalId && <div className="flex flex-wrap items-center gap-2"><Badge>Salvo em Meus Acordos</Badge>{!termoOk && <Button size="sm" variant="secondary" onClick={() => void abrirTermo(acordoLocalId)}>Abrir emissão do termo</Button>}{termoOk && <span className="text-xs text-muted-foreground">Termo formalizado.</span>}</div>}
                 {efetivado.origem !== 'backoffice' ? <Button size="sm" variant="outline" onClick={() => void gerarBoletoOficial()} disabled={!!ocupado || !acordoLocalId || !termoOk}>{ocupado === 'boleto' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Barcode className="mr-2 h-4 w-4" />} Gerar boleto e PIX da primeira parcela</Button> : !boletoEnviado && <Button size="sm" onClick={() => void gerarBoletoBackoffice()} disabled={!!ocupado || !onEnviar}><Barcode className="mr-2 h-4 w-4" /> Gerar, enviar e lançar acordo legado</Button>}
                 {acordoLocalId && !termoOk && <p className="text-xs text-amber-700">A cobrança será liberada depois que o termo for enviado ou baixado e a formalização for concluída.</p>}
