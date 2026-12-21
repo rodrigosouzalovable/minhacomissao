@@ -1,4 +1,5 @@
-import { requireCaller, resolverInstanciaUazapi, mask } from '../_shared/auth-guard.ts';
+import { conferirCredorLembrete } from '../_shared/novo-mundo-lembrete.ts';
+import { requireCaller, asCaller, resolverInstanciaUazapi, mask } from '../_shared/auth-guard.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -14,7 +15,12 @@ Deno.serve(async (req) => {
   if (__caller instanceof Response) return __caller;
 
   try {
-    const { telefone, texto, choices, footerText, uazapi_server_url, uazapi_instance_token, instancia_id } = await req.json();
+    const { telefone, texto, choices, footerText, uazapi_server_url, uazapi_instance_token, instancia_id, pagamento_id } = await req.json();
+
+    if (pagamento_id != null) {
+      const bloqueio = await conferirCredorLembrete(asCaller(__caller), pagamento_id);
+      if (bloqueio) return new Response(JSON.stringify({ success: false, error: bloqueio }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     if (!telefone) throw new Error('Telefone não informado');
     if (!texto) throw new Error('Texto não informado');

@@ -416,6 +416,7 @@ export function PaymentReminders() {
                       const { data, error } = await supabase.functions.invoke('send-whatsapp-audio', {
                         body: {
                           telefone: lembrete.cliente_telefone,
+                          pagamento_id: lembrete.id,
                           audio_url: tpl.audio_url,
                           uazapi_server_url: instance.server_url,
                           uazapi_instance_token: instance.instance_token,
@@ -490,6 +491,7 @@ export function PaymentReminders() {
                       const audioRes = await supabase.functions.invoke('send-whatsapp-audio', {
                         body: {
                           telefone: lembrete.cliente_telefone,
+                          pagamento_id: lembrete.id,
                           audio_url: tpl.audio_url,
                           uazapi_server_url: instance.server_url,
                           uazapi_instance_token: instance.instance_token,
@@ -525,6 +527,7 @@ export function PaymentReminders() {
                       const btnRes = await supabase.functions.invoke('send-whatsapp-buttons', {
                         body: {
                           telefone: lembrete.cliente_telefone,
+                          pagamento_id: lembrete.id,
                           texto: textoFinal,
                           choices: tpl.botoes_choices,
                           footerText: 'Escolha uma opção',

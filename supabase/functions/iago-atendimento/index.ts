@@ -7,7 +7,7 @@ import { garantirEstadoPix } from './estado-pix.ts';
 import { resolverCredorPix } from '../_shared/iago-credor-pix.ts';
 import { dispensarRespostaReaquecimento } from '../_shared/reaquecimento-dispensa.ts';
 import { credorPixData, pedidoPixData, dataPix, decidirPixTurno, entradasTurnoPix, pedidoPixNoTurno, executarPixData, respostaLembreteImediata, type EtapaPix } from './pix-data.ts';
-import { ehCredorNovoMundo, aplicarPrazoNovoMundo, novoMundoPrazoEncerrado, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
+import { ehCredorNovoMundo, orientarBoletoNovoMundo, aplicarPrazoNovoMundo, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
@@ -330,15 +330,6 @@ Deno.serve(async (req) => {
 
 
       if (!iagoPodeResponder({ tags: tagsGate, nomeIago: String(iago.nome || ''), ultimaHumanaEm: ultHumana?.[0]?.criado_em ?? null, plantaoPadrao })) {
-        if (/novo\s*mundo/i.test(credorCaixa || '') && (ehBotaoQueroBoleto(textoTurnoPix) || ehBotaoSegundaVia(textoTurnoPix) || ehPedidoBoleto(textoTurnoPix))) {
-          try {
-            const cpfNm = soDigitos(String((contato as any).cpf || ''));
-            await notificarAdmin(supabase, {
-              tipo: 'novo_mundo_boleto', chaveIdempotencia: `nm_boleto_${contato_id}_${hojeSP()}`, umaVezPorChave: true,
-              mensagem: `🧾 BOLETO NOVO MUNDO PENDENTE\n\n👤 ${String((contato as any).nome || 'Cliente')}\n${cpfNm ? `🪪 CPF ${cpfFormatado(cpfNm)}\n` : ''}📱 ${String((contato as any).telefone || '')}\n💬 "${String(texto || '').slice(0, 200)}"\n\n👉 O cliente pediu o boleto e ele precisa ser enviado manualmente pelo Inbox Meta.`,
-            } as any);
-          } catch (e) { console.error('[IAGO] aviso NM sem resposta', String((e as Error)?.message || e)); }
-        }
         return json({ success: true, skipped: 'IAGO sem etiqueta ou operador ativo nos últimos 10 min' });
       }
     }
@@ -365,6 +356,40 @@ Deno.serve(async (req) => {
       conversaDeFuncionario = !iagoPodeResponder({ tags: tg, nomeIago: nm });
     }
 
+    // Novo Mundo: deterministic redirect, after the human gate and before any financial/handoff path.
+    if (!modoAquecimento && !modoVendas && orientarBoletoNovoMundo(credorCaixa, credorAmbiguo, pedidoPagamento)) {
+      if (estadoPix?.optout || ehOptOut(textoTurnoPix) || ehNumeroErrado(textoTurnoPix) || ehFalecido(textoTurnoPix)) {
+        return json({ success: true, skipped: 'contato protegido', enviadas: 0 });
+      }
+      if (!await iagoAtendeCaixa(supabase, iago.id, folderId)) return json({ success: true, skipped: 'IAGO não atende esta caixa', enviadas: 0 });
+      const { data: claimed, error: erroClaim } = await supabase.rpc('iago_claim_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+      if (erroClaim) throw erroClaim;
+      if (!claimed) return json({ success: true, skipped: 'mensagem duplicada ou conversa em processamento', enviadas: 0 });
+      travaContatoId = String(contato_id); travaEntradaId = String(entrada_id);
+      const { data: atual, error: erroAtual } = await supabase.from('iago_conversa_estado').select('*').eq('contato_id', contato_id).single();
+      if (erroAtual) throw erroAtual;
+      if (atual.optout || esperaHumanaProtegida(atual)) {
+        await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+        return json({ success: true, skipped: 'contato ou conferência humana protegida', enviadas: 0 });
+      }
+      const hoje = hojeSP();
+      const msgsHoje = atual.msgs_dia === hoje ? Number(atual.msgs_hoje || 0) : 0;
+      if (msgsHoje >= Number(cfg.limite_msgs_dia ?? 20)) {
+        await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+        return json({ success: true, skipped: 'limite diário atingido', enviadas: 0 });
+      }
+      const envio = await enviarTextoBase(supabase, contato, RESPOSTA_NOVO_MUNDO_ENCERRADO);
+      const enviadas = envio.mensagemId && !envio.destinatarioInvalido && !envio.repetida ? 1 : 0;
+      const { error: erroEstado } = await supabase.from('iago_conversa_estado').update({
+        followup_em: null, followup_feito: true, msgs_dia: hoje, msgs_hoje: msgsHoje + enviadas,
+      }).eq('id', atual.id);
+      if (erroEstado) throw erroEstado;
+      const { error: erroFim } = await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+      if (erroFim) throw erroFim;
+      travaContatoId = null; travaEntradaId = null;
+      return json({ success: true, etapa: 'novo_mundo_ligacao', enviadas });
+    }
+
     if (!modoAquecimento && !modoVendas && !propostaPortalAtual && pedidoPagamento && (credorAmbiguo || !credorPixData(credorCaixa || ''))) {
       if (estadoPix?.optout || ehOptOut(String(texto || '')) || ehNumeroErrado(String(texto || ''))) return json({ success: true, skipped: 'contato protegido' });
       const { data: claimed, error: erroClaim } = await supabase.rpc('iago_claim_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
@@ -374,18 +399,9 @@ Deno.serve(async (req) => {
       await etiquetarAguardandoHumano(supabase, contato_id);
       const { error } = await supabase.rpc('transferir_iago_para_humano_rodizio', { p_contato_id: contato_id });
       if (error) throw error;
-      const nm = !credorAmbiguo && /novo\s*mundo/i.test(credorCaixa || '');
-      if (nm) {
-        const { error: erroTag } = await supabase.from('meta_whatsapp_contato_etiquetas').upsert({ contato_id,
-          etiqueta_id: '7ae954f5-3587-40a3-bb0d-9a3af1bd9448', origem: 'manual' }, { onConflict: 'contato_id,etiqueta_id', ignoreDuplicates: true });
-        if (erroTag) throw erroTag;
-      }
-      await registrarEsperaHumana(supabase, contato_id, nm ? 'boleto Novo Mundo requer humano' : 'credor indefinido requer conferência');
-      if (!nm) {
-        await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
-        return json({ success: true, etapa: 'credor_revisao_humana' });
-      }
-      // Existing Novo Mundo notice below remains daily-idempotent; never call UME here.
+      await registrarEsperaHumana(supabase, contato_id, 'credor indefinido requer conferência');
+      await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
+      return json({ success: true, etapa: 'credor_revisao_humana' });
     }
 
     if (!modoAquecimento && !modoVendas) {
@@ -523,30 +539,6 @@ Deno.serve(async (req) => {
       } finally {
         await liberar();
         await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
-      }
-    }
-
-    // ===== Novo Mundo: IAGO não emite boleto => avisa o admin (1x/dia por contato) e acolhe o cliente =====
-    if (!modoAquecimento && /novo\s*mundo/i.test(credorCaixa || '') &&
-      (ehBotaoQueroBoleto(textoTurnoPix) || ehBotaoSegundaVia(textoTurnoPix) || ehPedidoBoleto(textoTurnoPix))) {
-      try {
-        const tel = String((contato as any).telefone || '');
-        const nomeNm = String((contato as any).nome || (contato as any).nome_perfil || 'Cliente').trim();
-        const cpfNm = soDigitos(String((contato as any).cpf || ''));
-        const r = await notificarAdmin(supabase, {
-          tipo: 'novo_mundo_boleto',
-          chaveIdempotencia: `nm_boleto_${contato_id}_${hojeSP()}`,
-          umaVezPorChave: true,
-          mensagem: `🧾 BOLETO NOVO MUNDO PENDENTE\n\n👤 ${nomeNm}\n${cpfNm ? `🪪 CPF ${cpfFormatado(cpfNm)}\n` : ''}📱 ${tel}\n💬 "${String(texto || '').slice(0, 200)}"\n\n👉 O cliente pediu o boleto e ele precisa ser enviado manualmente pelo Inbox Meta.`,
-        } as any);
-        if ((r as any)?.skipped !== 'ja_enviado') {
-          await enviarTexto(supabase, contato, novoMundoPrazoEncerrado(hojeSP()) ? RESPOSTA_NOVO_MUNDO_ENCERRADO : `Recebi seu pedido${nomeNm && nomeNm !== 'Cliente' ? `, ${primeiroNome(nomeNm)}` : ''}. Um atendente vai conferir o boleto da Novo Mundo e continuar por aqui.`);
-        }
-        await supabase.rpc('iago_finish_message', { p_contato_id: contato_id, p_entrada_id: String(entrada_id) });
-        console.log('[IAGO] pedido de boleto Novo Mundo avisado ao admin', { contato_id });
-        return json({ success: true, etapa: 'boleto_novo_mundo_avisado' });
-      } catch (e) {
-        console.error('[IAGO] falha aviso boleto Novo Mundo', String((e as Error)?.message || e));
       }
     }
 
@@ -2122,6 +2114,9 @@ async function enviarTexto(supabase: any, contato: any, texto: string) {
 }
 
 async function gerarResposta(args: Parameters<typeof gerarRespostaBase>[0]) {
+  if (!args.modoAquecimento && !args.credorAmbiguo && ehCredorNovoMundo(args.credorCaixa)) {
+    return { mensagens: [RESPOSTA_NOVO_MUNDO_ENCERRADO], escalar: false, motivo: '' };
+  }
   const r = await gerarRespostaBase(args);
   if (!args.modoAquecimento && ehCredorNovoMundo(args.credorCaixa) && Array.isArray(r?.mensagens) && r.mensagens.length) {
     const novas = aplicarPrazoNovoMundo(r.mensagens, hojeSP());
@@ -2389,12 +2384,12 @@ async function gerarRespostaBase(args: {
     credorFinal
       ? [
           `CREDOR DESTA NEGOCIAÇÃO: esta conversa está vinculada a "${credorFinal}". Quando o cliente perguntar especificamente a qual credor pertence ESTE débito, informe exatamente "${credorFinal}". É PROIBIDO citar outro credor (por exemplo UME) como dono deste débito; se a mensagem enviada ao cliente cita "${credorFinal}", mantenha sempre "${credorFinal}".`,
-          'ABRANGÊNCIA DA EMPRESA: nossa equipe trabalha com débitos da UME, da Novo Mundo e da Odres Cred. Se o cliente perguntar se também atendemos, trabalhamos ou representamos uma dessas empresas, confirme que trabalhamos com UME, Novo Mundo e Odres Cred.',
+          'ABRANGÊNCIA DA EMPRESA: nossa equipe trabalha com débitos da UME e da Odres Cred. Se o cliente perguntar se também atendemos, trabalhamos ou representamos uma dessas empresas, confirme que trabalhamos com UME e Odres Cred. Sobre a Novo Mundo, informe que nosso vínculo foi encerrado em 18/12/2026; boletos somente por ligação ao (11) 4020-4055.',
           'Nunca diga que atendemos exclusivamente, somente ou apenas um desses credores. Não confunda a abrangência da empresa com o credor específico do débito consultado pelo CPF.',
         ].join('\n')
       : credorAmbiguo
-        ? 'CREDOR DESTA NEGOCIAÇÃO: o credor deste débito ainda não está definido. Informe que nossa equipe trabalha com débitos da UME, da Novo Mundo e da Odres Cred, mas peça o CPF para confirmar a qual deles o débito do cliente pertence (e, se ainda não der para confirmar, escale para um humano).'
-        : 'ABRANGÊNCIA DA EMPRESA: nossa equipe trabalha com débitos da UME, da Novo Mundo e da Odres Cred. Nunca diga que atendemos exclusivamente, somente ou apenas um desses credores. Para confirmar o credor de um débito específico, consulte o CPF.',
+        ? 'CREDOR DESTA NEGOCIAÇÃO: o credor deste débito ainda não está definido. Informe que nossa equipe trabalha com débitos da UME e da Odres Cred, mas peça o CPF para confirmar a qual deles o débito do cliente pertence (e, se ainda não der para confirmar, escale para um humano).'
+        : 'ABRANGÊNCIA DA EMPRESA: nossa equipe trabalha com débitos da UME e da Odres Cred. Nunca diga que atendemos exclusivamente, somente ou apenas um desses credores. Para confirmar o credor de um débito específico, consulte o CPF.',
 
 
     ehCredorNovoMundo(credorFinal) ? REGRA_PROMPT_NOVO_MUNDO : '',

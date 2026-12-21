@@ -1,3 +1,4 @@
+import { bloquearItemLembreteNovoMundo, BLOQUEIO_LEMBRETE_NOVO_MUNDO } from '../_shared/novo-mundo-lembrete.ts';
 // Tick curto do envio massa Meta. Cada execução processa no máximo um item por
 // campanha elegível e encerra; o pg_cron agenda o próximo tick sem manter uma
 // função ociosa durante o delay configurado pelo usuário.
@@ -639,6 +640,18 @@ async function processarItem(job: any, opts: { ignorarProximoEm?: boolean } = {}
 
   let { data: pend, error: pendErr } = await buscarPendente();
   if (pendErr) { console.error('[tick pendErr]', pendErr); return { advanced: false, waitMs: delayUsuarioMs(job) }; }
+
+  if (pend && bloquearItemLembreteNovoMundo(job, pend)) {
+    const { data: cancelado, error: erroCancelado } = await supabase.from('envio_meta_job_item').update({
+      status: 'erro', erro: BLOQUEIO_LEMBRETE_NOVO_MUNDO, processado_em: new Date().toISOString(),
+    }).eq('id', pend.id).eq('status', 'pendente').select('id').maybeSingle();
+    if (erroCancelado) throw erroCancelado;
+    if (cancelado) {
+      const { error } = await supabase.rpc('envio_meta_job_bump', { _job_id: job.id, _enviados_inc: 0, _erros_inc: 1, _proximo_em: new Date(Date.now() + 1_000).toISOString() });
+      if (error) throw error;
+    }
+    return { advanced: !!cancelado, delayMs: 1_000 };
+  }
 
   const varsPendente = ((pend as any)?.vars && typeof (pend as any).vars === 'object') ? (pend as any).vars : {};
   const renovacaoAnualPendente = typeof varsPendente.certificado_instancia_id === 'string' && varsPendente.certificado_tipo_oferta === 'renovacao_anual';

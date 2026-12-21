@@ -1,4 +1,5 @@
-import { requireCaller, resolverInstanciaUazapi, mask } from '../_shared/auth-guard.ts';
+import { conferirCredorLembrete } from '../_shared/novo-mundo-lembrete.ts';
+import { requireCaller, asCaller, resolverInstanciaUazapi, mask } from '../_shared/auth-guard.ts';
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -76,10 +77,15 @@ serve(async (req) => {
   if (__caller instanceof Response) return __caller;
 
   try {
-    const { telefone, mensagem, uazapi_server_url, uazapi_instance_token, instancia_id, quoted } = await req.json();
+    const { telefone, mensagem, uazapi_server_url, uazapi_instance_token, instancia_id, quoted, pagamento_id } = await req.json();
     
     const tokenSuffix = uazapi_instance_token ? uazapi_instance_token.slice(-8) : 'global';
     console.log('Recebendo requisição para enviar WhatsApp:', { telefone: mask(telefone), instance: tokenSuffix });
+
+    if (pagamento_id != null) {
+      const bloqueio = await conferirCredorLembrete(asCaller(__caller), pagamento_id);
+      if (bloqueio) return new Response(JSON.stringify({ success: false, error: bloqueio }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     if (!telefone) throw new Error('Telefone não informado');
 

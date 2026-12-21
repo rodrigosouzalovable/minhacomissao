@@ -9,16 +9,18 @@ export function novoMundoPrazoEncerrado(hojeIso: string): boolean {
   return String(hojeIso).slice(0, 10) > NOVO_MUNDO_DATA_LIMITE;
 }
 
+export const NOVO_MUNDO_VINCULO_ENCERRADO_EM = '2026-12-18';
+
 export const REGRA_PROMPT_NOVO_MUNDO =
-  'PRAZO NOVO MUNDO (OBRIGATÓRIO): a condição da Novo Mundo vale somente para pagamento até segunda-feira, 14/12. ' +
-  'É PROIBIDO oferecer, aceitar ou prometer boleto, vencimento, parcela ou pagamento depois de 14/12, e é PROIBIDO oferecer parcelamento. ' +
-  'Se o cliente pedir para pagar depois, explique com educação que não é possível: a condição é exclusiva até 14/12 e não conseguimos manter esse valor após essa data.';
+  'NOVO MUNDO (OBRIGATÓRIO): nosso vínculo foi encerrado em 18/12/2026. Não representamos mais a Novo Mundo e não emitimos seus boletos. ' +
+  'Para solicitar boleto para pagamento, o cliente deve contatar diretamente a Novo Mundo exclusivamente por ligação ao (11) 4020-4055. ' +
+  'Não indicar WhatsApp, nosso portal, transferência para nossa equipe ou prometer emissão/retorno com boleto.';
 
 export const RESPOSTA_PRAZO_NOVO_MUNDO =
   'Essa condição da Novo Mundo é exclusiva para pagamento até segunda-feira, 14/12, nosso último dia com esse desconto. Depois dessa data não conseguimos manter esse valor nem gerar boleto. Consegue pagar até o dia 14?';
 
 export const RESPOSTA_NOVO_MUNDO_ENCERRADO =
-  'Recebemos sua mensagem sobre a Novo Mundo. Vou verificar com a equipe e retornamos por aqui.';
+  'Nosso atendimento não emite mais boletos da Novo Mundo, pois nosso vínculo com a empresa foi encerrado. Para solicitar seu boleto para pagamento, entre em contato diretamente com a Novo Mundo, exclusivamente por ligação para o telefone (11) 4020-4055.';
 
 function normalizar(t: string) {
   return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -45,4 +47,9 @@ export function aplicarPrazoNovoMundo(mensagens: string[], hojeIso: string): str
   if (novoMundoPrazoEncerrado(hojeIso)) return [RESPOSTA_NOVO_MUNDO_ENCERRADO];
   if (mensagens.some(respostaNovoMundoViolaPrazo)) return [RESPOSTA_PRAZO_NOVO_MUNDO];
   return mensagens;
+}
+
+/** Only confirmed creditor evidence may trigger the payment redirect. */
+export function orientarBoletoNovoMundo(credor: unknown, ambiguo: boolean, pedidoPagamento: boolean): boolean {
+  return !ambiguo && pedidoPagamento && ehCredorNovoMundo(credor);
 }

@@ -108,6 +108,7 @@ export function usePaymentReminders() {
           acordos!inner(cliente_nome, cliente_telefone, user_id)
         `)
         .eq('status', 'pendente')
+        .neq('acordos.empresa', 'ume_novo_mundo')
         .or(`data_prevista.eq.${hoje},data_prevista.eq.${tresDias}`);
 
       if (!isAdmin) {
@@ -153,6 +154,7 @@ export function usePaymentReminders() {
           acordos!inner(cliente_nome, cliente_cpf, cliente_telefone, user_id, status)
         `)
         .eq('status', 'pendente')
+        .neq('acordos.empresa', 'ume_novo_mundo')
         .eq('acordos.status', 'ativo')
         .lt('data_prevista', hoje)
         .order('data_prevista', { ascending: true });

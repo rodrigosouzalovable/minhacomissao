@@ -325,3 +325,6 @@
 - [x] Conferência e confirmação administrativa na ficha do acordo por ID, usando a resposta oficial original da mesma conta; valida cliente, credor, quantidade, valores e vencimentos, preserva pagamentos e audita a confirmação.
 - [x] Onze testes passaram; navegador conferiu ID inválido e as 14 parcelas do caso da imagem (360849), com confirmação simulada e nenhum acordo real alterado. Compilação OK.
 - [ ] Emissão real da segunda parcela: aguarda o proprietário confirmar o vínculo e a UME aceitar os códigos históricos na API atual; nenhuma cobrança foi emitida nos testes. A documentação de consulta oficial por ID continua necessária para acordos sem resposta original salva.
+
+## Encerramento Novo Mundo
+- [x] Bloquear lembretes Novo Mundo e orientar pedidos de boleto somente por ligação ao (11) 4020-4055: 312 pendências canceladas, zero restantes pelo vínculo da parcela, oito rotinas publicadas, 38 testes de regras e 124 do IAGO passaram. Três recusas publicadas HTTP 409 e painel de lembretes conferidos; nenhum envio real de teste.

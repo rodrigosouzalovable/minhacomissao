@@ -1,3 +1,4 @@
+import { bloquearLembreteNovoMundo, BLOQUEIO_LEMBRETE_NOVO_MUNDO } from './novo-mundo-lembrete.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { brtDate, greenSender, reminderValues, reminderWindow } from './meta-atrasados-rules.ts';
@@ -43,6 +44,7 @@ export async function handleMetaAtrasados(req: Request): Promise<Response> {
         const cotasBm=await carregarCotasBm(db,cfg.owner_id);
         for(const candidate of candidates){
           if(!preview && Date.now()-start>65000) break;
+          if(bloquearLembreteNovoMundo(candidate.empresa)) continue;
           const sender=candidate.sender; let reason: string|null=null;
           const phone=String(candidate.cliente_telefone||'').replace(/\D/g,''); const tel=phone.startsWith('55')?phone:`55${phone}`;
           if(phone.length<10||phone.length>15) reason='Telefone do cliente ausente ou inválido';
@@ -71,8 +73,9 @@ export async function handleMetaAtrasados(req: Request): Promise<Response> {
           const update=async(status:string,motivo:string|null,waId:string|null=null)=>must(await db.from('meta_atrasados_envios').update({status,motivo,wa_message_id:waId,instancia_id:sender?.id,instancia_nome:sender?.nome,atendente_nome:candidate.atendente_nome,credor:candidate.empresa,mensagem:message,atualizado_em:new Date().toISOString()}).eq('id',reservation));
           if(reason){await update('pendente',reason);continue;}
           try {
-            const fresh=must(await db.from('pagamentos').select('status,data_prevista,acordos!inner(status)').eq('id',candidate.pagamento_id).maybeSingle());
+            const fresh=must(await db.from('pagamentos').select('status,data_prevista,acordos!inner(status,empresa)').eq('id',candidate.pagamento_id).maybeSingle());
             const active=must(await db.from('meta_atrasados_config').select('ativo').eq('id',cfg.id).maybeSingle());
+            if(bloquearLembreteNovoMundo(fresh?.acordos?.empresa)){await update('cancelado',BLOQUEIO_LEMBRETE_NOVO_MUNDO);continue;}
             if(!active?.ativo||fresh?.status!=='pendente'||fresh.data_prevista!==candidate.data_prevista||fresh.acordos?.status!=='ativo'){await update('cancelado','Parcela paga, vencimento alterado, acordo encerrado ou automação pausada');continue;}
             // Validate payment before assigning; the RPC validates exact authorized membership.
             must(await db.rpc('meta_atrasados_contato',{p_instancia:sender.id,p_telefone:tel,p_user:candidate.user_id,p_nome:candidate.cliente_nome,p_credor:({ume_novo_mundo:'novo_mundo',mundo_da_moda:'ume',odres_cred:'odres_cred'} as any)[candidate.empresa]}));
