@@ -1,4 +1,4 @@
-import { fmtBRL, primeiroNome } from './iago.ts';
+import { fmtBRL, primeiroNome, nomeClienteConfiavel } from './iago.ts';
 import type { PropostaPrevia } from './proposta-previa.ts';
 import { TETO_IAGO } from './limite-negociacao.ts';
 
@@ -6,7 +6,7 @@ export interface DadosPropostaAtendente {
   nomeCliente?: string | null;
   total?: number | null;
   valorAvista: number;
-  opcoes?: Array<{ parcelas: number; valorParcela: number }>;
+  opcoes?: Array<{ parcelas: number; valorParcela: number; valorUltima?: number }>;
 }
 
 /** O botão exato do template não deve ser confundido com um pedido digitado de humano. */
@@ -46,6 +46,7 @@ export function dadosPropostaNegociacaoAtendente(args: {
       opcoes: previa.parcelas.filter((opcao) => opcao.quantidade <= TETO_IAGO).map((opcao) => ({
         parcelas: opcao.quantidade,
         valorParcela: opcao.valorNumero,
+        ...(opcao.valorUltima !== undefined ? { valorUltima: opcao.valorUltima } : {}),
       })),
     };
   }
@@ -57,7 +58,7 @@ export function textoPropostaAtendente(
   dados: DadosPropostaAtendente,
   nomeAtendente = 'Iago',
 ): string {
-  const nome = primeiroNome(dados.nomeCliente);
+  const nome = primeiroNome(nomeClienteConfiavel(dados.nomeCliente));
   const total = Number(dados.total);
   const avista = Number(dados.valorAvista);
   const opcoes = (dados.opcoes || []).filter(
@@ -72,7 +73,7 @@ export function textoPropostaAtendente(
     `💵 *À vista:* ${fmtBRL(avista)}`,
     opcoes.length ? '' : null,
     opcoes.length ? '📄 *Parcelado:*' : null,
-    ...opcoes.map((opcao) => `• ${opcao.parcelas}x de ${fmtBRL(opcao.valorParcela)}`),
+    ...opcoes.map((opcao) => `• ${opcao.parcelas}x de ${fmtBRL(opcao.valorParcela)}${opcao.valorUltima !== undefined && opcao.valorUltima !== opcao.valorParcela ? ` (última de ${fmtBRL(opcao.valorUltima)})` : ''}`),
     '',
     'Qual opção fica melhor para você?',
   ].filter((linha) => linha !== null).join('\n');

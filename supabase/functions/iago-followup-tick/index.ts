@@ -21,7 +21,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   corsHeaders, json, agoraSP, primeiroNome, carregarConfig, perfilIago, iagoAtendeCaixa,
   etiquetasAtendente, temAtendenteHumanoNoTelefone, enviarTexto, chamarIA, extrairJson, ehNumeroErrado, ehFalecido, etiquetarAguardandoHumano, suprimirDestinatario,
-  nomePerfilConfiavel, nomeDeSaudacaoEnviada, resolverCredorConversa,
+  nomePerfilConfiavel, nomeClienteConfiavel, nomeDeSaudacaoEnviada, resolverCredorConversa,
 } from '../_shared/iago.ts';
 
 const HORA = 60 * 60 * 1000;
@@ -374,7 +374,7 @@ Deno.serve(async (req) => {
 
       // Nome informado pelo cliente tem prioridade; depois o nome que nós usamos na saudação;
       // nome de perfil do WhatsApp só se for confiável.
-      const nomeCtx = String((est.contexto || {}).nome_informado || '').trim();
+      const nomeCtx = nomeClienteConfiavel((est.contexto || {}).nome_informado);
       const nomePerfilFup = String((contato as any).nome || '').trim();
       const nome = primeiroNome(
         nomeCtx || nomeDeSaudacaoEnviada(historico) || (nomePerfilConfiavel(nomePerfilFup) ? nomePerfilFup : ''),

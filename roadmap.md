@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir nomes extraídos de botões e completar propostas UME/Odres do Iago com até cinco opções válidas. 247 testes do atendimento/regras e 12 de retomadas passaram; tipos e compilação OK, duas rotinas publicadas. Nome da Natália corrigido e conversa humana preservada no navegador, sem mensagens ou cobranças reais de teste.
 - [x] Reconhecer relatos Odres de tela inicial/Wi-Fi sem uso e responder sobre pagamento confirmado, sem reiniciar negociação encerrada nem presumir aceite. 151 testes, tipagem e compilação passaram; atendimento publicado sem mensagens ou cobranças reais de teste.
 - [x] Tornar termo opcional em lançamentos e abertura de fichas; copiar boleto/PIX formatados e enviar em duas partes com retomada segura. 23 testes passaram; navegador confirmou ficha sem diálogo, download PDF, cópia e Enter/retomada do PIX sem repetir boleto, com respostas simuladas e sem operações reais.
 - [x] Corrigir continuidade do Iago: prazo interno, escolha/data preservadas, 10x recalculado após oferta antiga e resumo completo com aceite atual; 191 testes e tipagem passaram, função publicada sem mensagens ou cobranças reais. Amanda já assumida por Rodrigo foi preservada.

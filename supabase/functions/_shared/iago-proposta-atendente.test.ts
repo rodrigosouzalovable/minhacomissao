@@ -1,8 +1,21 @@
 import { assert, assertEquals, assertFalse } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, ehIntencaoRenegociacao, textoPropostaAtendente } from './iago-proposta-atendente.ts';
 import { extrairPropostaDoTexto } from './proposta-previa.ts';
+import { opcoesNegociacaoIago } from './iago-opcoes.ts';
 
 const normalizarEspacos = (texto: string) => texto.replace(/\u00a0/g, ' ');
+
+Deno.test('Natália recebe as cinco opções autorizadas e nunca saudação Falar', () => {
+  const texto = normalizarEspacos(textoPropostaAtendente({ nomeCliente: 'Natália', valorAvista: 2565, opcoes: opcoesNegociacaoIago(2565, '2026-12-21') }));
+  assert(texto.includes('Olá, Natália!'));
+  for (const n of [2,4,6,8,10]) assert(texto.includes(`• ${n}x de`));
+  assertFalse(texto.includes('18x'));
+  assert(textoPropostaAtendente({ nomeCliente: 'Falar Com Atendente', valorAvista: 100 }).includes('Olá!'));
+});
+Deno.test('proposta informa diferença da última parcela', () => {
+  const texto = textoPropostaAtendente({ nomeCliente: 'Natália', valorAvista: 1001.01, opcoes: opcoesNegociacaoIago(1001.01, '2026-12-21') });
+  assert(texto.includes('última de'));
+});
 
 Deno.test('botão exato não se confunde com pedido digitado de humano', () => {
   for (const texto of ['FALAR COM ATENDENTE', ' falar com o atendente! ', 'Falar com atendente.']) {

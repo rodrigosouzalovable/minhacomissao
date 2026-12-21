@@ -9,6 +9,7 @@ export interface PropostaPrevia {
     valor: string;
     valorNumero: number;
     totalNumero: number;
+    valorUltima?: number;
   }>;
 }
 

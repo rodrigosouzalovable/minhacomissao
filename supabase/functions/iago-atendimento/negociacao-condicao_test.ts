@@ -5,6 +5,20 @@ import { extrairPropostaDoTexto } from '../_shared/proposta-previa.ts';
 import { planoAcordoIago } from '../_shared/iago-acordo-auto.ts';
 import { escolhaPorNumeroDaProposta } from '../_shared/escolha-numero.ts';
 const H = '2026-12-21';
+Deno.test('oferta antiga completa cinco opções válidas, não somente 4 e 7', () => {
+  const anterior = extrairPropostaDoTexto('À vista R$ 2.565,36 ou 4x de R$ 705,47 ou 7x de R$ 403,13 ou 11x de R$ 256,54 ou 14x de R$ 201,56 ou 18x de R$ 156,77')!;
+  const atual = propostaAtualIago(anterior, H)!;
+  assertEquals(atual.parcelas.map(o => o.quantidade), [2,4,6,8,10]);
+  assertEquals(atual.valorAvistaNumero, 2565.36);
+});
+Deno.test('oferta incompatível só atualiza com principal oficial', () => {
+  const anterior = extrairPropostaDoTexto('À vista R$ 1.000,00 ou 4x de R$ 500,00')!;
+  assertEquals(propostaAtualIago(anterior, H), null);
+  const atual = propostaAtualIago(anterior, H, 2565)!;
+  assertEquals(atual.valorAvistaNumero, 2565);
+  assertEquals(atual.parcelas.map(o => o.quantidade), [2,4,6,8,10]);
+  assertEquals(atual.parcelas.at(-1)?.valorNumero, 282.15);
+});
 const conduzir = (textos: string[], termosEnviados: TermosNegociacao | null = null, escolha = '10x', anterior: string | null = null) => conduzirNegociacao({ textos, hoje: H, escolha, etapa: termosEnviados ? 'confirmar_entrada' : 'aguardando_data', pendente: termosEnviados?.data || null, credor: 'Odres Cred', anterior, principal: 1000, termosEnviados });
 
 Deno.test('pergunta e retomada não anunciam prazo interno', () => {

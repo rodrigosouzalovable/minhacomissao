@@ -1,23 +1,22 @@
 import { planoAcordoIago, fmt } from '../_shared/iago-acordo-auto.ts';
 import type { PropostaPrevia } from '../_shared/proposta-previa.ts';
 import { TETO_IAGO } from '../_shared/limite-negociacao.ts';
+import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { decidirNegociacaoData, aceiteNegociacao, recusaNegociacao } from './negociacao-data.ts';
 
 /** A campaign's cash price is usable only when its installment totals prove the same rule.
  * Finance rechecks this principal against the creditor before any financial POST. */
-export function propostaAtualIago(previa: PropostaPrevia | null, hoje: string): PropostaPrevia | null {
+export function propostaAtualIago(previa: PropostaPrevia | null, hoje: string, principalOficial?: number): PropostaPrevia | null {
   if (!previa || !Number.isFinite(previa.valorAvistaNumero) || previa.valorAvistaNumero <= 0) return null;
-  const principal = previa.valorAvistaNumero;
+  const oficial = Number.isFinite(principalOficial) && Number(principalOficial) > 0;
+  const principal = oficial ? Number(principalOficial) : previa.valorAvistaNumero;
   const total = Math.round(principal * 110) / 100;
-  if (previa.parcelas.some(o => Math.abs(o.totalNumero - total) > o.quantidade * 0.005 + 0.011)) return null;
-  const parcelas = previa.parcelas.filter(o => o.quantidade <= TETO_IAGO && o.valorNumero >= 100);
-  const plano = planoAcordoIago('10x', principal, hoje, hoje);
-  if (plano.ok && !parcelas.some(o => o.quantidade === 10)) {
-    const valorNumero = plano.valores[0];
-    parcelas.push({ quantidade: 10, valor: valorNumero.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), valorNumero, totalNumero: plano.total });
-  }
-  const texto = [`À vista R$ ${previa.valorAvista}`, ...parcelas.map(o => `${o.quantidade}x de R$ ${o.valor}`)].join(' ou ');
-  return { ...previa, parcelas, texto };
+  if (!oficial && previa.parcelas.some(o => Math.abs(o.totalNumero - total) > o.quantidade * 0.01 + 0.011)) return null;
+  const moeda = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const parcelas = opcoesNegociacaoIago(principal, hoje).map(o => ({ quantidade: o.parcelas, valor: moeda(o.valorParcela), valorNumero: o.valorParcela, valorUltima: o.valorUltima, totalNumero: o.total }));
+  const valorAvista = moeda(principal);
+  const texto = [`À vista R$ ${valorAvista}`, ...parcelas.map(o => `${o.quantidade}x de R$ ${o.valor}${o.valorUltima !== o.valorNumero ? ` (última de R$ ${moeda(o.valorUltima)})` : ''}`)].join(' ou ');
+  return { ...previa, valorAvista, valorAvistaNumero: principal, parcelas, texto };
 }
 
 export type TermosNegociacao = { escolha: string; data: string; total: number; valores: number[] };

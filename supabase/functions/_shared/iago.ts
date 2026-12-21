@@ -36,6 +36,7 @@ const PALAVRAS_NAO_PESSOA = new Set([
   'materiais', 'financeira', 'credito', 'consultoria', 'representante', 'trabalho', 'casa',
   'familia', 'amor', 'vida', 'sonho', 'sonhos', 'guerreiro', 'guerreira', 'top', 'zap', 'whats',
   'whatsapp', 'novo', 'nova', 'numero', 'tel', 'telefone', 'cliente', 'admin', 'grupo',
+  'falar', 'atendente', 'bloquear', 'portal', 'negociacao', 'copiar', 'enviar',
 ]);
 
 /**
@@ -118,6 +119,15 @@ export function extrairNomeInformado(texto?: string | null): string {
     if (nome) return nome;
   }
   return '';
+}
+
+/** Ignore contaminated saved names before they outrank a valid campaign greeting. */
+export function nomeClienteConfiavel(nome?: string | null): string {
+  const bruto = String(nome || '').trim();
+  if (!bruto || bruto.length > 80 || /[^\p{L}\s.'-]/u.test(bruto)) return '';
+  const partes = semAcento(bruto).split(/\s+/).filter(Boolean);
+  if (partes.length > 8 || partes[0].length < 3 || partes.some(p => PALAVRAS_NAO_PESSOA.has(p) || PALAVRAS_NAO_NOME.has(p))) return '';
+  return bruto;
 }
 
 /**

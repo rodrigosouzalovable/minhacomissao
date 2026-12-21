@@ -1,4 +1,5 @@
 import { propostaAtualIago, conduzirNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
+import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { TETO_IAGO, escolhaAcimaTetoIago, textoAcima10x, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
 import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes } from './negociacao-data.ts';
@@ -34,7 +35,7 @@ import {
   avisarEmergencia as avisarEmergenciaBase, etiquetarAguardandoHumano as etiquetarAguardandoHumanoBase, etiquetarAcordoFechado, enviarTexto as enviarTextoBase, resolverTelefone, calcularProposta, chamarIA, extrairJson,
   classificarDataPagamento, detectarEscolha, respostaPagamentoHoje, contextoDataHoje,
   carregarQualificacoesDisponiveis, qualificarConversa, type QualificacaoIA,
-  nomePerfilConfiavel, extrairNomeInformado, nomeDeSaudacaoEnviada, ehConfirmacaoIdentidade, resolverCredorConversa, credorDasMensagensEnviadas, garantirAcolhimentoNatural, FOLDER_AQUECIMENTO_INBOX, FOLDER_BLACK_FRIDAY_INBOX,
+  nomePerfilConfiavel, nomeClienteConfiavel, extrairNomeInformado, nomeDeSaudacaoEnviada, ehConfirmacaoIdentidade, resolverCredorConversa, credorDasMensagensEnviadas, garantirAcolhimentoNatural, FOLDER_AQUECIMENTO_INBOX, FOLDER_BLACK_FRIDAY_INBOX,
   ehPropostaPortal,
 } from '../_shared/iago.ts';
 import { consultarUme, propostaDaUme } from '../_shared/ume-desconto.ts';
@@ -1271,14 +1272,14 @@ Deno.serve(async (req) => {
       } else {
         // Credor UME: as condições vêm exclusivamente da tabela calculada
         // "Sem Juros + 10%" da calculadora oficial da UME.
-        const ehUme = /\bUME\b/i.test(credorCaixa);
-        if (ehUme && (cfg as any).ume_consulta_ativa !== false) {
+        const ehUme = /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
+        if (ehUme && (cfg as any).ume_consulta_ativa !== false && (!propostaPrevia || !propostaAtualIago(propostaPrevia, hojeSP()))) {
           try {
             const consulta = await consultarUme(supabase, cpf);
             const tabela = 'sem_juros_10' as const;
-            const pUme = propostaDaUme(consulta, tabela);
+            const pUme = consulta.valorSemJuros && consulta.valorSemJuros > 0 ? propostaDaUme(consulta, tabela) : null;
             if (pUme) {
-              proposta = pUme as any;
+              proposta = { ...pUme, credor: credorCaixa, valorAvista: consulta.valorSemJuros!, totalParcelado: Math.round(consulta.valorSemJuros! * 110) / 100 } as any;
               console.log('[IAGO] proposta UME', { cpf: mask(cpf), tabela, total: pUme.total, opcoes: pUme.opcoes.length });
             } else {
               console.log('[IAGO] CPF não localizado ou sem valor sem juros na UME', { cpf: mask(cpf) });
@@ -1300,10 +1301,11 @@ Deno.serve(async (req) => {
     let principalNegociacao = 0;
     const tetoIagoAplicavel = !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
     if (tetoIagoAplicavel && !temAcordo) {
-      const atual = propostaAtualIago(propostaPrevia, hojeSP());
-      principalNegociacao = atual?.valorAvistaNumero || (!propostaPrevia ? Number(proposta?.valorAvista || 0) : 0);
-      propostaPrevia = atual || limitarPropostaPreviaIago(propostaPrevia);
-      if (proposta) proposta = { ...proposta, opcoes: proposta.opcoes.filter((o: any) => o.parcelas <= TETO_IAGO) };
+      const atual = propostaAtualIago(propostaPrevia, hojeSP(), proposta?.valorAvista);
+      principalNegociacao = atual?.valorAvistaNumero || Number(proposta?.valorAvista || 0);
+      // An incompatible legacy price must never outrank an official lookup or trigger a made-up offer.
+      propostaPrevia = atual;
+      if (proposta) proposta = { ...proposta, opcoes: opcoesNegociacaoIago(principalNegociacao, hojeSP()) };
     }
 
     // ===== Repescagem: template "acordo formalizado mas a parcela venceu" =====
@@ -1514,7 +1516,7 @@ Deno.serve(async (req) => {
 
     // ===== Nome do cliente: cadastro > informado/confirmado > enviado por nós > perfil do WhatsApp =====
     const ctxNome = (estado.contexto || {}) as any;
-    let nomeInformado = String(ctxNome.nome_informado || '').trim();
+    let nomeInformado = nomeClienteConfiavel(ctxNome.nome_informado);
     let nomePedido = !!ctxNome.nome_pedido;
     const nomePerfil = String((contato as any).nome_perfil || '').trim();
     const perfilOk = nomePerfilConfiavel(nomePerfil);
@@ -1543,7 +1545,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const nomeCliente = proposta?.nomeCliente || nomePorTelefone || nomeInformado
+    const nomeCliente = nomeClienteConfiavel(proposta?.nomeCliente) || nomeClienteConfiavel(nomePorTelefone) || nomeInformado
       || nomeEnviadoPorNos || (perfilOk ? nomePerfil : '');
     const precisaPerguntarNome = !nomeCliente && !nomePedido;
 
@@ -2308,7 +2310,7 @@ async function gerarRespostaBase(args: {
   const resumoOfertaPrevia = propostaPrevia
     ? [
         propostaPrevia.valorAvista ? `à vista R$ ${propostaPrevia.valorAvista}` : '',
-        ...propostaPrevia.parcelas.map((opcao) => `${opcao.quantidade}x de R$ ${opcao.valor}`),
+        ...propostaPrevia.parcelas.map((opcao) => `${opcao.quantidade}x de R$ ${opcao.valor}${opcao.valorUltima !== undefined && opcao.valorUltima !== opcao.valorNumero ? ` (última de ${fmtBRL(opcao.valorUltima)})` : ''}`),
       ].filter(Boolean).join(' ou ')
     : '';
 
@@ -2320,7 +2322,7 @@ async function gerarRespostaBase(args: {
 
 
   const opcoesTxt = (proposta?.opcoes || [])
-    .map((o: any) => `   ${o.parcelas}x de R$ ${fmtBRL(o.valorParcela)}`)
+    .map((o: any) => `   ${o.parcelas}x de ${fmtBRL(o.valorParcela)}${o.valorUltima !== undefined && o.valorUltima !== o.valorParcela ? ` (última de ${fmtBRL(o.valorUltima)})` : ''}`)
     .join('\n');
 
   const dados = propostaPrevia
@@ -2385,7 +2387,7 @@ async function gerarRespostaBase(args: {
       ? [
         `PROPOSTA JÁ ENVIADA POR NÓS NESTA CONVERSA (${resumoOfertaPrevia}):`,
         `"${propostaPrevia.texto.slice(0, 500)}"`,
-        'ESSA É A PROPOSTA ATIVA E TEM PRIORIDADE ABSOLUTA sobre qualquer cálculo pelo CPF. Nunca cite, sugira ou calcule outro valor ou outra quantidade de parcelas.',
+        'ESSA É A PROPOSTA ATIVA VALIDADA PELO SISTEMA. Use somente os valores e as opções que constam aqui, não as opções antigas do histórico. Ao apresentar as opções, inclua todas as alternativas válidas fornecidas, até cinco; nunca calcule valores por conta própria.',
         'Se o cliente cumprimentar, disser “ok” ou demonstrar interesse, retome brevemente essa mesma condição. Não repita a mensagem inteira.',
         'Se escolher uma opção, preserve a escolha e a data informadas: o sistema apresenta o resumo completo para confirmação antes do fechamento.',
         'Para UME/Odres, uma escolha explícita até 10x segue para cálculo autorizado pelo sistema, mesmo que não constasse na campanha antiga. Não invente valores nem recite opções históricas acima do teto.',
