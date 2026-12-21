@@ -37,7 +37,7 @@ Deno.test('proposta do botão reproduz o formato e os valores da imagem', () => 
     ],
   }));
 
-  assertEquals(texto, `*Atendente IAGO:*
+  assertEquals(texto, `*Atendente Iago:*
 
 Olá, Samella! Localizei seu débito no valor total de R$ 2.772,00.
 

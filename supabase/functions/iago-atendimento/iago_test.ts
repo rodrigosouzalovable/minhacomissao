@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { ehNumeroErrado, ehPropostaPortal, ehPedidoAtendenteHumano, extrairDoc, garantirApresentacaoVirtual } from '../_shared/iago.ts';
+import { ehNumeroErrado, ehPropostaPortal, ehPedidoAtendenteHumano, extrairDoc, garantirAcolhimentoNatural } from '../_shared/iago.ts';
 
 Deno.test('detecta pedidos explícitos de atendimento humano', () => {
   const pedidos = [
@@ -16,11 +16,12 @@ Deno.test('lê CPF mascarado enviado pelo cliente', () => {
   assertEquals(extrairDoc('Meu CPF é 608.945.863-51'), '60894586351');
 });
 
-Deno.test('primeira resposta da PADRÃO informa que é assistente virtual e oferece humano', () => {
-  const mensagens = garantirApresentacaoVirtual(['Como posso ajudar?'], true, true);
-  assertEquals(mensagens[0].includes('assistente virtual'), true);
-  assertEquals(mensagens[0].includes('quero falar com humano'), true);
-  assertEquals(garantirApresentacaoVirtual(['Continuando'], false, true), ['Continuando']);
+Deno.test('acolhimento natural não cria envio silencioso nem repete saudação', () => {
+  assertEquals(garantirAcolhimentoNatural([], true, true), []);
+  assertEquals(garantirAcolhimentoNatural(['Olá, como posso ajudar?'], true, true), ['Olá, como posso ajudar?']);
+  assertEquals(garantirAcolhimentoNatural(['Como posso ajudar?'], true, true), ['Olá! Como posso ajudar?']);
+  assertEquals(garantirAcolhimentoNatural(['Continuando'], false, true), ['Continuando']);
+  assertEquals(garantirAcolhimentoNatural(['Continuando'], true, false), ['Continuando']);
 });
 
 Deno.test('não confunde conversa comum com pedido de humano', () => {

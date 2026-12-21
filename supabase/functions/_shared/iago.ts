@@ -329,15 +329,12 @@ export function extrairDoc(texto: string): string {
   return '';
 }
 
-/** Garante transparência na primeira resposta da caixa PADRÃO. */
-export function garantirApresentacaoVirtual(mensagens: string[], primeiroToque: boolean, modoCaixaPadrao: boolean): string[] {
-  if (!primeiroToque || !modoCaixaPadrao) return mensagens;
-  const conjunto = mensagens.join(' ').toLowerCase();
-  if (/assistente\s+virtual/.test(conjunto) && /(humano|pessoa|atendente)/.test(conjunto)) return mensagens;
-  return [
-    'Olá! Sou o IAGO, assistente virtual da equipe. Se preferir falar com uma pessoa, escreva “quero falar com humano”.',
-    ...mensagens,
-  ].slice(0, 3);
+/** Acolhe sem acrescentar apresentação ou gerar envio num turno silencioso. */
+export function garantirAcolhimentoNatural(mensagens: string[], primeiroToque: boolean, modoCaixaPadrao: boolean): string[] {
+  if (!primeiroToque || !modoCaixaPadrao || !mensagens.length) return mensagens;
+  const primeira = mensagens[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/\b(ola|oi|bom dia|boa tarde|boa noite)\b/i.test(primeira)) return mensagens;
+  return [`Olá! ${mensagens[0]}`, ...mensagens.slice(1)];
 }
 
 export async function carregarConfig(supabase: any) {

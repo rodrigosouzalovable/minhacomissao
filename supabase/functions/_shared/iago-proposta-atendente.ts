@@ -54,7 +54,7 @@ export function dadosPropostaNegociacaoAtendente(args: {
 /** Mesma apresentação da calculadora do Inbox, assinada pelo atendente automático. */
 export function textoPropostaAtendente(
   dados: DadosPropostaAtendente,
-  nomeAtendente = 'IAGO',
+  nomeAtendente = 'Iago',
 ): string {
   const nome = primeiroNome(dados.nomeCliente);
   const total = Number(dados.total);
@@ -80,6 +80,6 @@ export function textoPropostaAtendente(
 /** Mesmo sem oferta validada, um clique não significa exigir uma pessoa humana. Não divulga dívida. */
 export function acolhimentoBotaoAtendente(texto: unknown, modoCaixaPadrao: boolean): string | null {
   return modoCaixaPadrao && ehBotaoFalarAtendente(texto)
-    ? 'Olá! Sou o IAGO, assistente virtual da Souza e Ribeiro. Como posso ajudar no seu atendimento?'
+    ? 'Olá, como posso ajudar?'
     : null;
 }

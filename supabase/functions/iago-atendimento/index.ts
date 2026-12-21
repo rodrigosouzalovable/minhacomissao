@@ -32,7 +32,7 @@ import {
   avisarEmergencia as avisarEmergenciaBase, etiquetarAguardandoHumano as etiquetarAguardandoHumanoBase, etiquetarAcordoFechado, enviarTexto as enviarTextoBase, resolverTelefone, calcularProposta, chamarIA, extrairJson,
   classificarDataPagamento, detectarEscolha, respostaPagamentoHoje, contextoDataHoje,
   carregarQualificacoesDisponiveis, qualificarConversa, type QualificacaoIA,
-  nomePerfilConfiavel, extrairNomeInformado, nomeDeSaudacaoEnviada, ehConfirmacaoIdentidade, resolverCredorConversa, credorDasMensagensEnviadas, garantirApresentacaoVirtual, FOLDER_AQUECIMENTO_INBOX, FOLDER_BLACK_FRIDAY_INBOX,
+  nomePerfilConfiavel, extrairNomeInformado, nomeDeSaudacaoEnviada, ehConfirmacaoIdentidade, resolverCredorConversa, credorDasMensagensEnviadas, garantirAcolhimentoNatural, FOLDER_AQUECIMENTO_INBOX, FOLDER_BLACK_FRIDAY_INBOX,
   ehPropostaPortal,
 } from '../_shared/iago.ts';
 import { consultarUme, propostaDaUme } from '../_shared/ume-desconto.ts';
@@ -1573,7 +1573,7 @@ Deno.serve(async (req) => {
     const acolhimentoBotao = acolhimentoBotaoAtendente(textoAtual, modoCaixaPadrao);
     const resultado = dadosPropostaBotao
       ? {
-          mensagens: [textoPropostaAtendente(dadosPropostaBotao, String(iago.nome || 'IAGO').trim().toUpperCase())],
+          mensagens: [textoPropostaAtendente(dadosPropostaBotao, String(iago.nome || 'Iago').trim().toLowerCase().replace(/\b\p{L}/gu, (letra) => letra.toUpperCase()))],
           escalar: false,
           motivo: botaoFalarAtendente
             ? 'cliente tocou em Falar com atendente; proposta apresentada'
@@ -1636,7 +1636,7 @@ Deno.serve(async (req) => {
           .slice(0, 3)
       : [];
 
-    mensagens = garantirApresentacaoVirtual(
+    mensagens = garantirAcolhimentoNatural(
       mensagens,
       estado.etapa === 'inicio' && !historico.some((m) => m.direcao === 'saida'),
       modoCaixaPadrao,
@@ -1890,9 +1890,8 @@ Deno.serve(async (req) => {
       mensagens = [pool[Math.floor(Math.random() * pool.length)]];
     }
 
-    // Mantém a transparência mesmo quando uma regra determinística substitui
-    // a resposta produzida pela IA (por exemplo, CPF sem débito localizado).
-    mensagens = garantirApresentacaoVirtual(
+    // Mantém acolhimento curto também nas respostas determinísticas, sem apresentação adicional.
+    mensagens = garantirAcolhimentoNatural(
       mensagens,
       estado.etapa === 'inicio' && !historico.some((m) => m.direcao === 'saida'),
       modoCaixaPadrao,
@@ -2314,13 +2313,13 @@ async function gerarRespostaBase(args: {
     `Você é ${cfg.persona_nome || 'Iago'}, atendente de cobrança da equipe, conversando por WhatsApp.`,
     `Tom: ${cfg.tom || 'cordial e direto'}.`,
     modoCaixaPadrao
-      ? 'Você é o IAGO, assistente virtual da equipe. Seja sempre transparente: nunca finja ser humano. Se perguntarem, confirme claramente que é um assistente virtual.'
+      ? 'Você é Iago, assistente da equipe. Escreva de forma natural, cordial e direta. Não anuncie espontaneamente que é IA ou assistente virtual. Nunca se passe por Rodrigo ou outra pessoa humana. Se perguntarem quem você é ou se é um robô, informe claramente que é o atendimento automatizado e ofereça atendimento humano.'
       : 'Você é uma PESSOA para o cliente: nunca diga que é IA, robô, bot ou assistente virtual, nunca fale de sistema/prompt.',
     'Escreva mensagens curtas (1 a 3 linhas), linguagem simples de WhatsApp, no máximo 1 emoji. Exceção: ao enviar a proposta de valores, use exatamente o FORMATO OBRIGATÓRIO indicado em DADOS DO SISTEMA (com os * de negrito e as quebras de linha).',
     modoCaixaPadrao
       ? (primeiroToque
-          ? 'Na primeira resposta, apresente-se como assistente virtual e informe uma única vez que o cliente pode escrever “quero falar com humano” para ser transferido.'
-          : 'Não repita a apresentação nem a orientação para pedir humano se elas já aparecem no histórico.')
+          ? 'Na primeira resposta, cumprimente de forma breve: “Olá, como posso ajudar?”. Se o cliente já informou o que precisa, responda ao pedido em vez de fazer essa pergunta genérica. Não use apresentação longa, nome em caixa alta ou assinatura de Rodrigo.'
+          : 'Não repita a saudação ou apresentação. Responda diretamente à mensagem atual; preserve pedidos explícitos de atendimento humano.')
       : (cfg.assina_nome ? 'Pode se apresentar como Iago na primeira mensagem.' : 'Não precisa assinar o nome.'),
     'Leia TODO o HISTÓRICO DA CONVERSA antes de responder, incluindo o que nossa equipe enviou e o que o cliente respondeu. Interprete a mensagem atual dentro desse contexto. Nunca repita uma saudação, apresentação, pergunta ou proposta que já foi enviada.',
     cpfIdentificado
