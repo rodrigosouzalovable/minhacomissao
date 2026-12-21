@@ -9,6 +9,22 @@ export function ehPerguntaDesbloqueio(texto: string): boolean {
 export const RESPOSTA_DESBLOQUEIO =
   'O desbloqueio do aparelho é liberado somente após a confirmação do pagamento. Para que ele aconteça, o celular precisa estar conectado ao Wi-Fi e com o chip inserido.';
 
+/** Combined symptoms, not an isolated Wi-Fi/network or hardware complaint. */
+export function ehRelatoBloqueioAparelho(texto: string): boolean {
+  const t = norm(texto);
+  const tela = /tela (inicial|principal|de configuracao)|configuracao inicial|ligar pela primeira vez/.test(t);
+  const wifi = /wi[ -]?fi/.test(t);
+  const restricao = /nao (passa|avanca|sai)|so (vai|consigo|consegue|permite|conecta)|nada alem|nao consigo (nem )?(usar|utilizar)|sem funcionar/.test(t);
+  const negacao = /nao (esta |ta |ficou )?bloquead|nao tem bloqueio|funciona normalmente|consigo usar normalmente/.test(t);
+  return tela && wifi && restricao && !negacao;
+}
+
+/** Symptoms alone never prove a creditor's device-block status. */
+export function respostaRelatoBloqueio(texto: string, credor: string): string | null {
+  if (!/^odres(?: cred)?$/.test(norm(credor)) || !ehRelatoBloqueioAparelho(texto)) return null;
+  return 'Entendo. Pelo que você descreveu, o aparelho pode estar com o bloqueio por falta de pagamento das parcelas. Para liberar esse tipo de bloqueio, é necessário realizar o pagamento e aguardar a confirmação. Mantenha o celular conectado ao Wi-Fi e com o chip inserido para receber a liberação. Quando conseguir pagar, você pode consultar as condições pelo nosso portal de negociação https://meusacordos.com.br/odrescred ou falar com nosso atendimento no (62) 98181-0202.';
+}
+
 /** Recusa definitiva da proposta (valor/condição). */
 export function ehRecusaProposta(texto: string): boolean {
   const t = norm(texto);

@@ -12,7 +12,7 @@ import { credorPixData, pedidoPixData, dataPix, decidirPixTurno, entradasTurnoPi
 import { ehCredorNovoMundo, orientarBoletoNovoMundo, aplicarPrazoNovoMundo, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
-import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
+import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, respostaRelatoBloqueio, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
 import { deveIagoAssumirForaHorario, iagoAtendeEtiquetaFuncionario, assumirPlantaoPadrao, transferenciaAntigaDoBotao } from '../_shared/iago-plantao-noturno.ts';
 import { ehSaidaHumana, iagoPodeResponder, entradaAtendidaPorHumano } from '../_shared/iago-pode-responder.ts';
@@ -1591,7 +1591,11 @@ Deno.serve(async (req) => {
     });
 
     const acolhimentoBotao = acolhimentoBotaoAtendente(textoAtual, modoCaixaPadrao);
-    const resultado = dadosPropostaBotao
+    const orientacaoBloqueio = modoCaixaPadrao && !modoVendas && !modoAquecimento && !credorAmbiguo && imagemCtx?.classificacao !== 'comprovante'
+      ? respostaRelatoBloqueio(textoAtual, credorCaixa || '') : null;
+    const resultado = orientacaoBloqueio
+      ? { mensagens: [orientacaoBloqueio], escalar: false, motivo: 'relato de possível bloqueio do aparelho; orientação sem aceite financeiro' }
+      : dadosPropostaBotao
       ? {
           mensagens: [textoPropostaAtendente(dadosPropostaBotao, String(iago.nome || 'Iago').trim().toLowerCase().replace(/\b\p{L}/gu, (letra) => letra.toUpperCase()))],
           escalar: false,
@@ -1717,7 +1721,14 @@ Deno.serve(async (req) => {
     // guarda as condições pendentes e não repete a pergunta de data/confirmação.
     const conversaLivre = !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
       && assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro';
-    if (conversaLivre) {
+    if (orientacaoBloqueio) {
+      // A device complaint is never a payment choice, date, or financial acceptance.
+      escalar = false; escalouPorDuvida = false;
+      etapaNova = etapaAnterior;
+      entradaPendente = ctxAnterior.entrada_pendente || null;
+      termosPendentes = ctxAnterior.termos_negociacao || null;
+      mensagens = [orientacaoBloqueio];
+    } else if (conversaLivre) {
       entradaPendente = ctxAnterior.entrada_pendente || null;
       termosPendentes = ctxAnterior.termos_negociacao || null;
       if (!escalar && ['confirmar_entrada', 'aguardando_data', 'entrada_fora_prazo'].includes(etapaAnterior)) etapaNova = etapaAnterior;
@@ -1786,7 +1797,7 @@ Deno.serve(async (req) => {
         }
       }
     }
-    if (escolhaInvalidaTeto) {
+    if (escolhaInvalidaTeto && !orientacaoBloqueio) {
       escalar = false; escalouPorDuvida = false; acordoFechado = false;
       dataIsoEscolha = null; dataAcordada = dataClienteAnterior; entradaPendente = null; termosPendentes = null;
       etapaNova = 'proposta'; fallbackMsg = ''; mensagens = [MENSAGEM_LIMITE_IAGO];
@@ -1879,7 +1890,7 @@ Deno.serve(async (req) => {
       if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
     }
     // Regras do dono: desbloqueio do aparelho e recusa da condição máxima (10x).
-    if (modoCaixaPadrao && (!escolha || conversaLivre) && !ehComprovante) {
+    if (!orientacaoBloqueio && modoCaixaPadrao && (!escolha || conversaLivre) && !ehComprovante) {
       const txtCli = String(ultimaEntrada?.conteudo || '');
       const saidas = historico.filter((m: any) => m.direcao === 'saida');
       const ultSaida = String(saidas[saidas.length - 1]?.conteudo || '');
@@ -1933,7 +1944,7 @@ Deno.serve(async (req) => {
 
 
     // Retoma o ponto pendente uma única vez, com outras palavras, depois de responder à dúvida.
-    if (conversaLivre && !escalar && mensagens.length && !mensagens.some((m) => String(m).includes(MARCA_ENCERRAMENTO))) {
+    if (!orientacaoBloqueio && conversaLivre && !escalar && mensagens.length && !mensagens.some((m) => String(m).includes(MARCA_ENCERRAMENTO))) {
       const lembrete = lembretePendencia(etapaAnterior, escolha, entradaPendente, hojeSP());
       if (lembrete && !textoRepetido(lembrete, historico.filter((m: any) => m.direcao === 'saida'))) mensagens = [...mensagens.slice(0, 2), lembrete];
     }
@@ -2029,11 +2040,11 @@ Deno.serve(async (req) => {
         ultimo_envio_ia: new Date(Date.now() + 2000).toISOString(),
         ultimo_motivo: motivo || null,
         proposta_enviada: propostaEnviada,
-        opcao_escolhida: escolha || null,
+        opcao_escolhida: orientacaoBloqueio ? ctxAnterior.opcao_escolhida || null : escolha || null,
         data_pagamento: dataAcordada,
         entrada_pendente: entradaPendente,
-        termos_negociacao: termosPendentes && (conversaLivre || novosIds.length > 0) ? termosPendentes : null,
-        resumo_negociacao: termosPendentes && etapaNova === 'confirmar_entrada' && !conversaLivre && novosIds.length > 0 ? mensagens[0] : conversaLivre ? ctxAnterior.resumo_negociacao || null : null,
+        termos_negociacao: orientacaoBloqueio ? ctxAnterior.termos_negociacao || null : termosPendentes && (conversaLivre || novosIds.length > 0) ? termosPendentes : null,
+        resumo_negociacao: orientacaoBloqueio ? ctxAnterior.resumo_negociacao || null : termosPendentes && etapaNova === 'confirmar_entrada' && !conversaLivre && novosIds.length > 0 ? mensagens[0] : conversaLivre ? ctxAnterior.resumo_negociacao || null : null,
         reperguntou_data: reperguntouData,
         nome_informado: nomeInformado || (estado.contexto || {}).nome_informado || null,
         nome_pedido: nomePedido || precisaPerguntarNome,
