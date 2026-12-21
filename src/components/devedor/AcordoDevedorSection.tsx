@@ -1,3 +1,4 @@
+import { gerarTermoAcordoPdf } from '@/lib/termoAcordoPdf';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,12 +11,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Plus, Check, X, Handshake, Loader2, Pencil, Save, Trash2, Mic, MicOff, Upload, Percent, MessageSquare } from 'lucide-react';
+import { Plus, Check, X, Handshake, Loader2, Pencil, Save, Trash2, Mic, MicOff, Upload, Percent, MessageSquare, Download } from 'lucide-react';
 import { format, differenceInCalendarDays } from 'date-fns';
 import { calcularComissaoMontrealParcela } from '@/lib/comissao';
 import { useUserRole } from '@/hooks/useUserRole';
 import { ConfirmarTelefoneDialog } from '@/components/acordos/ConfirmarTelefoneDialog';
-import { FormalizarTermoDialog } from '@/components/acordos/FormalizarTermoDialog';
 import type { Tables } from '@/integrations/supabase/types';
 import { EMPRESA_LABELS, type EmpresaAcordo } from '@/lib/empresaLabels';
 
@@ -62,6 +62,7 @@ export function AcordoDevedorSection({ cpf, userId, contratosIds, onContratosArq
   const [acordos, setAcordos] = useState<AcordoDevedor[]>([]);
   const [parcelas, setParcelas] = useState<Record<string, ParcelaDevedor[]>>({});
   const [loading, setLoading] = useState(true);
+  const [gerandoTermo, setGerandoTermo] = useState<string | null>(null);
   // Referência de atraso Montreal: data de vencimento mais antiga das dívidas Montreal do CPF.
   // Quando definida (não-null), exibimos coluna de comissão Montreal nas parcelas pagas.
   const [vencimentoOriginalMontreal, setVencimentoOriginalMontreal] = useState<string | null>(null);
@@ -85,7 +86,6 @@ export function AcordoDevedorSection({ cpf, userId, contratosIds, onContratosArq
   const [dialogOpen, setDialogOpen] = useState(false);
   const [observacoes, setObservacoes] = useState('');
   const [confirmarTelefoneOpen, setConfirmarTelefoneOpen] = useState(false);
-  const [formalizacao, setFormalizacao] = useState<{ acordo: Tables<'acordos'>; pagamentos: Tables<'pagamentos'>[] } | null>(null);
   const [empresaSelecionada, setEmpresaSelecionada] = useState<EmpresaAcordo | null>(null);
 
   // Audio recording state
@@ -325,6 +325,33 @@ export function AcordoDevedorSection({ cpf, userId, contratosIds, onContratosArq
     setConfirmarTelefoneOpen(true);
   };
 
+  const baixarTermo = async (acordo: AcordoDevedor) => {
+    setGerandoTermo(acordo.id);
+    try {
+      const lista = parcelas[acordo.id] || [];
+      const empresaTermo = Object.entries(EMPRESA_LABELS).find(([, label]) => label === acordo.credor)?.[0] || null;
+      const documento: Tables<'acordos'> = {
+        id: acordo.id, cliente_nome: clienteNome, cliente_cpf: acordo.devedor_cpf, cliente_telefone: clienteTelefone,
+        valor_total: acordo.valor_total, parcelas: acordo.num_parcelas, valor_parcela: lista[0]?.valor || 0,
+        data_primeiro_pagamento: acordo.data_primeiro_vencimento, dias_atraso: 0, percentual_comissao: 0, comissao_total: 0,
+        observacoes: null, empresa: empresaTermo, user_id: acordo.criado_por, criado_em: acordo.criado_em, atualizado_em: acordo.criado_em,
+        status: acordo.status, boleto_enviado: false, duplicado_verificado: false, instancia_negociacao_id: null,
+        telefone_confirmado_em: null, telefone_confirmado_por: null, termo_formalizacao_metodo: null,
+        termo_formalizacao_status: 'pendente', termo_formalizado_em: null, termo_formalizado_por: null,
+        termo_meta_contato_id: null, termo_meta_instancia_id: null, whatsapp_opt_in: false,
+        whatsapp_opt_in_em: null, whatsapp_opt_in_origem: null, ume_renegotiation_id: null,
+      };
+      const pagamentos: Tables<'pagamentos'>[] = lista.map(p => ({
+        id: p.id, acordo_id: acordo.id, numero_parcela: p.numero_parcela, valor_parcela: p.valor,
+        data_prevista: p.data_vencimento, data_paga: p.data_pagamento, status: p.pago ? 'pago' : 'pendente',
+        comissao_parcela: 0, criado_em: acordo.criado_em, ume_payment_id: null,
+      }));
+      await gerarTermoAcordoPdf({ acordo: documento, pagamentos });
+      toast.success('Termo baixado.');
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível baixar o termo.'); }
+    finally { setGerandoTermo(null); }
+  };
+
   const salvarAcordoConfirmado = async () => {
     if (!previewParcelas || previewParcelas.length === 0) return;
     setConfirmarTelefoneOpen(false);
@@ -373,55 +400,7 @@ export function AcordoDevedorSection({ cpf, userId, contratosIds, onContratosArq
       // Contratos NÃO são mais desativados automaticamente ao criar acordo.
       // A desativação deve ser feita manualmente pelo administrador.
 
-      const dataCriacao = new Date().toISOString();
-      const acordoPdf = {
-        id: acordoId,
-        cliente_nome: clienteNome,
-        cliente_cpf: cpfNorm,
-        cliente_telefone: clienteTelefone,
-        valor_total: Math.round(valorTotal * 100) / 100,
-        parcelas: previewParcelas.length,
-        valor_parcela: previewParcelas[0]?.valor ?? 0,
-        data_primeiro_pagamento: primeiraData,
-        dias_atraso: 0,
-        percentual_comissao: 0,
-        comissao_total: 0,
-        observacoes: observacoes || null,
-        empresa: empresaSelecionada,
-        user_id: userId,
-        criado_em: dataCriacao,
-        atualizado_em: dataCriacao,
-        status: 'ativo',
-        boleto_enviado: false,
-        duplicado_verificado: false,
-        instancia_negociacao_id: null,
-        telefone_confirmado_em: dataCriacao,
-        telefone_confirmado_por: userId,
-        termo_formalizacao_metodo: null,
-        termo_formalizacao_status: 'pendente',
-        termo_formalizado_em: null,
-        termo_formalizado_por: null,
-        termo_meta_contato_id: null,
-        termo_meta_instancia_id: null,
-        whatsapp_opt_in: false,
-        whatsapp_opt_in_em: null,
-        whatsapp_opt_in_origem: null,
-        ume_renegotiation_id: null,
-      } satisfies Tables<'acordos'>;
-      const pagamentosPdf = previewParcelas.map((p, index) => ({
-        acordo_id: acordoId,
-        comissao_parcela: 0,
-        criado_em: dataCriacao,
-        data_paga: null,
-        data_prevista: p.data_vencimento,
-        id: `pendente-${index}`,
-        numero_parcela: p.numero_parcela,
-        status: 'pendente',
-        valor_parcela: p.valor,
-        ume_payment_id: null,
-      } satisfies Tables<'pagamentos'>));
-      toast.success('Acordo criado. Emita o termo para finalizar.');
-      setFormalizacao({ acordo: acordoPdf, pagamentos: pagamentosPdf });
+      toast.success('Acordo criado.');
       setPreviewParcelas(null);
       setPreviewValorTotal(0);
       setEmpresaSelecionada(null);
@@ -708,6 +687,9 @@ export function AcordoDevedorSection({ cpf, userId, contratosIds, onContratosArq
                       <span className="text-xs text-muted-foreground">
                         {new Date(acordo.criado_em).toLocaleDateString('pt-BR')}
                       </span>
+                      <Button variant="outline" size="sm" disabled={gerandoTermo !== null} onClick={() => void baixarTermo(acordo)}>
+                        {gerandoTermo === acordo.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Download className="mr-1 h-4 w-4" />} Baixar termo em PDF
+                      </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button variant="outline" size="icon" className="h-7 w-7 text-destructive hover:text-destructive">
@@ -920,15 +902,7 @@ export function AcordoDevedorSection({ cpf, userId, contratosIds, onContratosArq
         onCancel={() => setConfirmarTelefoneOpen(false)}
         onConfirm={() => void salvarAcordoConfirmado()}
       />
-      {formalizacao && (
-        <FormalizarTermoDialog
-          open
-          acordo={formalizacao.acordo}
-          pagamentos={formalizacao.pagamentos}
-          entity="acordos_devedor"
-          onComplete={() => setFormalizacao(null)}
-        />
-      )}
+
 
       {/* Dialog Observação da Parcela */}
       <Dialog open={!!obsDialogParcela} onOpenChange={(open) => { if (!open) setObsDialogParcela(null); }}>

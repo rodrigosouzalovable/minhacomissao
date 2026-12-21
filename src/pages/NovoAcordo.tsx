@@ -26,8 +26,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ImageDataExtractor, ExtractedData } from '@/components/ImageDataExtractor';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ConfirmarTelefoneDialog } from '@/components/acordos/ConfirmarTelefoneDialog';
-import { FormalizarTermoDialog } from '@/components/acordos/FormalizarTermoDialog';
-import type { Tables } from '@/integrations/supabase/types';
 // Comissão do funcionário fica visível apenas para admin.
 const MOSTRAR_COMISSAO_FUNCIONARIO: boolean = false;
 const acordoSchema = z.object({
@@ -108,7 +106,6 @@ export default function NovoAcordo() {
   const formRef = useRef<HTMLFormElement>(null);
   const [confirmarTelefoneOpen, setConfirmarTelefoneOpen] = useState(false);
   const [telefoneConfirmado, setTelefoneConfirmado] = useState('');
-  const [formalizacao, setFormalizacao] = useState<{ acordo: Tables<'acordos'>; pagamentos: Tables<'pagamentos'>[] } | null>(null);
   const metaOrigem = (location.state as { metaOrigem?: { contatoId: string; instanciaId: string; telefone?: string | null; bsuid?: string | null; clienteNome?: string } } | null)?.metaOrigem ?? null;
   const handleNomeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value;
@@ -620,18 +617,7 @@ export default function NovoAcordo() {
         title: 'Acordo criado!',
         description: `Acordo com ${validated.clienteNome} cadastrado com sucesso${operadorLabel}.`
       });
-      setFormalizacao({ acordo: acordo as Tables<'acordos'>, pagamentos: parcelas.map((p, index) => ({
-        acordo_id: acordo.id,
-        comissao_parcela: p.comissao_parcela,
-        criado_em: new Date().toISOString(),
-        data_paga: null,
-        data_prevista: p.data_prevista,
-        id: `pendente-${index}`,
-        numero_parcela: p.numero_parcela,
-        status: p.status,
-        valor_parcela: p.valor_parcela,
-        ume_payment_id: null,
-      })) });
+      navigate(`/acordos/${acordo.id}`, { replace: true });
     } catch (err) {
       if (err instanceof z.ZodError) {
         toast({
@@ -1182,15 +1168,7 @@ export default function NovoAcordo() {
                 window.setTimeout(() => formRef.current?.requestSubmit(), 0);
               }}
             />
-            {formalizacao && (
-              <FormalizarTermoDialog
-                open
-                acordo={formalizacao.acordo}
-                pagamentos={formalizacao.pagamentos}
-                metaOrigem={metaOrigem}
-                onComplete={() => navigate(`/acordos/${formalizacao.acordo.id}`, { replace: true })}
-              />
-            )}
+
           </TabsContent>
         </Tabs>
       </div>

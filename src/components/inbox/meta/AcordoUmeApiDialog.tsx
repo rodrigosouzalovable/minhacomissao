@@ -1,3 +1,4 @@
+import { mensagemBoletoPix } from '@/lib/mensagemBoletoPix';
 import { conferirBoletoUme } from '@/lib/umeBoletoConferencia';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -20,8 +21,6 @@ import { useTetoUmeEquipe } from '@/hooks/useTetoUmeEquipe';
 import { useDiasAtrasoSftp } from '@/hooks/useDiasAtrasoSftp';
 import { chaveSimulacaoUme, pagamentosOficiaisUme } from '@/lib/umeAcordoApi';
 import { invokeErrorMessage } from '@/lib/invokeErrorMessage';
-import { FormalizarTermoDialog } from '@/components/acordos/FormalizarTermoDialog';
-import type { Tables } from '@/integrations/supabase/types';
 
 const soDigitos = (v: string) => (v || '').replace(/\D/g, '');
 const formatCpf = (d: string) => d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d;
@@ -88,13 +87,10 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   const [acordoLocalId, setAcordoLocalId] = useState<string | null>(null);
   const [boleto, setBoleto] = useState<Boleto | null>(null);
   const [boletoEnviado, setBoletoEnviado] = useState(false);
+  const [copiaManual, setCopiaManual] = useState('');
   const [ocupado, setOcupado] = useState<'' | 'simular' | 'efetivar' | 'registrar' | 'boleto'>('');
   const [erro, setErro] = useState('');
   const [sessaoUmeAt, setSessaoUmeAt] = useState<SessaoUmeAtendente | null>(null);
-  const [termo, setTermo] = useState<{ acordo: Tables<'acordos'>; pagamentos: Tables<'pagamentos'>[] } | null>(null);
-  const [termoOpen, setTermoOpen] = useState(false);
-  const [termoInstancia, setTermoInstancia] = useState(0);
-  const [termoOk, setTermoOk] = useState(false);
   const atrasoSftp = useDiasAtrasoSftp(cpf);
 
   useEffect(() => {
@@ -118,7 +114,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     if (!open) return;
     const c = soDigitos(proposta?.cpf || cpfInicial || '');
     setCpf(c); setDados(null); setSimulacao(null); setSimulacaoChave(''); setEfetivado(null); setErro('');
-    setAcordoLocalId(null); setBoleto(null); setBoletoEnviado(false); setTermo(null); setTermoOk(false);
+    setAcordoLocalId(null); setBoleto(null); setBoletoEnviado(false); setCopiaManual('');
     setNParcelas(proposta?.parcelas ? String(proposta.parcelas) : '18');
     setTotalAcordo(proposta?.total ? proposta.total.toFixed(2).replace('.', ',') : '');
     setPrimeiroVenc(proposta?.primeiroVencimento ?? '');
@@ -166,7 +162,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
 
   const carregar = async (c = cpf, forcar = false) => {
     if (soDigitos(c).length !== 11) { toast.error('Informe um CPF com 11 dígitos'); return; }
-    setCarregando(true); setErro(''); setSimulacao(null); setSimulacaoChave(''); setEfetivado(null); setAcordoLocalId(null); setBoleto(null); setErroAtraso(''); setTermoOk(false); setTermo(null);
+    setCarregando(true); setErro(''); setSimulacao(null); setSimulacaoChave(''); setEfetivado(null); setAcordoLocalId(null); setBoleto(null); setErroAtraso('');
     try {
       const r = await chamar({ acao: 'carregar', cpf: soDigitos(c), forcar });
       if (cpfAtual.current !== soDigitos(c)) return;
@@ -182,7 +178,6 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
         setTotalAcordo(String(r.pendente.total).replace('.', ','));
         setPrimeiroVenc(r.pendente.primeiroVencimento);
         setAcordoLocalId(r.pendente.acordoLocalId ?? null);
-        setTermoOk(r.pendente.termoStatus === 'concluido');
         const registro = r.pendente.registro;
         if (registro) {
           setNome(String(registro.nome || '').toUpperCase());
@@ -242,17 +237,6 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     finally { setOcupado(''); }
   };
 
-  const abrirTermo = async (id: string) => {
-    const [{ data: a, error: e1 }, { data: p, error: e2 }] = await Promise.all([
-      supabase.from('acordos').select('*').eq('id', id).single(),
-      supabase.from('pagamentos').select('*').eq('acordo_id', id).order('numero_parcela'),
-    ]);
-    if (e1 || e2 || !a) throw e1 || e2 || new Error('Acordo não encontrado');
-    setTermoOk((a as any).termo_formalizacao_status === 'concluido');
-    setTermoInstancia((atual) => atual + 1);
-    setTermo({ acordo: a, pagamentos: p || [] }); setTermoOpen(true);
-  };
-
   const registrarLocal = async (resultado = efetivado) => {
     if (!resultado || !empresa || !dadosLocaisProntos) return;
     const renegotiationId = String(resultado.renegotiationId ?? '');
@@ -271,7 +255,6 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
       setAcordoLocalId(r.acordoId);
       void qc.invalidateQueries();
       toast.success(r.jaExistia ? 'Acordo oficial já estava registrado; o cadastro foi reaberto sem duplicar' : 'Acordo lançado em Meus Acordos');
-      await abrirTermo(r.acordoId);
     } catch (e) {
       setErro(`A efetivação da UME foi preservada. O registro local não foi concluído: ${String((e as Error)?.message || e)}. Você pode tentar salvar novamente sem efetivar outro acordo.`);
     } finally { setOcupado(''); }
@@ -279,7 +262,6 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
 
   const gerarBoletoOficial = async () => {
     if (!acordoLocalId || !efetivado) return;
-    if (!termoOk) { setErro('Conclua a emissão do termo antes de gerar ou enviar a cobrança.'); return; }
     const pagamento1 = pagamentosOficiaisUme(efetivado).find((p) => p.number === 1);
     setOcupado('boleto'); setErro(''); setBoleto(null);
     try {
@@ -297,18 +279,16 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     finally { setOcupado(''); }
   };
 
-  const textoEnvio = (bol: Boleto | null) => {
-    const primeiro = (nome || '').split(' ')[0];
-    return [
-      `Olá${primeiro ? `, ${primeiro}` : ''}! Seu acordo foi formalizado: *${n}x de ${fmt(parcela)}* (total ${fmt(vTotal)}).`,
-      '', `📅 *1º vencimento:* ${fmtData(bol?.vencimento || primeiroVenc)}`,
-      bol?.valor ? `💰 *Valor deste boleto:* ${fmt(bol.valor)}` : null,
-      bol?.pixCode ? `\n🔑 *PIX copia e cola:*\n${bol.pixCode}` : null,
-      bol?.invoiceUrl ? `\n📄 *Boleto (PDF):*\n${bol.invoiceUrl}` : null,
-      !bol?.invoiceUrl && bol?.barcode ? `\n📄 *Linha digitável do boleto:*\n${bol.barcode}` : null,
-      empresa === 'odres_cred' ? '\nVocê também pode acompanhar seu acordo pelo site:\n🌐 https://clientes.odrescred.com.br/' : '\nVocê também pode acompanhar seu acordo pelo *App UME:*\n📲 Baixe o app: https://meusacordos.com.br/app-ume',
-      '', 'Qualquer dúvida, estou à disposição!',
-    ].filter((l) => l !== null).join('\n');
+  const textoEnvio = (bol: Boleto | null) => mensagemBoletoPix({
+    nome, parcelas: n, valorParcela: parcela, ultimaParcela, total: vTotal,
+    vencimento: bol?.vencimento || primeiroVenc, valorBoleto: bol?.valor ?? null,
+    pix: bol?.pixCode || '', boletoUrl: bol?.invoiceUrl || '', linhaDigitavel: bol?.barcode, empresa: empresa || '',
+  });
+  const copiarMensagem = async () => {
+    if (!boleto) return;
+    const texto = textoEnvio(boleto);
+    try { await navigator.clipboard.writeText(texto); setCopiaManual(''); toast.success('Mensagem com boleto e PIX copiada. Cole no Inbox e pressione Enter.'); }
+    catch { setCopiaManual(texto); toast.error('Não foi possível copiar. Selecione e copie o texto abaixo.'); }
   };
 
   const lancarAcordoLegado = async () => {
@@ -328,7 +308,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     if (error) throw error;
     const { error: e2 } = await supabase.from('pagamentos').insert(pags.map((p) => ({ ...p, acordo_id: acordo.id })));
     if (e2) throw e2;
-    setAcordoLocalId(acordo.id); void qc.invalidateQueries(); await abrirTermo(acordo.id);
+    setAcordoLocalId(acordo.id); void qc.invalidateQueries();
   };
 
   const gerarBoletoBackoffice = async () => {
@@ -397,18 +377,18 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
               {efetivado && <div className="space-y-3 rounded border p-3 text-sm">
                 <div className="font-medium">Acordo registrado na UME</div>
                 {efetivado.origem !== 'backoffice' && <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs text-muted-foreground">{resumoResultado(efetivado) || JSON.stringify(efetivado, null, 2).slice(0, 1500)}</pre>}
-                {efetivado.origem !== 'backoffice' && !acordoLocalId && <><Button size="sm" onClick={() => void registrarLocal()} disabled={!!ocupado || !dadosLocaisProntos}>{ocupado === 'registrar' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-2 h-4 w-4" />} Salvar em Meus Acordos e emitir o termo</Button><p role="status" className="text-xs text-muted-foreground">{ocupado === 'registrar' ? 'Salvando o acordo e preparando o termo. Aguarde para gerar o boleto.' : 'Para liberar o boleto e PIX, salve este acordo e conclua o envio ou download do termo. Não efetive outro acordo.'}</p></>}
-                {acordoLocalId && <div className="flex flex-wrap items-center gap-2"><Badge>Salvo em Meus Acordos</Badge>{!termoOk && <Button size="sm" variant="secondary" onClick={() => void abrirTermo(acordoLocalId)}>Abrir emissão do termo</Button>}{termoOk && <span className="text-xs text-muted-foreground">Termo formalizado.</span>}</div>}
-                {efetivado.origem !== 'backoffice' ? <Button size="sm" variant="outline" onClick={() => void gerarBoletoOficial()} disabled={!!ocupado || !acordoLocalId || !termoOk}>{ocupado === 'boleto' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Barcode className="mr-2 h-4 w-4" />} Gerar boleto e PIX da primeira parcela</Button> : !boletoEnviado && <Button size="sm" onClick={() => void gerarBoletoBackoffice()} disabled={!!ocupado || !onEnviar}><Barcode className="mr-2 h-4 w-4" /> Gerar, enviar e lançar acordo legado</Button>}
-                {acordoLocalId && !termoOk && <p className="text-xs text-amber-700">A cobrança será liberada depois que o termo for enviado ou baixado e a formalização for concluída.</p>}
-                {boleto && <div className="space-y-2 rounded border p-3"><div className="flex gap-4"><div><span className="text-xs text-muted-foreground">Valor</span><div className="font-medium">{fmt(boleto.valor)}</div></div><div><span className="text-xs text-muted-foreground">Vencimento</span><div className="font-medium">{fmtData(boleto.vencimento)}</div></div></div>{boleto.pixCode && <div className="flex items-start gap-2"><code className="max-h-20 flex-1 overflow-y-auto break-all rounded bg-muted p-2 text-xs">{boleto.pixCode}</code><Button size="sm" variant="outline" aria-label="Copiar PIX" onClick={() => { void navigator.clipboard.writeText(boleto.pixCode); toast.success('PIX copiado'); }}><Copy className="h-4 w-4" /></Button></div>}{boleto.invoiceUrl && <div className="flex items-center gap-2"><a className="flex-1 truncate text-primary underline" href={boleto.invoiceUrl} target="_blank" rel="noreferrer">Abrir boleto (PDF)</a><Button size="sm" variant="outline" aria-label="Copiar link do boleto" onClick={() => { void navigator.clipboard.writeText(boleto.invoiceUrl); toast.success('Link copiado'); }}><Copy className="h-4 w-4" /></Button></div>}{onEnviar && !boletoEnviado && <Button size="sm" onClick={() => { onEnviar(textoEnvio(boleto)); setBoletoEnviado(true); toast.success('Boleto e PIX enviados na conversa'); }}>Enviar boleto e PIX na conversa</Button>}</div>}
+                {efetivado.origem !== 'backoffice' && !acordoLocalId && <><Button size="sm" onClick={() => void registrarLocal()} disabled={!!ocupado || !dadosLocaisProntos}>{ocupado === 'registrar' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-2 h-4 w-4" />} Salvar em Meus Acordos</Button><p role="status" className="text-xs text-muted-foreground">{ocupado === 'registrar' ? 'Salvando o acordo. Aguarde para gerar o boleto.' : 'Para liberar o boleto e PIX, salve este acordo em Meus Acordos. Não efetive outro acordo.'}</p></>}
+                {acordoLocalId && <Badge>Salvo em Meus Acordos</Badge>}
+                {efetivado.origem !== 'backoffice' ? <Button size="sm" variant="outline" onClick={() => void gerarBoletoOficial()} disabled={!!ocupado || !acordoLocalId}>{ocupado === 'boleto' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Barcode className="mr-2 h-4 w-4" />} Gerar boleto e PIX da primeira parcela</Button> : !boletoEnviado && <Button size="sm" onClick={() => void gerarBoletoBackoffice()} disabled={!!ocupado || !onEnviar}><Barcode className="mr-2 h-4 w-4" /> Gerar, enviar e lançar acordo legado</Button>}
+
+                {boleto && <div className="space-y-2 rounded border p-3"><Button size="sm" variant="secondary" onClick={() => void copiarMensagem()}><Copy className="mr-2 h-4 w-4" /> Copiar mensagem com boleto e PIX</Button>{copiaManual && <textarea aria-label="Mensagem para copiar manualmente" readOnly value={copiaManual} onFocus={(e) => e.currentTarget.select()} className="h-40 w-full rounded border p-2 text-xs" />}<div className="flex gap-4"><div><span className="text-xs text-muted-foreground">Valor</span><div className="font-medium">{fmt(boleto.valor)}</div></div><div><span className="text-xs text-muted-foreground">Vencimento</span><div className="font-medium">{fmtData(boleto.vencimento)}</div></div></div>{boleto.pixCode && <div className="flex items-start gap-2"><code className="max-h-20 flex-1 overflow-y-auto break-all rounded bg-muted p-2 text-xs">{boleto.pixCode}</code><Button size="sm" variant="outline" aria-label="Copiar PIX" onClick={() => { void navigator.clipboard.writeText(boleto.pixCode); toast.success('PIX copiado'); }}><Copy className="h-4 w-4" /></Button></div>}{boleto.invoiceUrl && <div className="flex items-center gap-2"><a className="flex-1 truncate text-primary underline" href={boleto.invoiceUrl} target="_blank" rel="noreferrer">Abrir boleto (PDF)</a><Button size="sm" variant="outline" aria-label="Copiar link do boleto" onClick={() => { void navigator.clipboard.writeText(boleto.invoiceUrl); toast.success('Link copiado'); }}><Copy className="h-4 w-4" /></Button></div>}{onEnviar && !boletoEnviado && <Button size="sm" onClick={() => { onEnviar(textoEnvio(boleto)); setBoletoEnviado(true); toast.success('Boleto e PIX enviados na conversa'); }}>Enviar boleto e PIX na conversa</Button>}</div>}
               </div>}
             </div>
           )}
           <p className="text-[11px] text-muted-foreground">Nada é efetivado sem simular e confirmar. Nenhuma mensagem ou cobrança é enviada automaticamente.</p>
         </DialogContent>
       </Dialog>
-      {termo && <FormalizarTermoDialog key={`${termo.acordo.id}-${termoInstancia}`} open={termoOpen} acordo={termo.acordo} pagamentos={termo.pagamentos} onComplete={() => { setTermoOpen(false); setTermoOk(true); }} />}
+
     </>
   );
 }

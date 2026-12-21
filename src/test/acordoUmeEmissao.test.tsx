@@ -68,15 +68,15 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('emissão pela Calculadora UME', () => {
-  it.each([false, true])('salva automaticamente e só libera boleto após formalizar, administrador=%s', async (admin) => {
+  it.each([false, true])('salva automaticamente e libera boleto sem exigir termo, administrador=%s', async (admin) => {
     mocks.admin = admin;
     await efetivar();
-    await screen.findByRole('button', { name: 'Concluir termo de teste' });
+    await screen.findByText('Salvo em Meus Acordos');
+    expect(screen.queryByRole('button', { name: 'Concluir termo de teste' })).not.toBeInTheDocument();
     expect(mocks.invoke).toHaveBeenCalledWith('ume-acordo-api', expect.objectContaining({ body: expect.objectContaining({ acao: 'registrar', renegotiationId: '123456', operadorId: userId, payments: resultado.payments }) }));
     const boleto = screen.getByRole('button', { name: 'Gerar boleto e PIX da primeira parcela' });
-    expect(boleto).toBeDisabled();
+    expect(boleto).toBeEnabled();
     expect(mocks.invoke.mock.calls.filter(([name]) => name === 'ume-boleto')).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Concluir termo de teste' }));
     await waitFor(() => expect(boleto).toBeEnabled());
     fireEvent.click(boleto);
     await screen.findByText('PIX-TESTE');
@@ -92,10 +92,23 @@ describe('emissão pela Calculadora UME', () => {
     await efetivar();
     await screen.findByText(/O registro local não foi concluído/);
     expect(screen.getByRole('button', { name: 'Gerar boleto e PIX da primeira parcela' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar em Meus Acordos e emitir o termo' }));
-    await screen.findByRole('button', { name: 'Concluir termo de teste' });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar em Meus Acordos' }));
+    await screen.findByText('Salvo em Meus Acordos');
     expect(mocks.invoke.mock.calls.filter(([, args]) => args.body.acao === 'efetivar')).toHaveLength(1);
     expect(registros).toBe(2);
+  });
+  it('copia a mensagem somente por ação do operador e oferece alternativa se falhar', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('Permissão de teste'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    await efetivar();
+    await screen.findByText('Salvo em Meus Acordos');
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar boleto e PIX da primeira parcela' }));
+    const copiar = await screen.findByRole('button', { name: 'Copiar mensagem com boleto e PIX' });
+    expect(writeText).not.toHaveBeenCalled();
+    fireEvent.click(copiar);
+    const manual = await screen.findByRole('textbox', { name: 'Mensagem para copiar manualmente' });
+    expect((manual as HTMLTextAreaElement).value).toContain('https://example.com/boleto');
+    expect(writeText).toHaveBeenCalledTimes(1);
   });
   it('não registra nem libera cobrança se a UME omitir identificadores oficiais', async () => {
     const normal = mocks.invoke.getMockImplementation()!;

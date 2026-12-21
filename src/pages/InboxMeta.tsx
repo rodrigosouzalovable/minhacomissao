@@ -30,7 +30,7 @@ import { useToast } from '@/hooks/use-toast';
 import { format, formatDistanceToNowStrict } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { ChatMessage } from '@/components/inbox/ChatMessage';
-import { separarPix } from '@/lib/pixCode';
+import { partesMensagemPagamento, enviarPartesSequenciais } from '@/lib/mensagemBoletoPix';
 import { MetaConversaContextMenu } from '@/components/inbox/meta/MetaConversaContextMenu';
 import { MetaEtiquetasDialog, MetaEtiqueta } from '@/components/inbox/meta/MetaEtiquetasDialog';
 import { MetaMensagensRapidasDialog, MetaMsgRapida } from '@/components/inbox/meta/MetaMensagensRapidasDialog';
@@ -266,6 +266,8 @@ export default function InboxMeta() {
 
   // texto local vive no Composer (evita re-render do inbox inteiro por tecla)
   const [enviando, setEnviando] = useState(false);
+  const envioTextoEmCurso = useRef(false);
+  const [pendenciasPagamento, setPendenciasPagamento] = useState<Record<string, { raw: string; partes: string[]; replyTo?: string; replySnap?: string }>>({});
   const [enviandoArquivo, setEnviandoArquivo] = useState(false);
   const [carregandoMsgs, setCarregandoMsgs] = useState(false);
   const [erroMensagens, setErroMensagens] = useState(false);
@@ -1648,82 +1650,71 @@ export default function InboxMeta() {
   // ============== Envio ==============
   const enviar = async (textoCustom?: string) => {
     const raw = (textoCustom ?? '').trim();
-    if (!contatoAtivo || !raw || enviando) return;
+    if (!contatoAtivo || !raw || enviando || envioTextoEmCurso.current) return;
     if (!janelaInfo.aberta) {
-      toast({ title: 'Janela 24h fechada', description: 'Envie um template UTILITY em Envio Meta para reabrir. Texto livre agora custaria como MARKETING.', variant: 'destructive' });
+      toast({ title: 'Janela 24h fechada', description: 'Envie um template UTILITY em Envio Meta para reabrir.', variant: 'destructive' });
       return;
     }
-
-    // Código Pix vai sempre em mensagem própria, sozinho e sem o prefixo do atendente:
-    // é assim que o WhatsApp reconhece o código e exibe o botão nativo "Copiar código Pix".
-    const { resto, pix } = separarPix(raw);
-
-    const fila: { texto: string }[] = pix
-      ? [...(resto ? [{ texto: formatarMensagemAtendente(resto) }] : []), { texto: pix }]
-      : [{ texto: formatarMensagemAtendente(raw) }];
-
-
-    setEnviando(true);
-    const replyTo = respondendo?.wa_message_id;
-    const replySnap = respondendo?.conteudo;
-    setRespondendo(null);
-
+    const contatoEnvio = contatoAtivo;
+    const pendencia = pendenciasPagamento[contatoEnvio.id];
+    const retomando = pendencia?.raw === raw;
+    const fila = retomando ? pendencia.partes : partesMensagemPagamento(raw, formatarMensagemAtendente);
+    if (pendencia && !retomando && fila.length > 1) {
+      toast({ title: 'Envio anterior incompleto', description: 'Envie ou descarte a parte pendente antes de enviar outra cobrança.', variant: 'destructive' });
+      return;
+    }
+    const replyTo = retomando ? pendencia.replyTo : respondendo?.wa_message_id;
+    const replySnap = retomando ? pendencia.replySnap : respondendo?.conteudo;
+    const atualizar = (fn: (prev: MetaMensagem[]) => MetaMensagem[]) => {
+      if (activeThreadIdRef.current === contatoEnvio.id) setMensagens(fn);
+    };
+    envioTextoEmCurso.current = true;
+    setEnviando(true); setRespondendo(null);
     try {
-      for (let i = 0; i < fila.length; i++) {
-        const t = fila[i].texto;
+      const resultado = await enviarPartesSequenciais(fila, async (t, i) => {
         const tempId = `temp-${Date.now()}-${i}`;
         const tempMsg: MetaMensagem = {
-          id: tempId, instancia_id: contatoAtivo.instancia_id, telefone: contatoAtivo.telefone,
+          id: tempId, instancia_id: contatoEnvio.instancia_id, telefone: contatoEnvio.telefone,
           conteudo: t, direcao: 'saida', timestamp_msg: new Date().toISOString(),
           tipo_conteudo: 'texto', status_envio: 'enviando',
           wa_message_id_reply: i === 0 ? (replyTo || null) : null,
           conteudo_citado: i === 0 ? (replySnap || null) : null,
         };
-        setMensagens(prev => [...prev, tempMsg]);
-        setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 30);
+        atualizar(prev => [...prev.filter(m => !(retomando && m.id.startsWith('temp-') && m.status_envio === 'erro' && m.conteudo === t)), tempMsg]);
+        setTimeout(() => { if (activeThreadIdRef.current === contatoEnvio.id) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, 30);
         try {
           const { data, error } = await supabase.functions.invoke('send-whatsapp-meta-text', {
             body: {
-              instancia_id: contatoAtivo.instancia_id,
-              telefone: contatoAtivo.telefone || undefined,
-              bsuid: contatoAtivo.bsuid || undefined,
-              texto: t,
-              user_id: user?.id,
+              instancia_id: contatoEnvio.instancia_id, telefone: contatoEnvio.telefone || undefined,
+              bsuid: contatoEnvio.bsuid || undefined, texto: t, user_id: user?.id,
               reply_to_wa_id: i === 0 ? replyTo : undefined,
               conteudo_citado: i === 0 ? replySnap : undefined,
             },
-
           });
           if (error) throw new Error(await invokeErrorMessage(error));
-          if (!data?.success && (data as any)?.destinatario_invalido) {
-            setMensagens(prev => prev.filter(m => m.id !== tempId));
-            toast({
-              title: 'Número sem WhatsApp',
-              description: humanizarErroEnvio((data as any)?.error || (data as any)?.detalhe),
-              variant: 'destructive',
-              duration: 12000,
-            });
-            break;
-          }
-          if (!data?.success) throw new Error(data?.error || 'Falha');
-          // Mantém a mensagem visível: troca o id temporário pelo real.
-          // Se o Realtime já trouxe a linha real, apenas remove a temporária.
+          if (!data?.success) throw new Error(data?.error || data?.detalhe || 'Falha ao enviar');
           const realId = (data as any)?.mensagem_id as string | null;
-          setMensagens(prev => {
+          atualizar(prev => {
             if (realId && prev.some(m => m.id === realId)) return prev.filter(m => m.id !== tempId);
-            return prev.map(m => m.id === tempId
-              ? { ...m, id: realId || tempId, wa_message_id: (data as any)?.waId || m.wa_message_id, status_envio: 'enviada' }
-              : m);
+            return prev.map(m => m.id === tempId ? { ...m, id: realId || tempId, wa_message_id: (data as any)?.waId || m.wa_message_id, status_envio: 'enviada' } : m);
           });
-        } catch (e: any) {
-          setMensagens(prev => prev.map(m => m.id === tempId ? { ...m, status_envio: 'erro' } : m));
-          toast({ title: 'Erro ao enviar', description: humanizarErroEnvio(e.message), variant: 'destructive', duration: 12000 });
-          break;
+        } catch (e) {
+          atualizar(prev => prev.map(m => m.id === tempId ? { ...m, status_envio: 'erro' } : m));
+          throw e;
         }
+      });
+      if (resultado.erro) {
+        if (fila.length > 1 || retomando) setPendenciasPagamento(prev => ({ ...prev, [contatoEnvio.id]: {
+          raw, partes: resultado.pendentes,
+          replyTo: resultado.enviados === 0 ? replyTo : undefined,
+          replySnap: resultado.enviados === 0 ? replySnap : undefined,
+        } }));
+        toast({ title: resultado.enviados > 0 ? 'Mensagem do boleto enviada; PIX pendente' : 'Erro ao enviar',
+          description: humanizarErroEnvio(resultado.erro instanceof Error ? resultado.erro.message : String(resultado.erro)), variant: 'destructive', duration: 12000 });
+      } else if (retomando) {
+        setPendenciasPagamento(prev => { const proximo = { ...prev }; delete proximo[contatoEnvio.id]; return proximo; });
       }
-    } finally {
-      setEnviando(false);
-    }
+    } finally { envioTextoEmCurso.current = false; setEnviando(false); }
   };
 
   const audioRec = useMetaAudioRecorder({
@@ -3240,6 +3231,12 @@ export default function InboxMeta() {
                     </button>
                   </div>
                 ) : (
+                  <div>
+                    {pendenciasPagamento[contatoAtivo.id] && <div role="status" className="mx-3 mt-2 flex flex-wrap items-center gap-2 rounded border border-amber-400 p-2 text-xs">
+                      <span>Envio incompleto: {pendenciasPagamento[contatoAtivo.id].partes.length === 1 ? 'PIX pendente.' : 'mensagem e PIX pendentes.'} As partes já enviadas não serão repetidas.</span>
+                      <Button size="sm" variant="outline" disabled={enviando} onClick={() => void enviar(pendenciasPagamento[contatoAtivo.id].raw)}>Enviar parte pendente</Button>
+                      <Button size="sm" variant="ghost" disabled={enviando} onClick={() => setPendenciasPagamento(prev => { const proximo = { ...prev }; delete proximo[contatoAtivo.id]; return proximo; })}>Descartar pendência</Button>
+                    </div>}
                   <div className="p-3 flex gap-2 items-end">
                     <input ref={fileInputRef} type="file" className="hidden"
                       accept={`image/*,audio/*,video/*,${DOCUMENT_ACCEPT}`}
@@ -3292,6 +3289,7 @@ export default function InboxMeta() {
                       conversationKey={contatoAtivo.id}
                       traducaoAtiva={ehCaixaUsa}
                     />
+                  </div>
                   </div>
                 )}
               </div>

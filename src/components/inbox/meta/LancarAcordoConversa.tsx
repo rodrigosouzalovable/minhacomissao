@@ -6,9 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Loader2, FilePlus2, Send } from 'lucide-react';
-import { FormalizarTermoDialog } from '@/components/acordos/FormalizarTermoDialog';
-import type { Tables } from '@/integrations/supabase/types';
+import { Loader2, FilePlus2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { calcularPercentualComissaoMundoDaModa } from '@/lib/comissao';
 import { useUserRole } from '@/hooks/useUserRole';
@@ -63,23 +61,6 @@ export function LancarAcordoConversa({ cpf, nomeInicial, telefoneInicial, total,
   const [salvando, setSalvando] = useState(false);
   const [lancadoId, setLancadoId] = useState<string | null>(null);
 
-  const [termo, setTermo] = useState<{ acordo: Tables<'acordos'>; pagamentos: Tables<'pagamentos'>[] } | null>(null);
-  const [termoOpen, setTermoOpen] = useState(false);
-  const [termoKey, setTermoKey] = useState(0);
-  const [termoOk, setTermoOk] = useState(false);
-  const [carregandoTermo, setCarregandoTermo] = useState(false);
-  const abrirTermo = async () => {
-    if (!lancadoId) return;
-    setCarregandoTermo(true);
-    try {
-      const [{ data: a, error: e1 }, { data: p, error: e2 }] = await Promise.all([
-        supabase.from('acordos').select('*').eq('id', lancadoId).single(),
-        supabase.from('pagamentos').select('*').eq('acordo_id', lancadoId).order('numero_parcela'),
-      ]);
-      if (e1 || e2 || !a) throw e1 || e2 || new Error('Acordo não encontrado');
-      setTermo({ acordo: a, pagamentos: p || [] }); setTermoKey((k) => k + 1); setTermoOpen(true);
-    } catch (e) { toast.error(String((e as Error)?.message || e)); } finally { setCarregandoTermo(false); }
-  };
   const atrasoLivre = isAdmin || empresa === 'ume_novo_mundo';
   const atrasoSftp = useDiasAtrasoSftp(cpf);
 
@@ -181,16 +162,9 @@ export function LancarAcordoConversa({ cpf, nomeInicial, telefoneInicial, total,
           {salvando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FilePlus2 className="mr-2 h-4 w-4" />}
           {lancadoId ? 'Acordo salvo' : 'Salvar acordo'}
         </Button>
-        {lancadoId && (termoOk
-          ? <p className="text-xs text-muted-foreground">Termo de acordo formalizado.</p>
-          : <Button size="sm" variant="secondary" onClick={() => void abrirTermo()} disabled={carregandoTermo}>
-              {carregandoTermo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-              Enviar termo de acordo na conversa
-            </Button>)}
+
       </div>
-      {termo && <FormalizarTermoDialog key={termoKey} open={termoOpen} acordo={termo.acordo} pagamentos={termo.pagamentos}
-        metaOrigem={metaOrigem ? { ...metaOrigem, instanciaNome: 'WhatsApp Oficial' } : null}
-        onComplete={() => { setTermoOpen(false); setTermoOk(true); }} />}
+
     </div>
   );
 }
