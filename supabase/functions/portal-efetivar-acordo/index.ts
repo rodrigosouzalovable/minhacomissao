@@ -1,9 +1,10 @@
+import { fontePoliticaPortal } from '../_shared/portal-fonte-politica.ts';
 // Autoatendimento público do portal (UME / Odres Cred): o cliente confirma a condição,
 import { empresaDoPortal } from './empresa.ts';
 // o acordo é fechado na UME, o PIX/boleto da 1ª parcela é emitido e o acordo é lançado
 // no login do administrador, que recebe aviso no WhatsApp. Qualquer recusa devolve
 // fallback:true para o portal oferecer o WhatsApp com a proposta pronta.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3.23.8';
 import { umeApi, type UmeAmbiente } from '../_shared/ume-api.ts';
@@ -28,7 +29,8 @@ const Body = z.object({
   cpf: z.string().transform((v) => v.replace(/\D/g, '')).refine((v) => v.length === 11),
   credor: z.enum(['ume', 'odres_cred']),
   modo: z.enum(['avista', 'parcelado']),
-  parcelas: z.number().int().min(1).max(18),
+  parcelas: z.number().int().min(1).max(250),
+  totalConfirmado: z.number().finite().positive(),
   primeiroVencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   telefone: z.string().transform((v) => v.replace(/\D/g, '')).refine((v) => v.length >= 10 && v.length <= 13),
 });
@@ -55,23 +57,26 @@ Deno.serve(async (req) => {
     if (b.primeiroVencimento < hoje || b.primeiroVencimento > max) return recusa('Escolha uma data de pagamento em até 10 dias.', 'data_fora_prazo');
 
     // Já existe acordo ativo na nossa base → atendimento humano
-    const { data: ativos } = await db.from('acordos').select('id').eq('cliente_cpf', b.cpf).eq('status', 'ativo').limit(1);
+    const { data: ativos, error: ativosErro } = await db.from('acordos').select('id').eq('cliente_cpf', b.cpf).eq('status', 'ativo').limit(1);
+    if (ativosErro) return recusa('Não conseguimos conferir as negociações existentes. Tente novamente.', 'acordos_indisponiveis');
     if (ativos?.length) return fallback('Já existe uma negociação em andamento para o seu CPF. Fale com nossa equipe para formalizar a nova proposta.', 'acordo_existente');
 
     const { data: cli } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira, telefone, telefones').eq('cpf', b.cpf).maybeSingle();
     // Usa a carteira real do SFTP (UME e Odres usam a mesma API UME e o mesmo borrowerId)
     const credorReal = (Object.keys(CARTEIRA) as Array<'ume' | 'odres_cred'>).find((k) => CARTEIRA[k] === cli?.carteira);
     if (!cli?.borrower_id || !credorReal) { console.log('[portal-efetivar] carteira', b.credor, cli?.carteira ?? 'nenhuma'); return fallback(NAO, 'fora_carteira'); }
-    if (credorReal !== b.credor) console.log('[portal-efetivar] credor ajustado pela carteira', b.credor, '->', credorReal);
-    const { data: parc } = await db.from('ume_carteira_parcelas').select('installment_id, vencimento').eq('cpf', b.cpf).eq('carteira', cli.carteira).order('vencimento').limit(500);
-    if (!parc?.length) return fallback(NAO, 'sem_parcelas');
+    if (credorReal !== b.credor) return recusa('Atualize a consulta para conferir o credor correto.', 'credor_divergente');
 
     // Principal recalculado no servidor (nunca confia no valor do navegador)
     const consulta = await consultarUme(db, b.cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true });
     const principal = Number(consulta?.valorSemJuros);
     if (!Number.isFinite(principal) || principal <= 0) return fallback(NAO, 'sem_principal');
-    const total = b.modo === 'avista' ? r2(principal) : r2(principal * 1.1);
+    const { politica, parcelas: parc } = await fontePoliticaPortal(db, b.cpf, credorReal, consulta, hoje);
+    if (!parc.length || parc.length > 500) return fallback(NAO, 'sem_parcelas_validas');
     const n = b.modo === 'avista' ? 1 : b.parcelas;
+    const total = b.modo === 'avista' ? politica.avista : politica.opcoes.find(p => p.quantidade === n)?.total;
+    if (total == null) return fallback(politica.descricao + ' Fale com nossa equipe para conferir sua condição.', 'condicao_indisponivel');
+    if (Math.round(total * 100) !== Math.round(b.totalConfirmado * 100)) return recusa('A condição mudou. Atualize a consulta e confira o valor antes de confirmar.', 'total_divergente');
     if (b.modo === 'parcelado' && (n < 2 || Math.floor(Math.round(total * 100) / n) < 10000)) return recusa('Cada parcela precisa ser de pelo menos R$ 100.', 'parcela_minima');
 
     const ambiente: UmeAmbiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';

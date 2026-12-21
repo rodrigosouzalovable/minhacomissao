@@ -83,7 +83,8 @@ export function portalInstallments(total: number, quantity: number, cap = 18): n
 
 export interface PortalDebt { id: string; nome: string; cpf: string; valor_original: number; valor_atualizado: number; contrato: string | null; descricao: string | null; data_vencimento: string | null; credor: string }
 export interface PortalAgreement { id: string; status: string; parcelas: { numero_parcela: number; valor_parcela: number; data_prevista: string; status: string; data_paga: string | null }[] }
-export interface PortalWallet { credor: PortalCredor; estado: 'loading' | 'ok' | 'empty' | 'error' | 'pending'; nome: string; principal: number | null; principalValidado: boolean; debitos: PortalDebt[]; acordos: PortalAgreement[]; faixas: FaixaDescontoCredor[]; mensagem?: string; consultadoEm?: string }
+export interface PoliticaPortal { avista: number | null; opcoes: { quantidade: number; total: number }[]; teto: number; descricao: string }
+export interface PortalWallet { politica?: PoliticaPortal; credor: PortalCredor; estado: 'loading' | 'ok' | 'empty' | 'error' | 'pending'; nome: string; principal: number | null; principalValidado: boolean; debitos: PortalDebt[]; acordos: PortalAgreement[]; faixas: FaixaDescontoCredor[]; mensagem?: string; consultadoEm?: string }
 
 export function portalProposalText(args: { credor: PortalCredor; nome: string; cpf: string; principal: number; total: number; installments: number[]; date: string; entrada?: number; contratos?: string[] }) {
   const money = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -91,5 +92,5 @@ export function portalProposalText(args: { credor: PortalCredor; nome: string; c
   const final = args.installments[args.installments.length - 1];
   const first = args.installments[0];
   const parcelas = first == null ? `À vista: ${money(args.total)}.` : `${args.installments.length} parcelas: ${money(first)}${final !== first && final != null ? `, sendo a última de ${money(final)}` : ' cada'}.`;
-  return `Olá! Meu nome é ${args.nome}, CPF ${args.cpf}. Quero negociar meu débito com ${PORTAL_LABELS[args.credor]}.${args.contratos?.length ? ` Contratos: ${args.contratos.join(', ')}.` : ''} Principal: ${money(args.principal)}.${args.credor !== 'novo_mundo' && first != null ? ` Acréscimo de 10%: ${money(Math.round((args.total - args.principal) * 100) / 100)}.` : ''} Total: ${money(args.total)}. ${args.entrada ? `Entrada: ${money(args.entrada)}. ` : ''}${parcelas} Primeiro pagamento: ${date}. Gostaria de confirmar as condições e solicitar o boleto.`;
+  return `Olá! Meu nome é ${args.nome}, CPF ${args.cpf}. Quero negociar meu débito com ${PORTAL_LABELS[args.credor]}.${args.contratos?.length ? ` Contratos: ${args.contratos.join(', ')}.` : ''} Principal: ${money(args.principal)}.${args.credor !== 'novo_mundo' && first != null ? ` Ajuste sobre o principal: ${money(Math.round((args.total - args.principal) * 100) / 100)}.` : ''} Total: ${money(args.total)}. ${args.entrada ? `Entrada: ${money(args.entrada)}. ` : ''}${parcelas} Primeiro pagamento: ${date}. Gostaria de confirmar as condições e solicitar o boleto.`;
 }

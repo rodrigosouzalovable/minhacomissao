@@ -6,6 +6,8 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Atualizar portal UME/Odres conforme política de 21/12: 25 testes, tipos das funções e compilação OK; opções 10x/9x conferidas no navegador com dados simulados, funções publicadas e pedido inválido recusado sem operação financeira.
+- [ ] Completar condições que dependem de tabela padrão/elegibilidade e financiamento Odres de 1% a.m.: aguarda documento completo da UME; atendimento humano preservado nessas faixas.
 - [x] Corrigir aceite contextual do PIX no IAGO, mantendo resumo/confirmacão e acordo existente protegido; avisos de falha ativados na fila própria, sem parceiros ou novos horários. 120 testes passaram, função publicada, chamada segura HTTP 200/zero envios e conversa real conferida sem reenviar PIX.
 - [x] Corrigir emissão na Calculadora UME para funcionários: salvamento automático após confirmação oficial, termo obrigatório e retomada sem nova efetivação. Dez testes passaram e diálogo real validado no navegador com papel de funcionário e operações simuladas; nenhum acordo ou boleto real criado.
 - [x] Painel flutuante do Discador: janela oficial sem tokens, identificação automática do próprio ramal, recolher/expandir e controle separado de fichas; 25 testes e quatro verificações do navegador passaram. Popup validado com destino simulado; sem login ou chamadas reais.

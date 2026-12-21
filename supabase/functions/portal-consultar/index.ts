@@ -1,3 +1,4 @@
+import { fontePoliticaPortal } from '../_shared/portal-fonte-politica.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { consultarUme } from '../_shared/ume-desconto.ts';
@@ -40,9 +41,19 @@ Deno.serve(async req => {
         }
         if (decision === 'remote') {
           const consulta = await consultarUme(service, body.cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true });
-          return json({ success: true, wallet: publicUmeWallet(consulta, [], remoteCredor) });
+          const publico = publicUmeWallet(consulta, [], remoteCredor);
+          const { politica } = await fontePoliticaPortal(service, body.cpf, remoteCredor, consulta, new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10));
+          return json({ success: true, wallet: { ...publico, politica } });
         }
       }
+    }
+    if (body.credor !== 'novo_mundo' && wallet.acordos.length === 0) {
+      const { data: cache, error: cacheError } = await service.from('ume_consultas_cache').select('payload, atualizado_em').eq('cpf', body.cpf).maybeSingle();
+      if (cacheError) throw cacheError;
+      const recente = cache?.atualizado_em && Date.now() - Date.parse(cache.atualizado_em) < 12 * 3600000;
+      const { politica, fonte } = await fontePoliticaPortal(service, body.cpf, body.credor, recente ? cache.payload : null, new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10));
+      wallet.politica = politica;
+      if (fonte.principal != null && fonte.principal > 0 && wallet.estado !== 'pending') { wallet.principal = fonte.principal; wallet.principalValidado = true; }
     }
     if (body.credor === 'odres_cred') wallet.principalValidado = typeof wallet.principal === 'number' && wallet.principal > 0;
     return json({ success: true, wallet });

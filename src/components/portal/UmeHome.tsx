@@ -10,26 +10,26 @@ import umeLogo from '@/assets/ume-portal-white.png';
 import heroFoto from '@/assets/ume-mulher-recorte.webp.asset.json';
 
 const numeros = [
-  ['até 18x', 'parcelas para caber no seu bolso'],
-  ['à vista', 'sem juros e sem multa, só o principal'],
+  ['até 10x', 'parcelas para caber no seu bolso'],
+  ['à vista', 'condição conforme os dias de atraso'],
   ['PIX', 'no WhatsApp, sem ir a uma loja'],
   ['crédito', 'reativado para novas compras ao quitar'],
 ];
 const passos = [
   ['01', 'Consulte seu CPF', 'Veja na hora o que está em aberto na sua carteira UME.'],
-  ['02', 'Escolha a condição', 'À vista pelo principal ou parcelado em até 18x, com a data que preferir.'],
+  ['02', 'Escolha a condição', 'Confira o valor à vista ou parcelado em até 10x, conforme sua faixa de atraso.'],
   ['03', 'Pague e volte a comprar', 'Pague pelo PIX que chega no WhatsApp. Com a 1ª parcela paga, seu nome sai do Serasa/SPC. Ao quitar, você volta a ter crédito na UME.'],
 ];
 const beneficios = [
   ['Crédito reativado', 'Depois de quitar o acordo, você volta a poder fazer novas compras com a UME.'],
   ['Nome fora do Serasa/SPC', 'A restrição é retirada depois que você paga a 1ª parcela do acordo.'],
-  ['À vista sem juros e multa', 'Pagando à vista, você paga só o valor principal da dívida.'],
-  ['Parcelado em até 18x', 'Escolha o número de parcelas e a data do 1º pagamento.'],
+  ['À vista conforme seu atraso', 'A partir de 181 dias de atraso, pague à vista pelo principal, sem o acréscimo de 6%.'],
+  ['Parcelado em até 10x', 'Escolha o número de parcelas e a data do 1º pagamento.'],
   ['PIX na hora', 'O PIX chega pelo WhatsApp oficial. Não precisa ir a uma loja.'],
 ];
 const faqs = [
   ['Quais dívidas posso consultar?', 'O portal reúne consultas da UME atendidas pela Souza e Ribeiro Advogados.'],
-  ['Quais são as condições?', 'Quando o principal sem juros estiver confirmado, o pagamento à vista usa esse valor e o parcelamento acrescenta 10%, com até 18 parcelas.'],
+  ['Quais são as condições?', 'Até 10 parcelas: até 30 dias de atraso, valor atualizado; de 31 a 60 dias, tabela padrão; de 61 a 180 dias, principal +10%; a partir de 181 dias, principal +6% no parcelamento e principal puro à vista. As condições dependem da elegibilidade e da validação oficial da UME.'],
   ['Já tenho um acordo. Ele aparece na consulta?', 'Sim. Os acordos disponíveis aparecem com suas parcelas e situação de pagamento. Para informações ou alterações, fale com a equipe pelo canal oficial.'],
   ['Volto a ter crédito na UME?', 'Sim. Depois que o acordo é quitado, seu crédito para novas compras na UME é reativado. Com a 1ª parcela paga, seu nome já sai do Serasa/SPC.'],
   ['Como recebo o PIX?', 'Ao confirmar o acordo, você recebe a confirmação e o PIX pelo WhatsApp oficial do escritório.'],

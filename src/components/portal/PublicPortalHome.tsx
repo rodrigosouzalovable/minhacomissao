@@ -12,7 +12,7 @@ import UmeHome from './UmeHome';
 
 const faqsPrincipal = [
   ['Quais dívidas posso consultar?', 'O portal reúne consultas da UME atendidas pela Souza e Ribeiro Advogados.'],
-  ['Quais são as condições?', 'Quando o principal sem juros estiver confirmado, o pagamento à vista usa esse valor e o parcelamento acrescenta 10%, com até 18 parcelas.'],
+  ['Quais são as condições?', 'A UME oferece até 10 parcelas, com valores conforme a faixa de atraso e a condição oficial disponível.'],
   ['Tenho dívidas com mais de um credor. Como negociar?', 'Cada carteira aparece separadamente. Escolha o credor e a condição desejada. Sua mensagem para o atendimento identifica qual dívida você quer negociar.'],
   ['Já tenho um acordo. Ele aparece na consulta?', 'Os acordos disponíveis são apresentados na carteira correspondente, com suas parcelas e situação de pagamento. Para informações ou alterações, fale com a equipe pelo canal oficial.'],
   ['A consulta gera um acordo automaticamente?', 'Não. A simulação permite solicitar atendimento pelo WhatsApp. A equipe confirma as condições e orienta a formalização do acordo e a emissão do boleto.'],
@@ -21,7 +21,7 @@ const faqsPrincipal = [
 
 const faqsOdres = [
   ['Quais dívidas posso consultar?', 'Este portal é exclusivo para consultas da Odres Cred atendidas pela Souza e Ribeiro Advogados.'],
-  ['Quais são as condições?', 'Quando o principal sem juros estiver confirmado, o pagamento à vista usa esse valor e o parcelamento acrescenta 10%, com até 18 parcelas.'],
+  ['Quais são as condições?', 'A Odres limita o parcelamento à metade das parcelas restantes, arredondada para baixo. Até 60 dias de atraso, valor atualizado e 1% ao mês; de 61 a 180 dias, tabela padrão sem juros; a partir de 181 dias, principal restante +10%, sem juros mensais.'],
   ['Já tenho um acordo. Ele aparece na consulta?', 'Sim. Os acordos disponíveis aparecem com suas parcelas e situação de pagamento. Para informações ou alterações, fale com a equipe pelo canal oficial.'],
   ['Não encontrei minha dívida. O que fazer?', 'Entre em contato pelo canal oficial. Se a consulta estiver temporariamente indisponível, o portal informa essa situação: indisponibilidade não significa ausência de dívida.'],
 ];
