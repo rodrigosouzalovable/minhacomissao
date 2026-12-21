@@ -1,5 +1,6 @@
 import { fmtBRL, primeiroNome } from './iago.ts';
 import type { PropostaPrevia } from './proposta-previa.ts';
+import { TETO_IAGO } from './limite-negociacao.ts';
 
 export interface DadosPropostaAtendente {
   nomeCliente?: string | null;
@@ -42,13 +43,13 @@ export function dadosPropostaNegociacaoAtendente(args: {
       nomeCliente: args.nomeCliente,
       total: previa.totalNumero ?? args.proposta?.total ?? null,
       valorAvista: previa.valorAvistaNumero,
-      opcoes: previa.parcelas.map((opcao) => ({
+      opcoes: previa.parcelas.filter((opcao) => opcao.quantidade <= TETO_IAGO).map((opcao) => ({
         parcelas: opcao.quantidade,
         valorParcela: opcao.valorNumero,
       })),
     };
   }
-  return args.proposta;
+  return args.proposta ? { ...args.proposta, opcoes: args.proposta.opcoes?.filter((o) => o.parcelas <= TETO_IAGO) } : null;
 }
 
 /** Mesma apresentação da calculadora do Inbox, assinada pelo atendente automático. */
@@ -60,7 +61,7 @@ export function textoPropostaAtendente(
   const total = Number(dados.total);
   const avista = Number(dados.valorAvista);
   const opcoes = (dados.opcoes || []).filter(
-    (opcao) => opcao.parcelas >= 2 && Number(opcao.valorParcela) >= 100,
+    (opcao) => opcao.parcelas >= 2 && opcao.parcelas <= TETO_IAGO && Number(opcao.valorParcela) >= 100,
   );
 
   return [

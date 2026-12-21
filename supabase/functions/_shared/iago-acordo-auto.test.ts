@@ -21,7 +21,7 @@ Deno.test('telefone divergente não é recusado antes da validação da carteira
     if (table === 'acordos') return query([]);
     throw new Error(`Não pode acessar ${table} com identidade divergente`);
   } };
-  const r = await efetivarAcordoIago(db, { cpf: '82508445304', escolha: '11x', vencimento: H, hoje: H,
+  const r = await efetivarAcordoIago(db, { cpf: '82508445304', escolha: '6x', vencimento: H, hoje: H,
     telefone: '5585991650720', instanciaId: null, confirmacaoAtual: async () => true });
   assertEquals(r, { ok: false, motivo: 'fora_carteira_ume_odres' });
   assertEquals(chamadas.includes('ume_acordo_api_log'), false);
@@ -37,10 +37,10 @@ Deno.test('parcelado soma 10% ao principal', () => {
   assertEquals(p.ok && p.valores.reduce((s, v) => s + v, 0), 1100);
 });
 Deno.test('parcela abaixo de R$100 é recusada', () => {
-  assertEquals(planoAcordoIago('12x', 1000, H, H), { ok: false, motivo: 'parcela_minima' });
+  assertEquals(planoAcordoIago('10x', 800, H, H), { ok: false, motivo: 'parcela_minima' });
 });
-Deno.test('mais de 18 parcelas é recusado', () => {
-  assertEquals(planoAcordoIago('20x', 100000, H, H), { ok: false, motivo: 'parcelas_acima_18' });
+Deno.test('mais de 10 parcelas é recusado', () => {
+  assertEquals(planoAcordoIago('20x', 100000, H, H), { ok: false, motivo: 'parcelas_acima_10' });
 });
 Deno.test('vencimento além de 10 dias é recusado', () => {
   assertEquals(planoAcordoIago('à vista', 1000, '2026-12-12', H), { ok: false, motivo: 'data_fora_prazo' });

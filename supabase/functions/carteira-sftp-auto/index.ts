@@ -176,7 +176,7 @@ Deno.serve(async (req) => {
     const p = String(c.nome || 'cliente').trim().split(/\s+/)[0] || 'cliente';
     const nome = p[0].toUpperCase() + p.slice(1).toLowerCase();
     return { telefone: c.telefone, nome, cpf: c.cpf, credor: c.credor, saldo: Number(c.avista),
-      atraso: String(c.atraso ?? ''), vars: { '1': nome, '2': textoOferta(c.credor, Number(c.avista), mes) } };
+      atraso: String(c.atraso ?? ''), vars: { '1': nome, '2': textoOferta(c.credor, Number(c.avista), mes, hoje) } };
   });
   const resumo = {
     ume: lista.filter((c) => c.credor === 'ume').length,
@@ -209,13 +209,13 @@ Deno.serve(async (req) => {
   const usarOdresNovo = podeUsarNovoTemplateOdres(hoje, Object.keys(odresNovo).filter((i) => por.ume[i]).length);
   if (usarOdresNovo) {
     por.odres_cred = Object.fromEntries(Object.entries(odresNovo).filter(([i]) => por.ume[i]));
-    for (const c of clientes) if (c.credor === 'odres_cred') c.vars['2'] = textoCondicaoOdres(c.saldo);
+    for (const c of clientes) if (c.credor === 'odres_cred') c.vars['2'] = textoCondicaoOdres(c.saldo, hoje);
   }
   // UME: mesma trava; troca só com 3+ números que tenham o modelo novo e o da Odres em uso.
   const usarUmeNovo = podeUsarNovoTemplateUme(Object.keys(umeNovo).filter((i) => por.odres_cred[i]).length);
   if (usarUmeNovo) {
     por.ume = Object.fromEntries(Object.entries(umeNovo).filter(([i]) => por.odres_cred[i]));
-    for (const c of clientes) if (c.credor === 'ume') c.vars['2'] = quitacaoAtiva ? textoQuitacaoUme(c.saldo) : textoCondicaoUme(c.saldo);
+    for (const c of clientes) if (c.credor === 'ume') c.vars['2'] = quitacaoAtiva ? textoQuitacaoUme(c.saldo, hoje) : textoCondicaoUme(c.saldo, hoje);
   }
   const tplNome = (cr: 'ume' | 'odres_cred') => cr === 'odres_cred'
     ? (usarOdresNovo ? ODRES_NOVO : TEMPLATES.odres_cred)

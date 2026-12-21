@@ -1,4 +1,5 @@
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
+import { TETO_IAGO, escolhaAcimaTetoIago, textoAcima10x, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
 import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes } from './negociacao-data.ts';
 import { esperaHumanaProtegida, registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
 import { perguntaSobreGolpe, respostaLinkOficial } from '../_shared/iago-link-oficial.ts';
@@ -1292,6 +1293,12 @@ Deno.serve(async (req) => {
       }
     }
 
+    const tetoIagoAplicavel = !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
+    if (tetoIagoAplicavel && !temAcordo) {
+      propostaPrevia = limitarPropostaPreviaIago(propostaPrevia);
+      if (proposta) proposta = { ...proposta, opcoes: proposta.opcoes.filter((o: any) => o.parcelas <= TETO_IAGO) };
+    }
+
     // ===== Repescagem: template "acordo formalizado mas a parcela venceu" =====
     // SIM => boleto/PIX para hoje. ALTERAR DATA => pergunta a data (máx. 7 dias) e emite.
     if (cpf && !modoAquecimento) {
@@ -1553,7 +1560,13 @@ Deno.serve(async (req) => {
     }
 
     // ===== Redação da resposta =====
-    const ctxAnterior = (estado.contexto || {}) as any;
+    const ctxAnterior = { ...(estado.contexto || {}) } as any;
+    const escolhaLegadaAcimaTeto = tetoIagoAplicavel && !temAcordo && escolhaAcimaTetoIago(String(ctxAnterior.opcao_escolhida || ''));
+    if (escolhaLegadaAcimaTeto) {
+      ctxAnterior.opcao_escolhida = null;
+      ctxAnterior.entrada_pendente = null;
+      ctxAnterior.data_pagamento = null;
+    }
     const escolhaAnterior = String(ctxAnterior.opcao_escolhida || '');
     const etapaAnterior = String(estado.etapa || 'inicio');
 
@@ -1672,7 +1685,9 @@ Deno.serve(async (req) => {
     // UME/Odres na PADRÃO: a escolha precisa estar nas palavras do cliente, nunca só na leitura do modelo.
     const travaAplicavel = modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
     const escolhaIAValida = !travaAplicavel || escolhaComEvidencia(escolhaIA, turnoNegociacao) ? escolhaIA : '';
-    const escolha = escolhaTurno || escolhaIAValida || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior || aceitePixNegociacao?.escolha || '';
+    const escolhaBruta = escolhaTurno || escolhaIAValida || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior || aceitePixNegociacao?.escolha || '';
+    const escolhaInvalidaTeto = tetoIagoAplicavel && !temAcordo && (escolhaAcimaTetoIago(escolhaBruta) || (!escolhaBruta && (escolhaLegadaAcimaTeto || textoAcima10x(textoAtual))));
+    const escolha = escolhaInvalidaTeto ? '' : escolhaBruta;
 
     const hojeIA = String((resultado as any)?.pagamento_hoje || '').toLowerCase();
     let pagamentoHoje: 'sim' | 'nao' | 'indefinido' =
@@ -1756,6 +1771,11 @@ Deno.serve(async (req) => {
           fallbackMsg = 'Só para confirmar: você consegue realizar o pagamento hoje? Responda SIM ou NÃO.';
         }
       }
+    }
+    if (escolhaInvalidaTeto) {
+      escalar = false; escalouPorDuvida = false; acordoFechado = false;
+      dataIsoEscolha = null; dataAcordada = null; entradaPendente = null;
+      etapaNova = 'proposta'; fallbackMsg = ''; mensagens = [MENSAGEM_LIMITE_IAGO];
     }
     // ===== UME / Odres Cred: o próprio IAGO formaliza o acordo e envia o PIX na conversa =====
     // Novo Mundo e demais credores seguem para o humano. Qualquer recusa mantém a transferência.
@@ -1844,7 +1864,7 @@ Deno.serve(async (req) => {
       escalar = false; escalouPorDuvida = false;
       if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
     }
-    // Regras do dono: desbloqueio do aparelho e recusa da condição máxima (18x).
+    // Regras do dono: desbloqueio do aparelho e recusa da condição máxima (10x).
     if (modoCaixaPadrao && (!escolha || conversaLivre) && !ehComprovante) {
       const txtCli = String(ultimaEntrada?.conteudo || '');
       const saidas = historico.filter((m: any) => m.direcao === 'saida');
@@ -1902,6 +1922,10 @@ Deno.serve(async (req) => {
     if (conversaLivre && !escalar && mensagens.length && !mensagens.some((m) => String(m).includes(MARCA_ENCERRAMENTO))) {
       const lembrete = lembretePendencia(etapaAnterior, escolha, entradaPendente, hojeSP());
       if (lembrete && !textoRepetido(lembrete, historico.filter((m: any) => m.direcao === 'saida'))) mensagens = [...mensagens.slice(0, 2), lembrete];
+    }
+    // Última barreira: a IA nunca promete nova negociação acima da permissão.
+    if (tetoIagoAplicavel && !temAcordo && !acordoIagoOk && mensagens.some(textoAcima10x)) {
+      mensagens = [MENSAGEM_LIMITE_IAGO];
     }
     // Nunca o mesmo texto duas vezes: o que já foi dito sai da lista antes do envio.
     const planejadas = mensagens.length;
@@ -2322,6 +2346,7 @@ async function gerarRespostaBase(args: {
           : 'Não repita a saudação ou apresentação. Responda diretamente à mensagem atual; preserve pedidos explícitos de atendimento humano.')
       : (cfg.assina_nome ? 'Pode se apresentar como Iago na primeira mensagem.' : 'Não precisa assinar o nome.'),
     'Leia TODO o HISTÓRICO DA CONVERSA antes de responder, incluindo o que nossa equipe enviou e o que o cliente respondeu. Interprete a mensagem atual dentro desse contexto. Nunca repita uma saudação, apresentação, pergunta ou proposta que já foi enviada.',
+    /^(ume|odres(?: cred)?)$/i.test(credorFinal) ? 'PERMISSÃO MÁXIMA: novas negociações somente até 10 parcelas. Nunca ofereça ou confirme 11x a 18x, mesmo que apareçam no histórico. Explique a atualização e peça nova escolha e confirmação; nunca converta uma escolha antiga automaticamente. Acordos já formalizados continuam preservados.' : '',
     cpfIdentificado
       ? 'IDENTIFICAÇÃO: o cliente JÁ está identificado no sistema. É PROIBIDO pedir CPF, documento ou dados de cadastro. Siga direto para a negociação com os dados de DADOS DO SISTEMA.'
       : propostaPrevia
@@ -2438,7 +2463,7 @@ async function gerarRespostaBase(args: {
     'nao_e_titular = true SOMENTE quando o cliente disser que não é a pessoa procurada, que é número/pessoa errada, engano, que não conhece o titular ou que ele não mora mais ali — inclusive com erro de digitação (ex.: "pessoo errada", "num erado"). Nesses casos deixe "mensagens" vazio: o sistema envia o encerramento padrão e não fala mais com esse número.',
     'ATENÇÃO: justificativa do cliente sobre a DATA ou a condição de pagamento NUNCA é negação de identidade. Frases como "hoje não porque não é o quinto dia útil", "não é o dia do meu salário", "não é o meu vencimento" são negociação: nao_e_titular = false.',
     'NUNCA agradeça e encerre a conversa quando o cliente propõe uma data, uma condição ou um pedido de prazo. Nesse caso confirme a data e escalar=true (um colega humano continua).',
-    'escolha = forma de pagamento escolhida pelo cliente ("à vista" ou "12x"), vazio se ele ainda não escolheu.',
+    'escolha = forma de pagamento escolhida pelo cliente ("à vista" ou "10x"), vazio se ele ainda não escolheu.',
     'pagamento_hoje = "sim", "nao" ou "" conforme a resposta dele sobre pagar hoje. "hoje não porque..." = "nao".',
     'data_pagamento = a data que o cliente informou, JÁ RESOLVIDA no formato YYYY-MM-DD usando a lista de datas acima (ex.: "segunda" ou "segunda que vem" => a data da próxima segunda-feira). Use "mes_que_vem" quando ele falar de outro mês sem dia, e vazio se não informou nada.',
     'Se o cliente citar o dia da semana E o número do dia ("terça feira dia 08"), o NÚMERO do dia é o que vale.',

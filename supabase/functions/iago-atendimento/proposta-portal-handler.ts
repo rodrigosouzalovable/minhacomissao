@@ -5,6 +5,7 @@ import { registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
 import { vinculoPropostaPortal, type PropostaPortalIago } from './proposta-portal.ts';
 
 import { avisarFalhaPagamentoIago } from '../_shared/iago-falha-pagamento.ts';
+import { escolhaAcimaTetoIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
 
 type Sucesso = Extract<ResultadoAcordoIago, { ok: true }>;
 
@@ -22,6 +23,14 @@ export async function processarPropostaPortalPlantao(db: any, p: {
   let enviadas = 0;
   const idsEnviados: string[] = [];
   try {
+    if (escolhaAcimaTetoIago(p.proposta.escolha)) {
+      const { error } = await db.from('iago_conversa_estado').update({
+        etapa: 'proposta', contexto: { ...(p.estado?.contexto || {}), opcao_escolhida: null, entrada_pendente: null, data_pagamento: null },
+      }).eq('contato_id', p.contato.id);
+      if (error) throw error;
+      const envio = await p.enviarTexto(MENSAGEM_LIMITE_IAGO);
+      return { ok: false, etapa: 'proposta', motivo: 'parcelas_acima_10', enviadas: envio?.mensagemId && !envio?.erro ? 1 : 0 };
+    }
     const { data: cliente, error: erroCarteira } = await db.from('ume_carteira_clientes')
       .select('cpf, nome, carteira').eq('cpf', p.proposta.cpf).maybeSingle();
     if (erroCarteira) throw new Error('consulta_inconclusiva');

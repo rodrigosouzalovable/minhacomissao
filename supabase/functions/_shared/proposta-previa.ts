@@ -23,7 +23,7 @@ export function extrairPropostaDoTexto(textoOriginal: unknown): PropostaPrevia |
   const texto = String(textoOriginal || '').trim();
   if (!texto) return null;
 
-  const avista = texto.match(/(?:à\s*vista|a\s*vista|avista)[^\dR$]{0,45}(?:no\s+valor\s+de\s+)?R\$\s*([\d.]+,\d{2})/i)
+  const avista = texto.match(/(?:à\s*vista|a\s*vista|avista)[^\d]{0,45}?R\$\s*([\d.]+,\d{2})/i)
     || texto.match(/R\$\s*([\d.]+,\d{2})[^\n.]{0,45}(?:à\s*vista|a\s*vista|avista)/i);
 
   const parcelas: PropostaPrevia['parcelas'] = [];

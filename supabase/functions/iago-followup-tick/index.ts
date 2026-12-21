@@ -1,4 +1,5 @@
 import { assumirPlantaoPadrao } from '../_shared/iago-plantao-noturno.ts';
+import { textoAcima10x, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
 import { esperaHumanaProtegida } from '../_shared/iago-espera-humana.ts';
 import { decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
@@ -84,6 +85,7 @@ async function textoRetomada(args: {
     `Você é ${cfg.persona_nome || 'Iago'}, atendente de cobrança conversando por WhatsApp.`,
     `Tom: ${cfg.tom || 'cordial e direto'}. Você é uma PESSOA: nunca diga que é IA, robô ou assistente.`,
     'Escreva UMA única mensagem curta (1 a 2 linhas), sem markdown, no máximo 1 emoji.',
+    /^(ume|odres(?: cred)?)$/i.test(credor) ? 'Novas negociações são limitadas a 10 parcelas. Não repita condições antigas de 11x a 18x. Acordos já formalizados permanecem válidos; não os renegocie nesta retomada.' : '',
     ...instrucoesEtapa(etapa, propostaEnviada),
     'Não se apresente de novo se já se apresentou. Não repita literalmente nenhuma frase que já está no histórico.',
     credor ? `Se precisar citar a origem do débito, use exatamente o credor "${credor}".` : '',
@@ -398,6 +400,9 @@ Deno.serve(async (req) => {
         texto = await textoRetomada({ cfg, historico, nome, credor, etapa, propostaEnviada });
       }
 
+      if (/^(ume|odres(?: cred)?)$/i.test(credor) && !pixPendente && textoAcima10x(texto)) {
+        texto = MENSAGEM_LIMITE_IAGO;
+      }
       if (!texto || pareceRepetido(texto, saidasNorm)) {
         await supabase.from('iago_conversa_estado')
           .update({

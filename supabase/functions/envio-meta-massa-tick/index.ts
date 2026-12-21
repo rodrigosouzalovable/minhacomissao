@@ -11,6 +11,7 @@ import { telefoneMeta } from '../_shared/meta-destinatario.ts';
 import { handlePickMetaInstance } from '../_shared/pick-meta-instance-handler.ts';
 import { handleSendWhatsAppMeta } from '../_shared/send-whatsapp-meta-handler.ts';
 import { remainingDelay, retryDelay } from '../_shared/meta-campaign-cadence.ts';
+import { revalidarOfertaCampanha } from '../_shared/oferta-carteira.ts';
 
 
 const corsHeaders = {
@@ -868,6 +869,19 @@ async function processarItem(job: any, opts: { ignorarProximoEm?: boolean } = {}
   }
   await supabase.from('envio_meta_job_item')
     .update({ template_id_resolvido: tplId }).eq('id', pend.id);
+
+  const ofertaValidada = revalidarOfertaCampanha(job, pend, nomeTemplatePorId(job, tplId));
+  if (ofertaValidada.erro) {
+    const { error } = await supabase.from('envio_meta_job_item').update({ status: 'erro', erro: ofertaValidada.erro, processado_em: new Date().toISOString() }).eq('id', pend.id).eq('status', 'processando');
+    if (error) throw error;
+    await supabase.rpc('envio_meta_job_bump', { _job_id: job.id, _enviados_inc: 0, _erros_inc: 1, _proximo_em: new Date(Date.now() + 1_000).toISOString() });
+    return { advanced: true, delayMs: 1_000 };
+  }
+  if (JSON.stringify(ofertaValidada.vars) !== JSON.stringify(pend.vars || {})) {
+    const { error } = await supabase.from('envio_meta_job_item').update({ vars: ofertaValidada.vars }).eq('id', pend.id).eq('status', 'processando');
+    if (error) throw error;
+    pend.vars = ofertaValidada.vars;
+  }
 
   // Reserva custo estimado ANTES do envio. A atualização atômica impede duas
   // campanhas de ultrapassarem juntas o teto compartilhado de aquecimento.

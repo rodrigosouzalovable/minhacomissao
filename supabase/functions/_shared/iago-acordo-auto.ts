@@ -1,5 +1,5 @@
 // Fechamento automático de acordo pelo IAGO (somente UME e Odres Cred).
-// Mesma régua do portal: à vista = principal; parcelado = principal +10%, 2–18x,
+// Régua do Iago: à vista = principal; parcelado = principal +10%, 2–10x,
 // parcela mínima R$100, 1º vencimento entre hoje e +10 dias (BRT).
 // Qualquer recusa devolve ok:false e o IAGO transfere para um humano.
 import { umeApi, type UmeAmbiente } from './ume-api.ts';
@@ -7,6 +7,7 @@ import { consultarUme } from './ume-desconto.ts';
 import { notificarAdmin } from './notificar-admin.ts';
 import { alvoUme, contaUmeDaInstancia } from './ume-conta.ts';
 import { pagamentoRenegociacao } from './ume-cobranca.ts';
+import { TETO_IAGO, escolhaAcimaTetoIago } from './limite-negociacao.ts';
 
 export const ADMIN_ACORDO_IAGO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 export const CARTEIRA_IAGO: Record<string, 'ume' | 'odres_cred'> = { '201845262': 'ume', '217490215': 'odres_cred' };
@@ -37,7 +38,7 @@ export function planoAcordoIago(escolha: string, principal: number, vencimento: 
   if (/vista/.test(e)) n = 1;
   else { const m = e.match(/^(\d{1,2})x$/); if (m) n = Number(m[1]); }
   if (!n) return { ok: false, motivo: 'escolha_indefinida' };
-  if (n > 18) return { ok: false, motivo: 'parcelas_acima_18' };
+  if (n > TETO_IAGO) return { ok: false, motivo: 'parcelas_acima_10' };
   const total = n === 1 ? r2(principal) : r2(principal * 1.1);
   const cents = Math.round(total * 100), each = Math.floor(cents / n);
   if (n > 1 && each < 10000) return { ok: false, motivo: 'parcela_minima' };
@@ -59,6 +60,7 @@ export async function efetivarAcordoIago(db: any, p: {
   confirmacaoAtual: () => Promise<boolean>;
 }): Promise<ResultadoAcordoIago> {
   if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
+  if (escolhaAcimaTetoIago(p.escolha)) return { ok: false, motivo: 'parcelas_acima_10' };
   const cpf = String(p.cpf || '').replace(/\D/g, '');
   if (cpf.length !== 11) return { ok: false, motivo: 'cpf_invalido' };
   const { data: ativos } = await db.from('acordos').select('id').eq('cliente_cpf', cpf).eq('status', 'ativo').limit(1);

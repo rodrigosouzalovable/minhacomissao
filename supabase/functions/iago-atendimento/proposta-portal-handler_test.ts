@@ -35,6 +35,22 @@ const sucesso = {
   vencimento: '2026-12-22', pixCode: 'pix-simulado', invoiceUrl: '', acordoId: 'acordo-1',
 };
 
+Deno.test('proposta do portal em 18x exige nova escolha, sem chamar financeiro', async () => {
+  const db = bancoSimulado();
+  let fechamentos = 0;
+  const r = await processarPropostaPortalPlantao(db, {
+    contato: { ...contato }, proposta: { ...proposta, escolha: '18x' }, entradaId: 'entrada-1',
+    estado: { contexto: { opcao_escolhida: '18x', entrada_pendente: '2026-12-22' } }, hoje: '2026-12-21',
+    enviarTexto: async () => ({ mensagemId: 'm1' }),
+    fecharAcordo: (async () => { fechamentos++; return sucesso; }) as any,
+  });
+  assertEquals(fechamentos, 0);
+  assertEquals(r.motivo, 'parcelas_acima_10');
+  assertEquals(r.etapa, 'proposta');
+  assertEquals(r.enviadas, 1);
+  assertEquals(db.escritas.some(t => t.startsWith('acordos:')), false);
+});
+
 Deno.test('proposta válida fecha uma vez, envia PIX e não chama rodízio', async () => {
   const db = bancoSimulado();
   let fechamentos = 0;

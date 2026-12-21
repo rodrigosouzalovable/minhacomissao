@@ -1,5 +1,12 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { calcularOferta, opcoesParcelas, textoCondicaoOdres, textoCondicaoUme, textoOferta, textoQuitacaoUme } from './oferta-carteira.ts';
+import { calcularOferta as calcular, opcoesParcelas, textoCondicaoOdres as odres, textoCondicaoUme as ume, textoOferta as oferta, textoQuitacaoUme as quitacao } from './oferta-carteira.ts';
+// Contratos históricos antes da nova vigência; novas regras têm testes separados.
+const DIA = '2026-12-21';
+const calcularOferta = (v: number) => calcular(v, DIA);
+const textoCondicaoOdres = (v: number) => odres(v, DIA);
+const textoCondicaoUme = (v: number) => ume(v, DIA);
+const textoOferta = (c: 'ume' | 'odres_cred', v: number, m: number) => oferta(c, v, m, DIA);
+const textoQuitacaoUme = (v: number) => quitacao(v, DIA);
 
 Deno.test('à vista é o principal e parcelado é principal +10% em até 17x de R$ 101,78', () => {
   assertEquals(calcularOferta(1573), { avista: 1573, parcelas: 17, valorParcela: 101.78 });

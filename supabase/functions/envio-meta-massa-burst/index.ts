@@ -7,7 +7,8 @@
 //   com contador de tentativas até 3.
 // - Erros permanentes: marca como 'erro' (o usuário pode reenviar em lote).
 import { requireCaller } from '../_shared/auth-guard.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { revalidarOfertaCampanha } from '../_shared/oferta-carteira.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -277,6 +278,13 @@ async function enviarUm(item: any, job: any): Promise<SendResult> {
   await supabase.from('envio_meta_job_item')
     .update({ template_id_resolvido: tplId }).eq('id', item.id);
 
+  const oferta = revalidarOfertaCampanha(job, item, nomeTemplatePorId(job, tplId));
+  if (oferta.erro) return { id: item.id, kind: 'error', erro: oferta.erro };
+  if (JSON.stringify(oferta.vars) !== JSON.stringify(item.vars || {})) {
+    const { data, error } = await supabase.from('envio_meta_job_item').update({ vars: oferta.vars })
+      .eq('id', item.id).eq('status', 'processando').select('id').maybeSingle();
+    if (error || !data) return { id: item.id, kind: 'error', erro: 'Não foi possível confirmar a atualização da oferta até 10 parcelas; envio bloqueado.' };
+  }
 
   const cliente = {
     telefone: item.telefone,
@@ -284,7 +292,7 @@ async function enviarUm(item: any, job: any): Promise<SendResult> {
     cpf: item.cpf,
     atraso: item.atraso,
     saldo: item.saldo,
-    vars: item.vars || {},
+    vars: oferta.vars,
   };
   try {
     const resp = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-whatsapp-meta`, {
@@ -477,6 +485,7 @@ Deno.serve(async (req) => {
     const taxaPersist = Number(inst?.rajada_taxa_atual) || 1;
     let janela = Math.max(MIN_MPS_APOS_RATE_LIMIT, Math.min(mpsAlvo, taxaPersist));
     let sucessosSeguidos = 0;
+    let restrictedVisto = false;
 
     const persistirTaxa = async (nova: number) => {
       const v = Math.max(1, Math.min(MAX_MPS_HARD_CAP, Math.floor(nova)));
@@ -541,7 +550,6 @@ Deno.serve(async (req) => {
       let rateLimitRetryMs = 0;
       let rateLimitTelefone = '';
       let rateLimitErro = '';
-      let restrictedVisto = false;
 
       const nowIso = new Date().toISOString();
 
@@ -601,12 +609,12 @@ Deno.serve(async (req) => {
       processadosNesteWorker += okCount + errCount;
 
       if (okCount > 0 || errCount > 0) {
-        await supabase.rpc('envio_meta_job_bump', {
+        await Promise.resolve(supabase.rpc('envio_meta_job_bump', {
           _job_id: jobId,
           _enviados_inc: okCount,
           _erros_inc: errCount,
           _proximo_em: new Date().toISOString(),
-        }).then(() => {}).catch(async () => {
+        })).then(() => {}).catch(async () => {
           const { data: cur } = await supabase.from('envio_meta_job').select('enviados, erros').eq('id', jobId).maybeSingle();
           await supabase.from('envio_meta_job').update({
             enviados: (cur?.enviados || 0) + okCount,

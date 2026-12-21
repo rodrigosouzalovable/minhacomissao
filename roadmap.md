@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Aplicar teto de 10x às campanhas desde 22/12 BRT e ao Iago imediatamente: pendentes recalculados somente com principal/modelo comprovados, envio normal/rápido protegidos e nova escolha exigida para legados; acordos existentes preservados. 355 testes, tipagem das cinco rotinas e compilação passaram; cinco funções publicadas, horários 08h/12h/17h30 conferidos, sem envios reais de teste.
 - [x] Simplificar acolhimento do botão e apresentação do Iago na PADRÃO; identidade honesta, transferências e regras financeiras preservadas. 336 testes, tipagem da rotina e compilação passaram; atendimento publicado sem mensagens reais de teste.
 - [x] Substituir aviso após 1h sem resposta pelo novo texto na última hora da janela Meta (23h–24h desde a última entrada), preservando proteções, reserva única e ciclo existente; 19 testes e tipos passaram, migração/função publicadas e configuração ativa conferida. Zero elegíveis no momento da consulta; nenhuma mensagem de teste enviada.
 - [x] Atualizar portal UME/Odres conforme política de 21/12: 25 testes, tipos das funções e compilação OK; opções 10x/9x conferidas no navegador com dados simulados, funções publicadas e pedido inválido recusado sem operação financeira.

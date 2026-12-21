@@ -48,8 +48,6 @@ Olá, Samella! Localizei seu débito no valor total de R$ 2.772,00.
 • 4x de R$ 762,30
 • 8x de R$ 381,15
 • 10x de R$ 304,92
-• 12x de R$ 254,10
-• 18x de R$ 169,40
 
 Qual opção fica melhor para você?`);
 });
