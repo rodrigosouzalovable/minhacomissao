@@ -1,13 +1,17 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { elegivelAvisoEspera, avisarEspera } from './aviso-espera.ts';
+import { elegivelAvisoEspera, avisarEspera, TEXTO_AVISO_ESPERA } from './aviso-espera.ts';
 const agora = Date.parse('2026-12-19T20:00:00Z');
 const c = { id: 'c', instancia_id: 'i', telefone: '5562999999999', folder_id: null, arquivado: false, nao_lido: 2,
- ultima_msg_entrada_em: new Date(agora-61*60_000).toISOString(), ultima_msg_saida_em: null };
-Deno.test('aguardando humano recebe aviso após mais de uma hora sem liberar a proteção',()=> {
+ ultima_msg_entrada_em: new Date(agora-(23*60+30)*60_000).toISOString(), ultima_msg_saida_em: null };
+Deno.test('aguardando humano recebe aviso na última hora da janela sem liberar a proteção',()=> {
  assertEquals(elegivelAvisoEspera(c,{aguardando_humano:true, contexto:{conferencia_humana_pendente:true}},agora),true);
 });
-Deno.test('não envia aos 60 minutos exatos, antes deles ou fora de 24 horas',()=> {
- for(const minutos of [59,60,1440,1450]) assertEquals(elegivelAvisoEspera({...c,ultima_msg_entrada_em:new Date(agora-minutos*60_000).toISOString()},null,agora),false);
+Deno.test('envia somente entre 23 horas inclusive e 24 horas exclusive',()=> {
+ for(const minutos of [60,1379,1440,1450]) assertEquals(elegivelAvisoEspera({...c,ultima_msg_entrada_em:new Date(agora-minutos*60_000).toISOString()},null,agora),false);
+ for(const minutos of [1380,1381,1439]) assertEquals(elegivelAvisoEspera({...c,ultima_msg_entrada_em:new Date(agora-minutos*60_000).toISOString()},null,agora),true);
+});
+Deno.test('usa exatamente o texto aprovado com portal e canal oficial',()=> {
+ assertEquals(TEXTO_AVISO_ESPERA,'Caso você precise resolver pendências ou solicitar seu boleto de forma imediata, acesse nosso portal de negociação ou nos chame no (62) 98181-0202, nosso canal oficial para atendimento ao cliente. Estamos à disposição!');
 });
 Deno.test('resposta posterior e dispensa manual encerram a elegibilidade',()=> {
  assertEquals(elegivelAvisoEspera({...c,ultima_msg_saida_em:c.ultima_msg_entrada_em},null,agora),false);
@@ -23,7 +27,7 @@ Deno.test('pagamento informado, optout, pessoa errada e CPF bloqueado não receb
 });
 function fakeDb(options: {claimed?: boolean; reply?: boolean; text?: string; fail?: boolean}={}) {
  const writes: any[]=[];
- const entrada = new Date(Date.now()-61*60_000).toISOString();
+ const entrada = new Date(Date.now()-(23*60+30)*60_000).toISOString();
  const contato={...c,ultima_msg_entrada_em:entrada};
  const db:any={ rpc:async (name:string)=>({data:name.endsWith('elegiveis')?[contato]:options.claimed?[]:['c']}),from:(table:string)=>{
   const q:any={select:()=>q,eq:()=>q,gte:()=>q,order:()=>q,limit:()=>q,

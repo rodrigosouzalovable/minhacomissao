@@ -2,13 +2,13 @@ import { textoSemResposta } from '../_shared/iago-varredura.ts';
 import { decidirProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 
-export const TEXTO_AVISO_ESPERA = 'Passando para te pedir desculpas pela demora no retorno! Como estamos com muitas mensagens hoje, caso você precise resolver pendências ou solicitar seu boleto de forma imediata, nos chame no (62) 98181-0202, nosso canal oficial. Estamos à disposição!';
+export const TEXTO_AVISO_ESPERA = 'Caso você precise resolver pendências ou solicitar seu boleto de forma imediata, acesse nosso portal de negociação ou nos chame no (62) 98181-0202, nosso canal oficial para atendimento ao cliente. Estamos à disposição!';
 const HORA = 3_600_000;
 export function elegivelAvisoEspera(c: any, estado: any, agora: number): boolean {
   const entrada = Date.parse(c.ultima_msg_entrada_em || '');
   const saida = Date.parse(c.ultima_msg_saida_em || '');
   return c.folder_id == null && c.arquivado === false && c.nao_lido > 0
-    && Number.isFinite(entrada) && agora - entrada > HORA && agora - entrada < 24 * HORA
+    && Number.isFinite(entrada) && agora - entrada >= 23 * HORA && agora - entrada < 24 * HORA
     && (!Number.isFinite(saida) || saida < entrada)
     && !estado?.optout && !['numero_errado','falecido','optout','pagamento_informado'].includes(estado?.etapa)
     && estado?.contexto?.pagamento_informado !== true

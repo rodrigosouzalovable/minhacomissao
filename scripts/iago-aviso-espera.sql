@@ -1,6 +1,6 @@
 -- One permanent claim per conversation; failures/unknown acceptance are never auto-retried.
 ALTER TABLE public.iago_config ADD COLUMN aviso_espera_ativo boolean NOT NULL DEFAULT false;
-COMMENT ON COLUMN public.iago_config.aviso_espera_ativo IS 'Explicit owner approval for the one-hour waiting notice; disabled by default.';
+COMMENT ON COLUMN public.iago_config.aviso_espera_ativo IS 'Explicit owner approval for the final-hour Meta window notice; disabled by default.';
 CREATE TABLE public.iago_avisos_espera (
  contato_id uuid PRIMARY KEY REFERENCES public.meta_whatsapp_contatos(id) ON DELETE CASCADE,
  reservado_em timestamptz NOT NULL DEFAULT now(),
@@ -10,7 +10,7 @@ CREATE TABLE public.iago_avisos_espera (
 GRANT ALL ON public.iago_avisos_espera TO service_role;
 REVOKE ALL ON public.iago_avisos_espera FROM anon, authenticated;
 ALTER TABLE public.iago_avisos_espera ENABLE ROW LEVEL SECURITY;
-COMMENT ON TABLE public.iago_avisos_espera IS 'Service-only, permanent deduplication for cordial PADRAO waiting notice; no customer data exposed.';
+COMMENT ON TABLE public.iago_avisos_espera IS 'Service-only, permanent deduplication for the PADRAO final-hour Meta window notice; no customer data exposed.';
 
 CREATE OR REPLACE FUNCTION public.iago_aviso_espera_elegiveis(p_contato_id uuid DEFAULT NULL,
  p_antes_em timestamptz DEFAULT NULL, p_antes_id uuid DEFAULT NULL)
@@ -31,7 +31,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
  AND (p_antes_em IS NULL OR (c.ultima_mensagem_em,c.id)<(p_antes_em,p_antes_id))
  AND c.ultima_mensagem_em >= now()-interval '24 hours'
  AND c.ultima_msg_entrada_em > now()-interval '24 hours'
- AND c.ultima_msg_entrada_em < now()-interval '60 minutes'
+ AND c.ultima_msg_entrada_em <= now()-interval '23 hours'
  AND (c.ultima_msg_saida_em IS NULL OR c.ultima_msg_saida_em<c.ultima_msg_entrada_em)
  AND i.ativo=true AND COALESCE(i.provider,'meta')<>'uazapi'
  AND EXISTS (SELECT 1 FROM public.user_roles r WHERE r.user_id=i.user_id AND r.role='admin')
