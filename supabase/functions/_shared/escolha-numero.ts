@@ -17,11 +17,17 @@ export type EscolhaNumero =
   | { tipo: 'nenhuma' };
 
 /** Resposta que é só um número (com "x", "vezes" ou "quero" opcionais). */
-export function escolhaPorNumeroDaProposta(texto: string, opcoes: number[]): EscolhaNumero {
+export function escolhaPorNumeroDaProposta(texto: string, opcoes: number[], contexto: { novaNegociacao?: boolean; aguardandoData?: boolean } = {}): EscolhaNumero {
   const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const m = t.match(/^(?:quero|pode ser|prefiro|fico com|em|no|na|o|a)?\s*(\d{1,2})\s*(?:x|vezes|parcelas?)?\s*[.!?]*$/);
-  if (!m || !opcoes.length) return { tipo: 'nenhuma' };
+  if (!m) return { tipo: 'nenhuma' };
   const n = Number(m[1]);
+  if (contexto.novaNegociacao) {
+    // A bare number while waiting for a date is ambiguous; explicit units are not.
+    if (contexto.aguardandoData && !/x|vezes|parcelas?/.test(t)) return { tipo: 'nenhuma' };
+    return n >= 2 ? { tipo: 'escolha', parcelas: n } : { tipo: 'nenhuma' };
+  }
+  if (!opcoes.length) return { tipo: 'nenhuma' };
   if (opcoes.includes(n)) return { tipo: 'escolha', parcelas: n };
   return { tipo: 'duvida', numero: n };
 }

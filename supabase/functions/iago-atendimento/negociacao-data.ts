@@ -79,7 +79,7 @@ export function lembretePendencia(etapa: string, escolha: string, pendente: stri
     return `Se estiver de acordo com ${escolha} e a primeira parcela em ${br(pendente)}, é só me confirmar que eu formalizo e envio o PIX.`;
   }
   if (etapa === 'aguardando_data' || etapa === 'entrada_fora_prazo') {
-    return `Quando souber o dia da primeira parcela (até ${br(limite)}), me avise que seguimos com ${escolha}.`;
+    return `Quando souber o dia da primeira parcela, me avise que seguimos com ${escolha}.`;
   }
   return '';
 }
@@ -112,8 +112,9 @@ export function decidirNegociacaoData(textos: string[], hoje: string, escolha: s
     return { acao: 'fechar', data: pendente, mensagem: '' };
   }
   if (!data && !indefinida && !recusa) data = anterior;
-  if (data && (data > limite || data < hoje)) return { acao: 'limite', data: null, mensagem: `A primeira parcela precisa vencer entre hoje e ${br(limite)} (no máximo dez dias corridos). Você consegue pagar até ${br(limite)}? Só formalizarei depois de confirmar com você a data.` };
+  if (data && data < hoje) return { acao: 'perguntar', data: null, mensagem: 'Essa data já passou. Em qual data você consegue pagar a primeira parcela?' };
+  if (data && data > limite) return { acao: 'limite', data: null, mensagem: `A primeira parcela precisa vencer entre hoje e ${br(limite)} (no máximo dez dias corridos). Você consegue pagar até ${br(limite)}? Só formalizarei depois de confirmar com você a data.` };
   if (data) return { acao: 'confirmar', data, mensagem: `Você escolheu ${escolha}, com parcelas mensais e a primeira parcela em ${br(data)}. Confirma essas condições para eu formalizar o acordo e enviar o PIX?` };
-  if (etapa === 'confirmar_entrada' && recusa) return { acao: 'perguntar', data: null, mensagem: `Não vou fechar sem sua confirmação. Em qual data, entre hoje e ${br(limite)}, você consegue pagar a primeira parcela?` };
-  return { acao: 'perguntar', data: null, mensagem: `Em qual data você consegue pagar a primeira parcela? O prazo máximo é ${br(limite)}. Informe a data; depois confirmaremos as condições antes de fechar.` };
+  if (etapa === 'confirmar_entrada' && recusa) return { acao: 'perguntar', data: null, mensagem: `Não vou fechar sem sua confirmação. Em qual data você consegue pagar a primeira parcela?` };
+  return { acao: 'perguntar', data: null, mensagem: `Em qual data você consegue pagar a primeira parcela?` };
 }

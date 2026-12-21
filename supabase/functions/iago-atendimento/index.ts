@@ -1,3 +1,4 @@
+import { propostaAtualIago, conduzirNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { TETO_IAGO, escolhaAcimaTetoIago, textoAcima10x, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
 import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes } from './negociacao-data.ts';
@@ -1185,7 +1186,10 @@ Deno.serve(async (req) => {
     {
       const ultimaSaida = [...historico].reverse().find((m: any) => m.direcao === 'saida' && opcoesDaProposta(String(m.conteudo || '')).length);
       const opcoes = ultimaSaida ? opcoesDaProposta(String((ultimaSaida as any).conteudo || '')) : [];
-      const r = escolhaPorNumeroDaProposta(textoAtual, opcoes);
+      const r = escolhaPorNumeroDaProposta(textoAtual, opcoes, {
+        novaNegociacao: modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || ''),
+        aguardandoData: ['aguardando_data', 'confirmar_entrada', 'entrada_fora_prazo'].includes(String(estado.etapa || '')),
+      });
       if (r.tipo === 'escolha') {
         console.log('[IAGO] número interpretado como parcelamento', { contato_id, parcelas: r.parcelas });
         textoAtual = `Quero parcelar em ${r.parcelas}x`;
@@ -1293,9 +1297,12 @@ Deno.serve(async (req) => {
       }
     }
 
+    let principalNegociacao = 0;
     const tetoIagoAplicavel = !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
     if (tetoIagoAplicavel && !temAcordo) {
-      propostaPrevia = limitarPropostaPreviaIago(propostaPrevia);
+      const atual = propostaAtualIago(propostaPrevia, hojeSP());
+      principalNegociacao = atual?.valorAvistaNumero || (!propostaPrevia ? Number(proposta?.valorAvista || 0) : 0);
+      propostaPrevia = atual || limitarPropostaPreviaIago(propostaPrevia);
       if (proposta) proposta = { ...proposta, opcoes: proposta.opcoes.filter((o: any) => o.parcelas <= TETO_IAGO) };
     }
 
@@ -1565,7 +1572,7 @@ Deno.serve(async (req) => {
     if (escolhaLegadaAcimaTeto) {
       ctxAnterior.opcao_escolhida = null;
       ctxAnterior.entrada_pendente = null;
-      ctxAnterior.data_pagamento = null;
+      // A change in allowed quantity does not erase a date the customer chose.
     }
     const escolhaAnterior = String(ctxAnterior.opcao_escolhida || '');
     const etapaAnterior = String(estado.etapa || 'inicio');
@@ -1684,7 +1691,7 @@ Deno.serve(async (req) => {
       .map(t => detectarEscolha(t)).filter(Boolean).at(-1);
     // UME/Odres na PADRÃO: a escolha precisa estar nas palavras do cliente, nunca só na leitura do modelo.
     const travaAplicavel = modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
-    const escolhaIAValida = !travaAplicavel || escolhaComEvidencia(escolhaIA, turnoNegociacao) ? escolhaIA : '';
+    const escolhaIAValida = !travaAplicavel || (escolhaComEvidencia(escolhaIA, turnoNegociacao) && !turnoNegociacao.some(t => dataPix(t, hojeSP(), false) && !detectarEscolha(t))) ? escolhaIA : '';
     const escolhaBruta = escolhaTurno || escolhaIAValida || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior || aceitePixNegociacao?.escolha || '';
     const escolhaInvalidaTeto = tetoIagoAplicavel && !temAcordo && (escolhaAcimaTetoIago(escolhaBruta) || (!escolhaBruta && (escolhaLegadaAcimaTeto || textoAcima10x(textoAtual))));
     const escolha = escolhaInvalidaTeto ? '' : escolhaBruta;
@@ -1703,25 +1710,32 @@ Deno.serve(async (req) => {
     let acordoPagamentoId: string | null = null;
     let mensagemPagamento: string | null = null;
     let entradaPendente: string | null = null;
+    let termosPendentes: TermosNegociacao | null = null;
     const negociarComTrava = !!escolha && travaAplicavel;
     const dataClienteAnterior = aceitePixNegociacao?.data || dataClienteNaNegociacao(historico, hojeSP());
     // Dúvida, reclamação ou outro pedido no meio da negociação: responde ao que foi dito,
     // guarda as condições pendentes e não repete a pergunta de data/confirmação.
-    const conversaLivre = !aceitePixNegociacao && negociarComTrava && escolha === escolhaAnterior
+    const conversaLivre = !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
       && assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro';
     if (conversaLivre) {
       entradaPendente = ctxAnterior.entrada_pendente || null;
+      termosPendentes = ctxAnterior.termos_negociacao || null;
       if (!escalar && ['confirmar_entrada', 'aguardando_data', 'entrada_fora_prazo'].includes(etapaAnterior)) etapaNova = etapaAnterior;
       if (!mensagens.length && !escalar) {
         escalar = true; escalouPorDuvida = true;
         motivo = 'sem resposta nova para a dúvida do cliente durante a negociação';
       }
     } else if (negociarComTrava) {
-      const decisao = decidirNegociacaoData(turnoNegociacao, hojeSP(), escolha, etapaAnterior,
-        escolha === escolhaAnterior ? (ctxAnterior.entrada_pendente || null) : null, credorCaixa || '', dataClienteAnterior);
-      escalar = decisao.acao === 'fechar';
-      escalouPorDuvida = false;
-      dataIsoEscolha = escalar ? decisao.data : null;
+      const atual = conduzirNegociacao({ textos: turnoNegociacao, hoje: hojeSP(), escolha, etapa: etapaAnterior,
+        pendente: escolha === escolhaAnterior ? (ctxAnterior.entrada_pendente || null) : null,
+        credor: credorCaixa || '', anterior: dataClienteAnterior,
+        principal: principalNegociacao,
+        termosEnviados: termosEntregues(historico, ctxAnterior.resumo_negociacao || null, ctxAnterior.termos_negociacao || null, hojeSP()) });
+      const decisao = atual.decisao;
+      termosPendentes = atual.termos;
+      escalar = decisao.acao === 'fechar' || decisao.acao === 'conferir';
+      escalouPorDuvida = decisao.acao === 'conferir';
+      dataIsoEscolha = decisao.acao === 'fechar' ? decisao.data : null;
       entradaPendente = decisao.acao === 'confirmar' ? decisao.data : null;
       dataAcordada = decisao.data;
       etapaNova = decisao.acao === 'confirmar' ? 'confirmar_entrada' : decisao.acao === 'limite'
@@ -1774,7 +1788,7 @@ Deno.serve(async (req) => {
     }
     if (escolhaInvalidaTeto) {
       escalar = false; escalouPorDuvida = false; acordoFechado = false;
-      dataIsoEscolha = null; dataAcordada = null; entradaPendente = null;
+      dataIsoEscolha = null; dataAcordada = dataClienteAnterior; entradaPendente = null; termosPendentes = null;
       etapaNova = 'proposta'; fallbackMsg = ''; mensagens = [MENSAGEM_LIMITE_IAGO];
     }
     // ===== UME / Odres Cred: o próprio IAGO formaliza o acordo e envia o PIX na conversa =====
@@ -1784,7 +1798,7 @@ Deno.serve(async (req) => {
       && imagemCtx?.classificacao !== 'comprovante' && !/novo\s*mundo/i.test(credorCaixa || '')) {
       try {
         const fechamento = await fecharNegociacaoAutorizada(!!cpf, () => efetivarAcordoIago(supabase, {
-          cpf, escolha, vencimento: dataIsoEscolha, hoje: hojeSP(),
+          cpf, escolha, vencimento: dataIsoEscolha, hoje: hojeSP(), totalEsperado: termosPendentes?.total,
           telefone: String((contato as any).telefone || ''), instanciaId: (contato as any).instancia_id,
           confirmacaoAtual: async () => {
             const { data, error } = await supabase.from('meta_whatsapp_mensagens').select('id')
@@ -2018,6 +2032,8 @@ Deno.serve(async (req) => {
         opcao_escolhida: escolha || null,
         data_pagamento: dataAcordada,
         entrada_pendente: entradaPendente,
+        termos_negociacao: termosPendentes && (conversaLivre || novosIds.length > 0) ? termosPendentes : null,
+        resumo_negociacao: termosPendentes && etapaNova === 'confirmar_entrada' && !conversaLivre && novosIds.length > 0 ? mensagens[0] : conversaLivre ? ctxAnterior.resumo_negociacao || null : null,
         reperguntou_data: reperguntouData,
         nome_informado: nomeInformado || (estado.contexto || {}).nome_informado || null,
         nome_pedido: nomePedido || precisaPerguntarNome,
@@ -2360,8 +2376,8 @@ async function gerarRespostaBase(args: {
         `"${propostaPrevia.texto.slice(0, 500)}"`,
         'ESSA É A PROPOSTA ATIVA E TEM PRIORIDADE ABSOLUTA sobre qualquer cálculo pelo CPF. Nunca cite, sugira ou calcule outro valor ou outra quantidade de parcelas.',
         'Se o cliente cumprimentar, disser “ok” ou demonstrar interesse, retome brevemente essa mesma condição. Não repita a mensagem inteira.',
-        'Se escolher uma opção disponível, confirme exatamente o valor original e pergunte se consegue pagar hoje.',
-        'Se pedir uma quantidade de parcelas que não consta na proposta, não calcule: informe que um colega continuará o atendimento e use escalar=true.',
+        'Se escolher uma opção, preserve a escolha e a data informadas: o sistema apresenta o resumo completo para confirmação antes do fechamento.',
+        'Para UME/Odres, uma escolha explícita até 10x segue para cálculo autorizado pelo sistema, mesmo que não constasse na campanha antiga. Não invente valores nem recite opções históricas acima do teto.',
         'Se os valores não estiverem claros, não invente nem recalcule: use escalar=true.',
         'É PROIBIDO pedir CPF, documento ou dados de cadastro nesta resposta.',
       ].join('\n')
@@ -2420,10 +2436,10 @@ async function gerarRespostaBase(args: {
     'Você NUNCA fecha ou registra acordo.',
     'FLUXO OBRIGATÓRIO APÓS A ESCOLHA:',
     'Se a resposta do cliente for curta ou ambígua (só um número, "sim", "esse") e você não tiver certeza da opção, NUNCA fique sem responder: pergunte em uma frase curta qual opção ele quer, citando as opções (escalar=false).',
-    '1) O cliente escolheu à vista ou um parcelamento: confirme a escolha em uma frase curta e pergunte "Você consegue realizar o pagamento hoje?". NÃO fale de especialista/transferência nesta etapa (escalar=false).',
+    '1) Preserve a quantidade escolhida. Se falta a data, pergunte apenas "Em qual data você consegue pagar a primeira parcela?". Hoje para liberar significa pagamento hoje. Não reofereça a lista antiga.',
     '2) Se o cliente disser que NÃO consegue hoje: pergunte "Que dia você consegue realizar o pagamento?" (escalar=false).',
-    '3) Se o cliente informar um dia AINDA DENTRO do mês atual (ou "hoje"): confirme a data e escale (escalar=true).',
-    '4) Se o cliente informar "mês que vem" ou qualquer data fora do mês atual: NÃO prometa o prazo; diga apenas que um colega vai continuar o atendimento e escale (escalar=true).',
+    '3) A data e a quantidade já escolhidas devem continuar na mesma negociação; o sistema valida e apresenta os valores finais. Não pergunte novamente o que já foi respondido.',
+    '4) A primeira parcela pode ser de hoje até D+10, inclusive em outro mês. Esse limite é interno: só explique o máximo se o cliente pedir uma data posterior. Nunca anuncie espontaneamente a data máxima.',
     'Nunca repita a pergunta "consegue pagar hoje?" se ela já está no HISTÓRICO RECENTE — nesse caso pergunte a data.',
     etapaNegociacao === 'escolha_feita'
       ? `ETAPA ATUAL: você já perguntou se ele consegue pagar hoje${escolhaAnterior ? ` (opção escolhida: ${escolhaAnterior})` : ''}. Interprete a resposta dele agora.`
