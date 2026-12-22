@@ -48,11 +48,15 @@ export async function processarPropostaPortalPlantao(db: any, p: {
       cpf: p.proposta.cpf, escolha: p.proposta.escolha, vencimento: p.proposta.vencimento,
       hoje: p.hoje, telefone: String(p.contato.telefone || ''), instanciaId: p.contato.instancia_id,
       totalEsperado: p.proposta.total,
+      origemPortal: true,
       confirmacaoAtual: async () => {
-        const { data, error } = await db.from('meta_whatsapp_mensagens').select('id')
+        const { data, error } = await db.from('meta_whatsapp_mensagens').select('id, wa_message_id')
           .eq('instancia_id', p.contato.instancia_id).eq('telefone', p.contato.telefone || '')
           .eq('direcao', 'entrada').order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(1);
-        return !error && data?.[0]?.id === p.entradaId;
+        // O webhook entrega wa_message_id; chamadas manuais podem usar o UUID local.
+        // A comparação continua restrita à entrada mais recente desta conversa.
+        const atual = data?.[0];
+        return !error && !!atual && (atual.id === p.entradaId || atual.wa_message_id === p.entradaId);
       },
     });
     if (!resultado.ok) throw new Error(resultado.motivo);

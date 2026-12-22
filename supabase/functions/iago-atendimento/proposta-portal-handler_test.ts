@@ -7,7 +7,7 @@ const proposta = lerPropostaPortalIago(TEXTO)!;
 const cliente = { cpf: proposta.cpf, nome: 'ELOISE LEONI', carteira: '201845262', telefone: '5541996404069', telefones: ['5541996404069'] };
 const contato = { id: 'c1', instancia_id: 'i1', telefone: '554196404069' };
 
-function bancoSimulado(clienteCarteira: any = cliente) {
+function bancoSimulado(clienteCarteira: any = cliente, entradas: any[] = [], erroEntrada: any = null) {
   const escritas: string[] = [];
   const consulta = (table: string): any => {
     const q: any = {
@@ -22,7 +22,8 @@ function bancoSimulado(clienteCarteira: any = cliente) {
           ? { data: { id: `tag-${table}` }, error: null }
           : { data: null, error: null },
       single: async () => table === 'iago_conversa_estado' ? { data: { contexto: {} }, error: null } : { data: null, error: null },
-      then: (resolve: any, reject: any) => Promise.resolve({ data: [], error: null }).then(resolve, reject),
+      then: (resolve: any, reject: any) => Promise.resolve(table === 'meta_whatsapp_mensagens'
+        ? { data: entradas, error: erroEntrada } : { data: [], error: null }).then(resolve, reject),
     };
     return q;
   };
@@ -68,8 +69,50 @@ Deno.test('proposta válida fecha uma vez, envia PIX e não chama rodízio', asy
   assertEquals(envios[0].includes('pix-simulado'), true);
   assertEquals(parametros.totalEsperado, 933.9);
   assertEquals(parametros.escolha, '6x');
+  assertEquals(parametros.origemPortal, true);
   assertEquals(db.escritas.includes('iago_conversa_estado:update'), true);
 });
+
+for (const entradaId of ['wamid.ivana', 'uuid-local']) {
+  Deno.test(`proposta do portal valida última entrada pelo identificador ${entradaId}`, async () => {
+    const db = bancoSimulado(cliente, [{ id: 'uuid-local', wa_message_id: 'wamid.ivana' }]);
+    let fechamentos = 0;
+    const r = await processarPropostaPortalPlantao(db, {
+      contato: { ...contato }, proposta, entradaId, estado: { contexto: {} }, hoje: '2026-12-16',
+      enviarTexto: async () => ({ mensagemId: 'saida' }),
+      fecharAcordo: (async (_db: any, p: any) => {
+        if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
+        fechamentos++;
+        return sucesso;
+      }) as any,
+    });
+    assertEquals(r.ok, true);
+    assertEquals(fechamentos, 1);
+  });
+}
+
+for (const caso of [
+  { nome: 'mensagem mais nova', entradas: [{ id: 'uuid-novo', wa_message_id: 'wamid.novo' }], erro: null },
+  { nome: 'sem mensagem', entradas: [], erro: null },
+  { nome: 'consulta inconclusiva', entradas: [{ id: 'uuid-local', wa_message_id: 'wamid.ivana' }], erro: { message: 'falha' } },
+]) {
+  Deno.test(`proposta do portal não efetiva com ${caso.nome}`, async () => {
+    const db = bancoSimulado(cliente, caso.entradas, caso.erro);
+    let fechamentos = 0;
+    const r = await processarPropostaPortalPlantao(db, {
+      contato: { ...contato }, proposta, entradaId: 'wamid.ivana', estado: { contexto: {} }, hoje: '2026-12-16',
+      enviarTexto: async () => { throw new Error('Não deve enviar'); },
+      fecharAcordo: (async (_db: any, p: any) => {
+        if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
+        fechamentos++;
+        return sucesso;
+      }) as any,
+    });
+    assertEquals(r.ok, false);
+    assertEquals(r.motivo, 'confirmacao_desatualizada');
+    assertEquals(fechamentos, 0);
+  });
+}
 
 Deno.test('telefone fora da carteira não impede fechamento nem PIX', async () => {
   const db = bancoSimulado({ ...cliente, telefone: '5511999999999', telefones: [] });

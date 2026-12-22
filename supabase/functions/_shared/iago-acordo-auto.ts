@@ -8,6 +8,8 @@ import { notificarAdmin } from './notificar-admin.ts';
 import { alvoUme, contaUmeDaInstancia } from './ume-conta.ts';
 import { pagamentoRenegociacao } from './ume-cobranca.ts';
 import { TETO_IAGO, escolhaAcimaTetoIago } from './limite-negociacao.ts';
+import { fontePoliticaPortal } from './portal-fonte-politica.ts';
+import type { PoliticaPortal } from './portal-politica.ts';
 
 export const ADMIN_ACORDO_IAGO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 export const CARTEIRA_IAGO: Record<string, 'ume' | 'odres_cred'> = { '201845262': 'ume', '217490215': 'odres_cred' };
@@ -30,7 +32,7 @@ export type PlanoAcordo =
   | { ok: false; motivo: string };
 
 /** Regra pura: escolha do cliente ('à vista' | 'Nx') + data => plano validado. */
-export function planoAcordoIago(escolha: string, principal: number, vencimento: string | null, hoje: string): PlanoAcordo {
+export function planoAcordoIago(escolha: string, principal: number, vencimento: string | null, hoje: string, politicaPortal?: PoliticaPortal): PlanoAcordo {
   if (!Number.isFinite(principal) || principal <= 0) return { ok: false, motivo: 'sem_principal' };
   if (!vencimento || vencimento < hoje || vencimento > addDias(hoje, 10)) return { ok: false, motivo: 'data_fora_prazo' };
   const e = String(escolha || '').toLowerCase();
@@ -39,7 +41,12 @@ export function planoAcordoIago(escolha: string, principal: number, vencimento: 
   else { const m = e.match(/^(\d{1,2})x$/); if (m) n = Number(m[1]); }
   if (!n) return { ok: false, motivo: 'escolha_indefinida' };
   if (n > TETO_IAGO) return { ok: false, motivo: 'parcelas_acima_10' };
-  const total = n === 1 ? r2(principal) : r2(principal * 1.1);
+  // Só a proposta estruturada do portal usa sua política recalculada no servidor.
+  // Negociações assistidas continuam com a régua própria do IAGO.
+  const total = politicaPortal
+    ? n === 1 ? politicaPortal.avista : politicaPortal.opcoes.find(p => p.quantidade === n)?.total
+    : n === 1 ? r2(principal) : r2(principal * 1.1);
+  if (total == null || !Number.isFinite(total) || total <= 0) return { ok: false, motivo: 'condicao_indisponivel' };
   const cents = Math.round(total * 100), each = Math.floor(cents / n);
   if (n > 1 && each < 10000) return { ok: false, motivo: 'parcela_minima' };
   const valores = Array.from({ length: n }, (_, i) => (i === n - 1 ? cents - each * (n - 1) : each) / 100);
@@ -57,31 +64,36 @@ export function totalAcordoConfere(plano: { total: number }, esperado?: number):
 export async function efetivarAcordoIago(db: any, p: {
   cpf: string; escolha: string; vencimento: string | null; hoje: string; telefone: string; instanciaId: string | null;
   totalEsperado?: number;
+  origemPortal?: boolean;
   confirmacaoAtual: () => Promise<boolean>;
 }): Promise<ResultadoAcordoIago> {
   if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
   if (escolhaAcimaTetoIago(p.escolha)) return { ok: false, motivo: 'parcelas_acima_10' };
   const cpf = String(p.cpf || '').replace(/\D/g, '');
   if (cpf.length !== 11) return { ok: false, motivo: 'cpf_invalido' };
-  const { data: ativos } = await db.from('acordos').select('id').eq('cliente_cpf', cpf).eq('status', 'ativo').limit(1);
+  const { data: ativos, error: erroAtivos } = await db.from('acordos').select('id').eq('cliente_cpf', cpf).eq('status', 'ativo').limit(1);
+  if (erroAtivos) return { ok: false, motivo: 'acordos_indisponiveis' };
   if (ativos?.length) return { ok: false, motivo: 'acordo_existente' };
 
   const { data: cli } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira').eq('cpf', cpf).maybeSingle();
   const credor = CARTEIRA_IAGO[String(cli?.carteira || '')];
   if (!cli?.borrower_id || !credor) return { ok: false, motivo: 'fora_carteira_ume_odres' };
-  const { data: parc } = await db.from('ume_carteira_parcelas').select('installment_id, vencimento')
+  const { data: parc, error: erroParcelas } = await db.from('ume_carteira_parcelas').select('installment_id, vencimento')
     .eq('cpf', cpf).eq('carteira', cli.carteira).order('vencimento').limit(500);
-  if (!parc?.length) return { ok: false, motivo: 'sem_parcelas' };
+  if (erroParcelas || !parc?.length) return { ok: false, motivo: 'sem_parcelas' };
 
   const consulta = await consultarUme(db, cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true });
-  const plano = planoAcordoIago(p.escolha, Number(consulta?.valorSemJuros), p.vencimento, p.hoje);
+  const fontePortal = p.origemPortal ? await fontePoliticaPortal(db, cpf, credor, consulta, p.hoje) : null;
+  if (fontePortal && (!fontePortal.parcelas.length || fontePortal.parcelas.length > 500)) return { ok: false, motivo: 'sem_parcelas_validas' };
+  const parcelasOficiais = fontePortal?.parcelas ?? parc;
+  const plano = planoAcordoIago(p.escolha, Number(consulta?.valorSemJuros), p.vencimento, p.hoje, fontePortal?.politica);
   if (!plano.ok) return plano;
   if (!totalAcordoConfere(plano, p.totalEsperado)) return { ok: false, motivo: 'condicoes_desatualizadas' };
 
   const ambiente: UmeAmbiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
   const alvo = alvoUme(ambiente, await contaUmeDaInstancia(db, p.instanciaId));
   const corpo = {
-    borrowerId: String(cli.borrower_id), installmentsIds: parc.map((x: any) => String(x.installment_id)),
+    borrowerId: String(cli.borrower_id), installmentsIds: parcelasOficiais.map((x: any) => String(x.installment_id)),
     monetaryDiscount: 0, firstPaymentDueDate: plano.vencimento, numberOfPayments: plano.parcelas, interestRate: 0,
   };
   const sim = await umeApi.simularRenegociacao(alvo, corpo);

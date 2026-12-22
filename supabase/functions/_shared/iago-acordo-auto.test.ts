@@ -1,5 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert';
 import { planoAcordoIago, efetivarAcordoIago, totalAcordoConfere } from './iago-acordo-auto.ts';
+import { politicaPortal } from './portal-politica.ts';
 
 const H = '2026-12-01';
 Deno.test('confirmação desatualizada impede qualquer fechamento ou gravação', async () => {
@@ -52,6 +53,42 @@ Deno.test('total diferente da proposta do portal impede o fechamento', () => {
   const plano = planoAcordoIago('6x', 849, '2026-12-22', '2026-12-16');
   assertEquals(plano.ok && totalAcordoConfere(plano, 933.9), true);
   assertEquals(plano.ok && totalAcordoConfere(plano, 934), false);
+});
+
+Deno.test('proposta UME 181+ usa os mesmos 6% do portal: Ivana 3x e total R$326,48', () => {
+  const politica = politicaPortal('ume', { principal: 308, atualizado: 400, dias: 181, restantes: 5 });
+  const plano = planoAcordoIago('3x', 308, '2026-12-28', '2026-12-22', politica);
+  assertEquals(plano, { ok: true, parcelas: 3, total: 326.48, valores: [108.82, 108.82, 108.84], vencimento: '2026-12-28' });
+  assertEquals(plano.ok && totalAcordoConfere(plano, 326.48), true);
+  assertEquals(plano.ok && totalAcordoConfere(plano, 338.8), false);
+});
+
+Deno.test('proposta do portal UME 181+ à vista mantém principal puro', () => {
+  const politica = politicaPortal('ume', { principal: 308, atualizado: 400, dias: 181, restantes: 5 });
+  const plano = planoAcordoIago('à vista', 308, H, H, politica);
+  assertEquals(plano.ok && plano.total, 308);
+});
+
+Deno.test('negociação assistida preserva +10% e não recebe política do portal', () => {
+  const plano = planoAcordoIago('3x', 308, H, H);
+  assertEquals(plano.ok && plano.total, 338.8);
+});
+
+Deno.test('proposta do portal respeita limite Odres de metade das parcelas restantes', () => {
+  const politica = politicaPortal('odres_cred', { principal: 1000, atualizado: 1500, dias: 181, restantes: 7 });
+  assertEquals(planoAcordoIago('4x', 1000, H, H, politica), { ok: false, motivo: 'condicao_indisponivel' });
+  assertEquals(planoAcordoIago('3x', 1000, H, H, politica).ok, true);
+});
+
+Deno.test('política do portal sem condição validada não recebe fallback de 10%', () => {
+  const politica = politicaPortal('ume', { principal: 1000, atualizado: 1500, dias: 40, restantes: 10 });
+  assertEquals(planoAcordoIago('3x', 1000, H, H, politica), { ok: false, motivo: 'condicao_indisponivel' });
+});
+
+Deno.test('política do portal nunca ultrapassa 10x nem data escolhida D+10', () => {
+  const politica = politicaPortal('ume', { principal: 5000, atualizado: 6000, dias: 181, restantes: 30 });
+  assertEquals(planoAcordoIago('11x', 5000, H, H, politica), { ok: false, motivo: 'parcelas_acima_10' });
+  assertEquals(planoAcordoIago('10x', 5000, '2026-12-12', H, politica), { ok: false, motivo: 'data_fora_prazo' });
 });
 
 import { mensagemPosPixIago } from './iago-acordo-auto.ts';
