@@ -108,6 +108,9 @@ describe('emissão pela Calculadora UME', () => {
     fireEvent.click(copiar);
     const manual = await screen.findByRole('textbox', { name: 'Mensagem para copiar manualmente' });
     expect((manual as HTMLTextAreaElement).value).toContain('https://example.com/boleto');
+    expect((manual as HTMLTextAreaElement).value).toContain('Você também pode acompanhar seu acordo pelo nosso portal de negociação: https://meusacordos.com.br/odrescred');
+    expect((manual as HTMLTextAreaElement).value).toContain('📅 *2º vencimento:* 21/01/2027');
+    expect((manual as HTMLTextAreaElement).value).not.toContain('App UME');
     expect(writeText).toHaveBeenCalledTimes(1);
   });
   it('não registra nem libera cobrança se a UME omitir identificadores oficiais', async () => {

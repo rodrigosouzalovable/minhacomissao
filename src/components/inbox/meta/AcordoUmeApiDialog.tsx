@@ -279,11 +279,17 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     finally { setOcupado(''); }
   };
 
-  const textoEnvio = (bol: Boleto | null) => mensagemBoletoPix({
-    nome, parcelas: n, valorParcela: parcela, ultimaParcela, total: vTotal,
-    vencimento: bol?.vencimento || primeiroVenc, valorBoleto: bol?.valor ?? null,
-    pix: bol?.pixCode || '', boletoUrl: bol?.invoiceUrl || '', linhaDigitavel: bol?.barcode, empresa: empresa || '',
-  });
+  const textoEnvio = (bol: Boleto | null) => {
+    const oficiais = pagamentosOficiaisUme(efetivado);
+    const vencimentos = Array.from({ length: n }, (_, indice) =>
+      oficiais.find((p) => p.number === indice + 1)?.dueDate || somarMeses(primeiroVenc, indice),
+    );
+    return mensagemBoletoPix({
+      nome, parcelas: n, valorParcela: parcela, ultimaParcela, total: vTotal,
+      vencimento: bol?.vencimento || primeiroVenc, vencimentos, valorBoleto: bol?.valor ?? null,
+      pix: bol?.pixCode || '', boletoUrl: bol?.invoiceUrl || '', linhaDigitavel: bol?.barcode, empresa: empresa || '',
+    });
+  };
   const copiarMensagem = async () => {
     if (!boleto) return;
     const texto = textoEnvio(boleto);

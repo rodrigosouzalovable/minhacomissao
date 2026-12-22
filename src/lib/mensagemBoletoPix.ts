@@ -3,18 +3,23 @@ const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curr
 const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 export function mensagemBoletoPix(dados: {
   nome: string; parcelas: number; valorParcela: number; ultimaParcela?: number; total: number;
-  vencimento: string; valorBoleto: number | null; pix: string; boletoUrl: string; linhaDigitavel?: string; empresa: string;
+  vencimento: string; vencimentos?: string[]; valorBoleto: number | null; pix: string; boletoUrl: string; linhaDigitavel?: string; empresa: string;
 }): string {
   const primeiro = dados.nome.trim().split(/\s+/)[0];
   const condicao = dados.parcelas > 1 && dados.ultimaParcela != null && dados.ultimaParcela !== dados.valorParcela
     ? `${dados.parcelas - 1}x de ${moeda(dados.valorParcela)} + última de ${moeda(dados.ultimaParcela)}`
     : `${dados.parcelas}x de ${moeda(dados.valorParcela)}`;
+  const proximosVencimentos = (dados.vencimentos ?? []).slice(1).map((vencimento, indice) =>
+    `📅 *${indice + 2}º vencimento:* ${dataBR(vencimento)}`,
+  );
+  const portal = dados.empresa === 'odres_cred' ? 'https://meusacordos.com.br/odrescred' : 'https://meusacordos.com.br/ume';
   const texto = [
     `Olá${primeiro ? `, ${primeiro}` : ''}! Seu acordo foi registrado: *${condicao}* (total ${moeda(dados.total)}).`,
     '', `📅 *1º vencimento:* ${dataBR(dados.vencimento)}`,
     dados.valorBoleto != null ? `💰 *Valor deste boleto:* ${moeda(dados.valorBoleto)}` : null,
+    ...(proximosVencimentos.length ? ['', 'Próximos vencimentos:', ...proximosVencimentos] : []),
     dados.boletoUrl ? `\n📄 *Boleto (PDF):*\n${dados.boletoUrl}` : dados.linhaDigitavel ? `\n📄 *Linha digitável do boleto:*\n${dados.linhaDigitavel}` : null,
-    dados.empresa === 'odres_cred' ? '\nVocê também pode acompanhar seu acordo pelo site:\n🌐 https://clientes.odrescred.com.br/' : '\nVocê também pode acompanhar seu acordo pelo *App UME:*\n📲 Baixe o app: https://meusacordos.com.br/app-ume',
+    `\nVocê também pode acompanhar seu acordo pelo nosso portal de negociação: ${portal}`,
     '', 'Qualquer dúvida, estou à disposição!',
     dados.pix ? '\nO PIX copia e cola segue na próxima mensagem.' : null,
   ].filter(v => v !== null).join('\n');
