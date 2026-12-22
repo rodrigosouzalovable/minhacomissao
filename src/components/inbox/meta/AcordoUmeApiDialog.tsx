@@ -21,6 +21,7 @@ import { useTetoUmeEquipe } from '@/hooks/useTetoUmeEquipe';
 import { useDiasAtrasoSftp } from '@/hooks/useDiasAtrasoSftp';
 import { chaveSimulacaoUme, pagamentosOficiaisUme } from '@/lib/umeAcordoApi';
 import { invokeErrorMessage } from '@/lib/invokeErrorMessage';
+import { UltimoAcordoUme } from './UltimoAcordoUme';
 
 const soDigitos = (v: string) => (v || '').replace(/\D/g, '');
 const formatCpf = (d: string) => d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d;
@@ -60,7 +61,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   proposta?: PropostaPortal | null; nomeContato?: string | null; telefoneContato?: string | null; onEfetivado?: (a: AcordoEfetivado) => void;
 }) {
   const qc = useQueryClient();
-  const { isAdmin } = useUserRole();
+  const { isAdmin, loading: roleLoading } = useUserRole();
   const configTeto = useTetoUmeEquipe(open);
   const teto = configTeto.data?.max_parcelas ?? 0;
   const [usuarioId, setUsuarioId] = useState<string | null>(null);
@@ -90,11 +91,15 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   const [copiaManual, setCopiaManual] = useState('');
   const [ocupado, setOcupado] = useState<'' | 'simular' | 'efetivar' | 'registrar' | 'boleto'>('');
   const [erro, setErro] = useState('');
+  const [cpfPesquisado, setCpfPesquisado] = useState('');
+  const [consultaOficialVersao, setConsultaOficialVersao] = useState(0);
+  const [quebrando, setQuebrando] = useState(false);
   const [sessaoUmeAt, setSessaoUmeAt] = useState<SessaoUmeAtendente | null>(null);
   const atrasoSftp = useDiasAtrasoSftp(cpf);
 
   useEffect(() => {
     if (!open) return;
+    setUsuarioId(null);
     void supabase.auth.getUser().then(async ({ data }) => {
       const id = data.user?.id ?? null;
       setUsuarioId(id);
@@ -114,6 +119,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     if (!open) return;
     const c = soDigitos(proposta?.cpf || cpfInicial || '');
     setCpf(c); setDados(null); setSimulacao(null); setSimulacaoChave(''); setEfetivado(null); setErro('');
+    setCpfPesquisado('');
     setAcordoLocalId(null); setBoleto(null); setBoletoEnviado(false); setCopiaManual('');
     setNParcelas(proposta?.parcelas ? String(proposta.parcelas) : '18');
     setTotalAcordo(proposta?.total ? proposta.total.toFixed(2).replace('.', ',') : '');
@@ -162,6 +168,8 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
 
   const carregar = async (c = cpf, forcar = false) => {
     if (soDigitos(c).length !== 11) { toast.error('Informe um CPF com 11 dígitos'); return; }
+    setCpfPesquisado(soDigitos(c));
+    setConsultaOficialVersao((v) => v + 1);
     setCarregando(true); setErro(''); setSimulacao(null); setSimulacaoChave(''); setEfetivado(null); setAcordoLocalId(null); setBoleto(null); setErroAtraso('');
     try {
       const r = await chamar({ acao: 'carregar', cpf: soDigitos(c), forcar });
@@ -211,8 +219,8 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     && /^\d{4}-\d{2}-\d{2}$/.test(primeiroVenc) && (n === 1 || parcela >= 100);
   const chaveAtual = chaveSimulacaoUme({ cpf, total: vTotal, parcelas: n, primeiroVencimento: primeiroVenc });
   const simulacaoValida = !!simulacao && simulacaoChave === chaveAtual;
-  const bloquearEdicao = !!ocupado || !!efetivado;
-  const bloquearDadosLocais = !!ocupado || !!acordoLocalId;
+  const bloquearEdicao = !!ocupado || !!efetivado || quebrando;
+  const bloquearDadosLocais = !!ocupado || !!acordoLocalId || quebrando;
 
   const executar = async (acao: 'simular' | 'efetivar') => {
     if (!pode || !dadosLocaisProntos || !empresa) { setErro('Preencha os dados do acordo e confirme o telefone antes de continuar.'); return; }
@@ -335,7 +343,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={(v) => { if (!quebrando) onOpenChange(v); }}>
         <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Acordo UME / Odres pela API oficial</DialogTitle></DialogHeader>
           <UmeLoginBox open={open} sessao={sessaoUmeAt} onSessao={setSessaoUmeAt} />
@@ -345,6 +353,10 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
             <Button variant="outline" onClick={() => void carregar(cpf, true)} disabled={carregando || bloquearEdicao} title="Consultar a UME novamente agora"><RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /><span className="ml-2">Atualizar</span></Button>
           </div>
           {erro && <div className="rounded border border-destructive/40 bg-destructive/10 p-3 text-sm whitespace-pre-wrap">{erro}</div>}
+          {!roleLoading && isAdmin && usuarioId === 'ee649720-b8ce-47a2-859e-100a3a9ae6bb' && cpfPesquisado === cpf && empresa && !ocupado && (
+            <UltimoAcordoUme key={`${cpfPesquisado}:${empresa}`} cpf={cpfPesquisado} empresa={empresa} versao={consultaOficialVersao} onBusyChange={setQuebrando}
+              onQuebrado={() => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'ume-ultimo-acordo' }); void carregar(cpf, true); }} />
+          )}
           {dados && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
@@ -378,7 +390,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
 
               {simulacao && <div className="space-y-1 rounded border p-3 text-sm"><div className="font-medium">Simulação devolvida pela UME</div><pre className="whitespace-pre-wrap text-xs text-muted-foreground">{resumoResultado(simulacao) || JSON.stringify(simulacao, null, 2).slice(0, 2000)}</pre>{!simulacaoValida && <p className="text-xs text-destructive">Os dados mudaram: simule novamente.</p>}</div>}
               {dados.online && !efetivado && <div className="space-y-2 rounded border p-3 text-sm"><p>Este CPF não veio no arquivo de parcelas de hoje. A simulação oficial precisa dessas parcelas; não é possível efetivar pela API sem os identificadores.</p><Button size="sm" variant="outline" disabled={!pode || !dadosLocaisProntos || !!ocupado || !onEnviar} onClick={() => { if (window.confirm(`Confirma que o acordo ${n}x (total ${fmt(vTotal)}) já foi efetivado no backoffice UME, com 1º vencimento ${fmtData(primeiroVenc)}?`)) { setEfetivado({ origem: 'backoffice' }); onEfetivado?.({ cpf: soDigitos(cpf), nome, total: round2(vTotal), parcelas: n, primeiroVencimento: primeiroVenc, observacao: `acordo efetivado no backoffice UME, ID UME ${dados.cliente.borrowerId}` }); } }}><CheckCircle2 className="mr-2 h-4 w-4" /> Acordo já efetivado no backoffice</Button>{!onEnviar && <p className="text-xs text-muted-foreground">Esse caminho legado exige uma conversa; a calculadora só efetiva novos acordos quando houver parcelas oficiais.</p>}</div>}
-              {!dados.online && !efetivado && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void executar('simular')} disabled={!pode || !dadosLocaisProntos || !!ocupado}>{ocupado === 'simular' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />} Simular na UME</Button><Button onClick={() => void executar('efetivar')} disabled={!simulacaoValida || !pode || !dadosLocaisProntos || !!ocupado}><CheckCircle2 className="mr-2 h-4 w-4" /> Efetivar acordo</Button></div>}
+              {!dados.online && !efetivado && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void executar('simular')} disabled={!pode || !dadosLocaisProntos || !!ocupado || quebrando}>{ocupado === 'simular' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />} Simular na UME</Button><Button onClick={() => void executar('efetivar')} disabled={!simulacaoValida || !pode || !dadosLocaisProntos || !!ocupado || quebrando}><CheckCircle2 className="mr-2 h-4 w-4" /> Efetivar acordo</Button></div>}
 
               {efetivado && <div className="space-y-3 rounded border p-3 text-sm">
                 <div className="font-medium">Acordo registrado na UME</div>

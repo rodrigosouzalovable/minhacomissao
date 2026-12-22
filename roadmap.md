@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Mostrar último acordo oficial na calculadora e permitir quebra confirmada somente pelo proprietário; 39 testes, compilação e tela isolada passaram, função publicada e acesso sem login recusado. Nenhum acordo real quebrado; sessão de navegador redirecionou ao login, então a conferência visual usou dados simulados.
 - [x] Aplicar manual UME v3: consulta oficial/vínculo seguro, quebra admin confirmada e recuperação de boletos pendentes; 26 testes e tela simulada passaram, oito rotinas publicadas sem operações reais. Permissões efetivas das novas rotas UME serão confirmadas na primeira consulta autorizada.
 - [x] Atualizar a mensagem copiada com boleto/PIX: portal específico de UME/Odres e todos os próximos vencimentos, preservando valores e envio do PIX em segunda mensagem. Dezessete testes passaram; tela isolada confirmou os dois credores, dez datas e PIX ao final com dados simulados, sem acordos ou cobranças reais.
 - [x] Corrigir nomes extraídos de botões e completar propostas UME/Odres do Iago com até cinco opções válidas. 247 testes do atendimento/regras e 12 de retomadas passaram; tipos e compilação OK, duas rotinas publicadas. Nome da Natália corrigido e conversa humana preservada no navegador, sem mensagens ou cobranças reais de teste.
