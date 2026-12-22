@@ -88,3 +88,4 @@
 - IAGO outgoing messages (origem_envio='iago') never clear Meta unread: the trigger, follow-up tick and Inbox live update skip them, so only human replies or manual dismissal end unread.
 - The main contact number is the single constant in _shared/novo-mundo-3144.ts (temporarily 62 8269-0775 while 3144 is banned), mirrored in portal contact configs and the reminder-only set, so swapping it back is one coordinated edit.
 - /benchmark/:token reads only aggregates via token-checked benchmark_publico; reply counts use a snapshot table (live count too slow).
+- The public renegotiation proposal is a dated anonymous snapshot, not approval; no live reads or financial writes.

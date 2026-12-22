@@ -87,6 +87,7 @@ const AdminDominios = lazy(() => retryImport(() => import("./pages/AdminDominios
 const AlertaPromo = lazy(() => retryImport(() => import("./pages/AlertaPromo")));
 const Loterias = lazy(() => retryImport(() => import("./pages/Loterias")));
 const BenchmarkPublico = lazy(() => retryImport(() => import("./pages/BenchmarkPublico")));
+const PropostaRenegociacao = lazy(() => retryImport(() => import("./pages/PropostaRenegociacao")));
 const BenchmarkLinks = lazy(() => retryImport(() => import("./pages/BenchmarkLinks")));
 const Investimentos = lazy(() => retryImport(() => import("./pages/Investimentos")));
 const CalculadoraAtendimento = lazy(() => retryImport(() => import("./pages/CalculadoraAtendimento")));
@@ -293,6 +294,8 @@ const App = () => (
             <Route path="/antifraude" element={<AntifraudePage />} />
             <Route path="/credor/:slug/dashboard" element={<CredorDashboard />} />
             <Route path="/benchmark/:token" element={<BenchmarkPublico />} />
+            <Route path="/proposta-renegociacao" element={<PropostaRenegociacao />} />
+            <Route path="/proposta-renegociação" element={<PropostaRenegociacao />} />
             <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
             <Route path="/dashboard" element={<DashboardRoute><Dashboard /></DashboardRoute>} />
             <Route path="/acordos" element={<ProtectedRoute><Acordos /></ProtectedRoute>} />

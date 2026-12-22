@@ -334,3 +334,8 @@
 
 ## Encerramento Novo Mundo
 - [x] Bloquear lembretes Novo Mundo e orientar pedidos de boleto somente por ligação ao (11) 4020-4055: 312 pendências canceladas, zero restantes pelo vínculo da parcela, oito rotinas publicadas, 38 testes de regras e 124 do IAGO passaram. Três recusas publicadas HTTP 409 e painel de lembretes conferidos; nenhum envio real de teste.
+
+## Proposta executiva ao credor
+- [x] Revisar indicadores e separar UME/Odres, sem atribuir causalidade ao teto ou expor clientes.
+- [x] Criar apresentação pública com gráficos, matriz proposta, simulador e solicitação formal.
+- [x] Verificar cálculos, acesso pelo link, celular e impressão: sete testes e seis verificações no navegador passaram; dados estáticos, sem operações financeiras.
