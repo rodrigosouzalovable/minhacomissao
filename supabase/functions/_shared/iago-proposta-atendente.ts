@@ -73,7 +73,7 @@ export function textoPropostaAtendente(
     `💵 *À vista:* ${fmtBRL(avista)}`,
     opcoes.length ? '' : null,
     opcoes.length ? '📄 *Parcelado:*' : null,
-    ...opcoes.map((opcao) => `• ${opcao.parcelas}x de ${fmtBRL(opcao.valorParcela)}${opcao.valorUltima !== undefined && opcao.valorUltima !== opcao.valorParcela ? ` (última de ${fmtBRL(opcao.valorUltima)})` : ''}`),
+    ...opcoes.map((opcao) => `• ${opcao.parcelas}x de ${fmtBRL(opcao.valorParcela)}`),
     '',
     'Qual opção fica melhor para você?',
   ].filter((linha) => linha !== null).join('\n');

@@ -2310,7 +2310,7 @@ async function gerarRespostaBase(args: {
   const resumoOfertaPrevia = propostaPrevia
     ? [
         propostaPrevia.valorAvista ? `à vista R$ ${propostaPrevia.valorAvista}` : '',
-        ...propostaPrevia.parcelas.map((opcao) => `${opcao.quantidade}x de R$ ${opcao.valor}${opcao.valorUltima !== undefined && opcao.valorUltima !== opcao.valorNumero ? ` (última de ${fmtBRL(opcao.valorUltima)})` : ''}`),
+        ...propostaPrevia.parcelas.map((opcao) => `${opcao.quantidade}x de R$ ${opcao.valor}`),
       ].filter(Boolean).join(' ou ')
     : '';
 
@@ -2322,7 +2322,7 @@ async function gerarRespostaBase(args: {
 
 
   const opcoesTxt = (proposta?.opcoes || [])
-    .map((o: any) => `   ${o.parcelas}x de ${fmtBRL(o.valorParcela)}${o.valorUltima !== undefined && o.valorUltima !== o.valorParcela ? ` (última de ${fmtBRL(o.valorUltima)})` : ''}`)
+    .map((o: any) => `   ${o.parcelas}x de ${fmtBRL(o.valorParcela)}`)
     .join('\n');
 
   const dados = propostaPrevia

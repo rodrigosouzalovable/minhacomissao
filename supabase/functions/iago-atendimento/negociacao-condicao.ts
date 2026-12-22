@@ -15,7 +15,7 @@ export function propostaAtualIago(previa: PropostaPrevia | null, hoje: string, p
   const moeda = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const parcelas = opcoesNegociacaoIago(principal, hoje).map(o => ({ quantidade: o.parcelas, valor: moeda(o.valorParcela), valorNumero: o.valorParcela, valorUltima: o.valorUltima, totalNumero: o.total }));
   const valorAvista = moeda(principal);
-  const texto = [`À vista R$ ${valorAvista}`, ...parcelas.map(o => `${o.quantidade}x de R$ ${o.valor}${o.valorUltima !== o.valorNumero ? ` (última de R$ ${moeda(o.valorUltima)})` : ''}`)].join(' ou ');
+  const texto = [`À vista R$ ${valorAvista}`, ...parcelas.map(o => `${o.quantidade}x de R$ ${o.valor}`)].join(' ou ');
   return { ...previa, valorAvista, valorAvistaNumero: principal, parcelas, texto };
 }
 

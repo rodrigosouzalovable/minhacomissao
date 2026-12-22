@@ -10,6 +10,7 @@ Deno.test('oferta antiga completa cinco opções válidas, não somente 4 e 7', 
   const atual = propostaAtualIago(anterior, H)!;
   assertEquals(atual.parcelas.map(o => o.quantidade), [2,4,6,8,10]);
   assertEquals(atual.valorAvistaNumero, 2565.36);
+  assert(!atual.texto.includes('última de'));
 });
 Deno.test('oferta incompatível só atualiza com principal oficial', () => {
   const anterior = extrairPropostaDoTexto('À vista R$ 1.000,00 ou 4x de R$ 500,00')!;

@@ -12,9 +12,14 @@ Deno.test('Natália recebe as cinco opções autorizadas e nunca saudação Fala
   assertFalse(texto.includes('18x'));
   assert(textoPropostaAtendente({ nomeCliente: 'Falar Com Atendente', valorAvista: 100 }).includes('Olá!'));
 });
-Deno.test('proposta informa diferença da última parcela', () => {
-  const texto = textoPropostaAtendente({ nomeCliente: 'Natália', valorAvista: 1001.01, opcoes: opcoesNegociacaoIago(1001.01, '2026-12-21') });
-  assert(texto.includes('última de'));
+Deno.test('proposta omite a diferença da última parcela e mantém os valores das opções', () => {
+  const opcoes = opcoesNegociacaoIago(1001.01, '2026-12-21');
+  const texto = normalizarEspacos(textoPropostaAtendente({ nomeCliente: 'Natália', valorAvista: 1001.01, opcoes }));
+  assertFalse(texto.includes('última de'));
+  for (const opcao of opcoes) {
+    assert(texto.includes(`• ${opcao.parcelas}x de R$ ${opcao.valorParcela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`));
+    assertEquals(Math.round((opcao.valorParcela * (opcao.parcelas - 1) + opcao.valorUltima) * 100) / 100, opcao.total);
+  }
 });
 
 Deno.test('botão exato não se confunde com pedido digitado de humano', () => {
