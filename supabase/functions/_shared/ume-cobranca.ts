@@ -1,6 +1,7 @@
 // Resolve qual cobrança a API nova deve emitir: parcela de acordo quando houver
 // identificadores da renegociação; caso contrário, parcela original do SFTP.
 import { umeApi, type UmeAlvo, type UmeResposta } from './ume-api.ts';
+import { encontrarAcordoOficial } from './ume-vinculo.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -43,7 +44,7 @@ export async function gerarBoletoCpf(db: Db, alvo: UmeAlvo, p: {
 
   const cpf = digitos(p.cpf);
   const filtroCpf = [cpf, cpfComMascara(cpf)];
-  let qAcordo = db.from('acordos').select('id, ume_renegotiation_id').in('cliente_cpf', filtroCpf);
+  let qAcordo = db.from('acordos').select('id, empresa, parcelas, ume_renegotiation_id').in('cliente_cpf', filtroCpf).in('empresa', ['mundo_da_moda', 'odres_cred']);
   if (p.acordoId) qAcordo = qAcordo.eq('id', p.acordoId);
   else qAcordo = qAcordo.eq('status', 'ativo').order('criado_em', { ascending: false }).limit(1);
   const { data: encontrados, error: erroAcordo } = await qAcordo;
@@ -52,8 +53,22 @@ export async function gerarBoletoCpf(db: Db, alvo: UmeAlvo, p: {
   if (p.acordoId && !acordo) return falha(404, 'RENEGOTIATION_NOT_FOUND', 'Acordo não encontrado para este CPF.');
 
   if (acordo) {
-    if (!acordo.ume_renegotiation_id) {
-      return falha(422, 'RENEGOTIATION_ID_MISSING', 'Este acordo antigo não tem o código exigido pela nova API da UME. Emita a segunda via no backoffice.');
+    // Missing legacy identifiers can now be resolved by a read-only official
+    // lookup, but only after proving the creditor and the entire payment schedule.
+    const { data: agenda, error: erroAgenda } = await db.from('pagamentos')
+      .select('id, numero_parcela, valor_parcela, data_prevista, status, ume_payment_id').eq('acordo_id', acordo.id);
+    if (erroAgenda) return falha(500, 'PAYMENT_LOOKUP_FAILED', 'Não foi possível localizar as parcelas do acordo.');
+    let oficial: any = null;
+    if (!acordo.ume_renegotiation_id || agenda?.some((l: any) => !l.ume_payment_id)) {
+      const { data: cliente, error: erroCliente } = await db.from('ume_carteira_clientes').select('borrower_id')
+        .eq('cpf', cpf).eq('borrower_id', p.borrowerId).eq('carteira', acordo.empresa === 'odres_cred' ? '217490215' : '201845262').limit(1);
+      if (erroCliente) return falha(500, 'CUSTOMER_LOOKUP_FAILED', 'Não foi possível conferir o credor do acordo.');
+      if (cliente?.length && agenda?.length) {
+        const consulta = await umeApi.consultarAcordos(alvo, p.borrowerId);
+        if (!consulta.ok) return consulta;
+        oficial = encontrarAcordoOficial(acordo, agenda, (consulta.data as any)?.renegotiations ?? [], p.borrowerId);
+      }
+      if (!oficial) return falha(422, 'RENEGOTIATION_ID_MISSING', 'Não foi possível comprovar um vínculo único deste acordo antigo na UME. Peça ao administrador para buscar o vínculo na ficha ou confira no backoffice. Nenhuma cobrança original foi emitida.');
     }
     let qPag = db.from('pagamentos').select('id, numero_parcela, status, ume_payment_id').eq('acordo_id', acordo.id);
     if (p.numeroParcela != null) qPag = qPag.eq('numero_parcela', p.numeroParcela);
@@ -62,10 +77,11 @@ export async function gerarBoletoCpf(db: Db, alvo: UmeAlvo, p: {
     if (erroPagamento) return falha(500, 'PAYMENT_LOOKUP_FAILED', 'Não foi possível localizar a parcela do acordo.');
     const pagamento = pagamentos?.[0];
     if (!pagamento) return falha(404, 'RENEGOTIATION_PAYMENT_NOT_FOUND', 'Parcela do acordo não encontrada ou já paga.');
-    if (!pagamento.ume_payment_id) {
+    const paymentId = pagamento.ume_payment_id ?? oficial?.payments.find((l: any) => Number(l.number) === Number(pagamento.numero_parcela))?.paymentId;
+    if (!paymentId) {
       return falha(422, 'PAYMENT_ID_MISSING', 'Esta parcela não tem o código exigido pela nova API da UME. Emita a segunda via no backoffice.');
     }
-    return umeApi.gerarBoletoAcordo(alvo, p.borrowerId, String(acordo.ume_renegotiation_id), [String(pagamento.ume_payment_id)], p.vencimento);
+    return umeApi.gerarBoletoAcordo(alvo, p.borrowerId, String(acordo.ume_renegotiation_id ?? oficial.renegotiationId), [String(paymentId)], p.vencimento);
   }
 
   let ids = p.installmentIds?.map(String).filter(Boolean) ?? [];

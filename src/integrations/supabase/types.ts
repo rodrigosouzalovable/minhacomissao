@@ -16814,6 +16814,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      ume_aplicar_resposta_oficial: {
+        Args: {
+          p_acordo_id: string
+          p_admin: string
+          p_customer_id: string
+          p_quebrar?: boolean
+          p_resposta: Json
+        }
+        Returns: Json
+      }
       ume_carteira_finalizar: {
         Args: { p_carteira: string; p_lote: string }
         Returns: number

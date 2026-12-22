@@ -896,6 +896,10 @@ export default function AcordoDetalhe() {
             setAcordo(atual => atual ? { ...atual, ume_renegotiation_id: renegociacaoId } : atual);
             void queryClient.invalidateQueries({ queryKey: ['acordos'] });
             toast({ title: 'Vínculo oficial salvo', description: 'Valores e pagamentos preservados. Você já pode solicitar a parcela no portal.' });
+          }} onQuebrado={() => {
+            setAcordo(atual => atual ? { ...atual, status: 'quebrado' } : atual);
+            void queryClient.invalidateQueries({ queryKey: ['acordos'] });
+            toast({ title: 'Quebra confirmada na UME', description: 'Acordo marcado como quebrado; pagamentos e histórico preservados.' });
           }} />
         )}
 

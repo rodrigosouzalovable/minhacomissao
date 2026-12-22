@@ -83,7 +83,9 @@ Deno.test('erro 5xx na efetivação não dispara uma segunda cobrança', async (
     Deno.env.set('UME_EXT_PRD_PASSWORD', 'senha-teste');
     const r = await umeApi.gerarBoletos('prd', '123', ['900001'], '2026-12-20');
     assertEquals(r.status, 500);
-    assertEquals(chamadas.length, 2);
+    assertEquals(chamadas.length, 3);
+    assertEquals(chamadas.filter(c => c.init?.method === 'POST' && !c.url.includes('/keycloak/')).length, 1);
+    assertEquals(chamadas[2].init?.method, 'GET');
     const api = chamadas[1];
     assertEquals(api.url, 'https://api.ume.com.br/integrations/external-integrations-api/collections/invoices');
     assertEquals((api.init?.headers as Record<string, string>).Authorization, 'Bearer token-teste');

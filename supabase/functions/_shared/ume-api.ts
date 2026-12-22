@@ -2,6 +2,7 @@
 // external-integrations com credenciais próprias e isoladas. Tokens são reutilizados
 // até expirar e o limite de 30 requisições por minuto inclui a autenticação.
 
+import { boletoDasParcelas, boletoValido } from './ume-vinculo.ts';
 export type UmeAmbiente = 'dev' | 'prd';
 /** Conta UME usada: 'padrao' = Souza e Ribeiro; 'amaral' = loja do parceiro Thiago Nogueira. */
 export type UmeConta = 'padrao' | 'amaral';
@@ -159,19 +160,55 @@ function comBoleto(r: UmeResposta, vencimento: string): UmeResposta {
   return { ...r, data: r.ok ? normalizarBoletoUme(r.data, vencimento) : r.data };
 }
 
+async function emitirUmaVez(f: () => Promise<UmeResposta>): Promise<UmeResposta> {
+  try { return await f(); } catch {
+    // The POST may have been accepted. Follow only with the documented GET.
+    return { ok: false, status: 504, data: { title: 'INVOICE_RESULT_UNCERTAIN', detail: 'A emissão não foi confirmada. Confira o boleto antes de solicitar novamente.' } };
+  }
+}
+
 export const umeApi = {
+  consultarBoletos: (alvo: UmeAlvo, customerId: string) =>
+    chamarUme(alvo, 'GET', `/collections/invoices?customerId=${encodeURIComponent(customerId)}`),
+  consultarAcordos: (alvo: UmeAlvo, customerId: string) =>
+    chamarUme(alvo, 'GET', `/collections/renegotiations?customerId=${encodeURIComponent(customerId)}`),
+  quebrarAcordo: (alvo: UmeAlvo, customerId: string, renegotiationId: string) =>
+    chamarUme(alvo, 'POST', `/collections/renegotiations/${encodeURIComponent(renegotiationId)}/default`, { customerId }),
+  simularBoletoAcordo: (alvo: UmeAlvo, customerId: string, renegotiationId: string, paymentIds: string[], dueDate: string) =>
+    chamarUme(alvo, 'POST', `/collections/renegotiations/${encodeURIComponent(renegotiationId)}/invoices/simulation`, { customerId, paymentIds, dueDate }),
   simularBoletos: (amb: UmeAlvo, borrowerId: string, idsOrdem: Array<string | number>, data: string) =>
     chamarUme(amb, 'POST', '/collections/invoices/simulation', { customerId: borrowerId, installmentIds: idsOrdem.map(String), dueDate: data }),
   gerarBoletos: async (amb: UmeAlvo, borrowerId: string, installmentsIds: Array<string | number>, dueDate: string, _operador?: UmeOperador) => {
-    const r = await comConta(amb, (a) => chamarUme(a, 'POST', '/collections/invoices', {
+    const r = await emitirUmaVez(() => comConta(amb, (a) => chamarUme(a, 'POST', '/collections/invoices', {
       customerId: borrowerId, installmentIds: installmentsIds.map(String), dueDate,
-    }));
+    })));
+    if (!r.ok && (r.status === 409 || r.status >= 500)) {
+      // Only read after refusal/uncertainty. Never repeat a financial POST.
+      const consulta = await emitirUmaVez(() => umeApi.consultarBoletos(amb, borrowerId));
+      const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+      const existente = consulta.ok ? boletoDasParcelas((consulta.data as any)?.invoices ?? [], installmentsIds.map(String), 'installments', hoje) : null;
+      if (existente) return comBoleto({ ok: true, status: 200, data: existente }, dueDate);
+    }
     return comBoleto(r, dueDate);
   },
   gerarBoletoAcordo: async (amb: UmeAlvo, borrowerId: string, renegotiationId: string, paymentIds: Array<string | number>, dueDate: string) => {
-    const r = await comConta(amb, (a) => chamarUme(a, 'POST', `/collections/renegotiations/${encodeURIComponent(renegotiationId)}/invoices`, {
+    const r = await emitirUmaVez(() => comConta(amb, (a) => chamarUme(a, 'POST', `/collections/renegotiations/${encodeURIComponent(renegotiationId)}/invoices`, {
       customerId: borrowerId, paymentIds: paymentIds.map(String), dueDate,
-    }));
+    })));
+    if (!r.ok && (r.status === 409 || r.status >= 500)) {
+      const consulta = await emitirUmaVez(() => umeApi.consultarAcordos(amb, borrowerId));
+      const acordo = consulta.ok ? (consulta.data as any)?.renegotiations?.find((a: any) => String(a.renegotiationId) === renegotiationId && a.status === 'DUE') : null;
+      const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+      // Summary invoices do not expose PIX codes or amounts. Reuse only a unique
+      // URL belonging exclusively to the requested payments, never another bill.
+      const pagamentos = acordo?.payments?.filter((p: any) => paymentIds.map(String).includes(String(p.paymentId))) ?? [];
+      const candidatos = pagamentos.flatMap((p: any) => p.invoices ?? []).filter((b: any) => boletoValido(b, hoje));
+      const existente = candidatos.find((b: any) => {
+        const associados = acordo.payments.filter((p: any) => p.invoices?.some((i: any) => String(i.invoiceId) === String(b.invoiceId)));
+        return associados.length === paymentIds.length && associados.every((p: any) => paymentIds.map(String).includes(String(p.paymentId)));
+      });
+      if (existente?.url && existente.invoiceId) return comBoleto({ ok: true, status: 200, data: existente }, dueDate);
+    }
     return comBoleto(r, dueDate);
   },
   simularRenegociacao: (amb: UmeAlvo, p: UmeRenegociacao) =>
