@@ -31,6 +31,9 @@ const numeroBR = (v: string) => { const n = Number((v || '').replace(/\./g, '').
 const fmtData = (iso: string) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : iso; };
 
 type Empresa = 'mundo_da_moda' | 'odres_cred';
+const empresaDaCarteira = (carteira: string | undefined): Empresa | null =>
+  carteira === '217490215' || /odres/i.test(carteira || '') ? 'odres_cred'
+    : carteira === '201845262' || /^ume$/i.test(carteira || '') ? 'mundo_da_moda' : null;
 interface Carregado {
   cpf: string;
   cliente: { borrowerId: string; nome: string | null; carteira: string; dataLote: string; diasAtraso?: number | null };
@@ -177,9 +180,8 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
       setDados({ ...r, cpf: soDigitos(c) });
       setNome(String(r.cliente.nome || nomeContato || '').toUpperCase());
       if (!proposta?.total) setTotalAcordo((atual) => atual || String(r.totalAberto).replace('.', ','));
-      const conhecida = proposta?.credor === 'odres_cred' || r.cliente.carteira === '217490215' || /odres/i.test(r.cliente.carteira || '')
-        ? 'odres_cred' : proposta?.credor === 'mundo_da_moda' || r.cliente.carteira === '201845262' || /^ume$/i.test(r.cliente.carteira || '') ? 'mundo_da_moda' : null;
-      setEmpresa((atual) => atual ?? conhecida);
+      const conhecida = empresaDaCarteira(r.cliente.carteira);
+      setEmpresa(conhecida);
       if (r.pendente?.resultado) {
         setEfetivado(r.pendente.resultado);
         setNParcelas(String(r.pendente.parcelas));
@@ -190,7 +192,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
         if (registro) {
           setNome(String(registro.nome || '').toUpperCase());
           setTelefone(formatarTelefoneBr(String(registro.telefone || '')));
-          setEmpresa(registro.empresa === 'odres_cred' ? 'odres_cred' : 'mundo_da_moda');
+          setEmpresa(conhecida ?? (registro.empresa === 'odres_cred' ? 'odres_cred' : 'mundo_da_moda'));
           setOperadorId(registro.operadorId ?? usuarioId);
           setDias(String(registro.diasAtraso || ''));
           setTelefoneConfirmado(registro.telefoneConfirmado === true);
@@ -201,6 +203,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     finally { setCarregando(false); }
   };
 
+  const empresaCarteira = dados?.cpf === cpf ? empresaDaCarteira(dados.cliente.carteira) : null;
   const n = Math.round(numeroBR(nParcelas));
   const vTotal = numeroBR(totalAcordo);
   const diferenca = dados ? round2(dados.totalAberto - vTotal) : 0;
@@ -353,8 +356,8 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
             <Button variant="outline" onClick={() => void carregar(cpf, true)} disabled={carregando || bloquearEdicao} title="Consultar a UME novamente agora"><RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /><span className="ml-2">Atualizar</span></Button>
           </div>
           {erro && <div className="rounded border border-destructive/40 bg-destructive/10 p-3 text-sm whitespace-pre-wrap">{erro}</div>}
-          {!roleLoading && isAdmin && usuarioId === 'ee649720-b8ce-47a2-859e-100a3a9ae6bb' && cpfPesquisado === cpf && empresa && !ocupado && (
-            <UltimoAcordoUme key={`${cpfPesquisado}:${empresa}`} cpf={cpfPesquisado} empresa={empresa} versao={consultaOficialVersao} onBusyChange={setQuebrando}
+          {!roleLoading && isAdmin && usuarioId === 'ee649720-b8ce-47a2-859e-100a3a9ae6bb' && cpfPesquisado === cpf && empresaCarteira && !carregando && !ocupado && (
+            <UltimoAcordoUme key={`${cpfPesquisado}:${empresaCarteira}`} cpf={cpfPesquisado} empresa={empresaCarteira} versao={consultaOficialVersao} onBusyChange={setQuebrando}
               onQuebrado={() => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'ume-ultimo-acordo' }); void carregar(cpf, true); }} />
           )}
           {dados && (
