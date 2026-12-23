@@ -1,7 +1,8 @@
 import { cachedFetch } from "@/lib/rpcCache";
 import { invalidarRecebimentos } from '@/lib/recebimentosPorCredor';
 import { useEffect, useState, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { motivoBloqueioExclusaoAcordo } from '@/lib/exclusaoAcordo';
 import { CopyButton } from '@/components/CopyButton';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -15,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatarMoeda, formatarData, calcularPercentualComissaoEmpresa, calcularComissaoParcelaPorEmpresa } from '@/lib/comissao';
 import { getEmpresaLabel } from '@/lib/empresaLabels';
-import { Search, FileText, Users, DollarSign, Clock, Building2, Eye, EyeOff, Download, MessageCircle, AlertTriangle, Calendar as CalendarIcon, X } from 'lucide-react';
+import { Search, FileText, Users, DollarSign, Clock, Building2, Eye, EyeOff, Download, MessageCircle, AlertTriangle, Calendar as CalendarIcon, X, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { exportarParaExcel } from '@/lib/exportExcel';
@@ -92,6 +93,8 @@ export default function EquipeAcordos() {
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [carregandoPagamentos, setCarregandoPagamentos] = useState(true);
+  const [pagamentosConferidos, setPagamentosConferidos] = useState(false);
+  const [acordoParaExcluir, setAcordoParaExcluir] = useState<AcordoComFuncionario | null>(null);
   const [search, setSearch] = useState<string>(initial.search ?? '');
   const [statusFilter, setStatusFilter] = useState<string>(initial.statusFilter ?? 'todos');
   const [memberFilter, setMemberFilter] = useState<string>(initial.memberFilter ?? 'todos');
@@ -299,6 +302,33 @@ export default function EquipeAcordos() {
     pagamentosEquipe.map(p => p.acordo_id)
   );
 
+  const excluirAcordo = useMutation({
+    mutationFn: async (acordo: AcordoComFuncionario) => {
+      if (roleLoading || permLoading || !user || (!isAdmin && acordo.user_id !== user.id)) {
+        throw new Error('Você não tem permissão para apagar este acordo.');
+      }
+      const bloqueio = motivoBloqueioExclusaoAcordo({ pagamentosConferidos,
+        temParcelaPaga: acordosComParcelasPagas.has(acordo.id), excluindo: false });
+      if (bloqueio) throw new Error(bloqueio);
+      const { error } = await supabase.rpc('delete_acordo_atomico', { p_acordo_id: acordo.id });
+      if (error) throw error;
+      return acordo.id;
+    },
+    onSuccess: async (id) => {
+      setAcordos(atuais => atuais.filter(acordo => acordo.id !== id));
+      // Remove the deleted agreement from every navigation cache variant.
+      equipeCache.clear();
+      setAcordoParaExcluir(null);
+      await invalidarRecebimentos(queryClient);
+      await queryClient.invalidateQueries({ queryKey: ['acordos'] });
+      await queryClient.invalidateQueries({ queryKey: ['acordo', id] });
+      toast({ title: 'Acordo excluído', description: 'O acordo foi removido do sistema.' });
+    },
+    onError: (error: Error) => {
+      toast({ variant: 'destructive', title: 'Não foi possível apagar o acordo', description: error.message });
+    },
+  });
+
   // Mapa: acordo_id -> última parcela paga (maior numero_parcela)
   const ultimaParcelaPagaPorAcordo = new Map<string, { numero: number; data_paga: string }>();
   pagamentosEquipe.forEach(p => {
@@ -432,6 +462,7 @@ export default function EquipeAcordos() {
   useEffect(() => {
     async function loadTeamData() {
       if (!user || roleLoading || permLoading) return;
+      setPagamentosConferidos(false);
       const cacheKey = `${user.id}:${verComoAdmin ? 'a' : 'g'}`;
       const c = equipeCache.get(cacheKey) || {};
       const salvar = (k: string, v: any) => { c[k] = v; equipeCache.set(cacheKey, c); };
@@ -582,6 +613,7 @@ export default function EquipeAcordos() {
             }));
             setPagamentosEquipe(pagamentosNormalizados);
             salvar('pagamentos', pagamentosNormalizados);
+            setPagamentosConferidos(true);
           }
 
           // Resumo de parcelas em blocos paralelos
@@ -1103,6 +1135,23 @@ export default function EquipeAcordos() {
                           >
                             <MessageCircle className="h-4 w-4" />
                           </Button>
+                          {!roleLoading && !permLoading && (isAdmin || acordo.user_id === user?.id) && (() => {
+                            const bloqueio = motivoBloqueioExclusaoAcordo({ pagamentosConferidos,
+                              temParcelaPaga: acordosComParcelasPagas.has(acordo.id), excluindo: excluirAcordo.isPending });
+                            return (
+                              <span title={bloqueio || 'Apagar acordo'} onClick={event => { event.preventDefault(); event.stopPropagation(); }}>
+                                <Button
+                                  variant="ghost" size="icon"
+                                  className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                  aria-label={`Apagar acordo de ${acordo.cliente_nome}`}
+                                  disabled={!!bloqueio}
+                                  onClick={event => { event.preventDefault(); event.stopPropagation(); setAcordoParaExcluir(acordo); }}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </span>
+                            );
+                          })()}
                           {acordosComQuebraAcordo.has(acordo.id) && (
                             <Badge variant="destructive" className="bg-red-600 text-white font-bold">
                               QUEBRA DE ACORDO
@@ -1174,6 +1223,26 @@ export default function EquipeAcordos() {
             </CardContent>
           </Card>
         )}
+        <AlertDialog open={!!acordoParaExcluir} onOpenChange={aberto => !aberto && !excluirAcordo.isPending && setAcordoParaExcluir(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Apagar acordo?</AlertDialogTitle>
+              <AlertDialogDescription>
+                O acordo de <strong>{acordoParaExcluir?.cliente_nome}</strong> e suas parcelas pendentes serão excluídos permanentemente do sistema. Esta ação não pode ser desfeita e não cancela o acordo oficial no credor.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={excluirAcordo.isPending}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                disabled={excluirAcordo.isPending || !pagamentosConferidos || (!!acordoParaExcluir && acordosComParcelasPagas.has(acordoParaExcluir.id))}
+                onClick={event => { event.preventDefault(); if (acordoParaExcluir) excluirAcordo.mutate(acordoParaExcluir); }}
+              >
+                {excluirAcordo.isPending ? 'Apagando...' : 'Confirmar exclusão'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <AlertDialog open={!!alteracaoCredor} onOpenChange={(aberto) => !aberto && !alterandoCredorId && setAlteracaoCredor(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
