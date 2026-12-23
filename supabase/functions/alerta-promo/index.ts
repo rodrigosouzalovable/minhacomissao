@@ -2,6 +2,7 @@
 // Actions: buscar | postar {id} | postar_proximo | status_ml
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'https://esm.sh/zod@3.23.8';
+import { ofertaManualSchema, linhaOfertaManual, diagnosticarML } from './oferta-manual.ts';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { filtrarOfertas, descontoPct, linkAfiliado, imagemGrande, montarMensagem, type ProdutoML } from './mensagem.ts';
 
@@ -13,6 +14,7 @@ const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: 
 const db = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
 const Body = z.discriminatedUnion('acao', [
+  ofertaManualSchema,
   z.object({ acao: z.literal('buscar') }),
   z.object({ acao: z.literal('postar'), id: z.string().uuid() }),
   z.object({ acao: z.literal('postar_proximo') }),
@@ -36,7 +38,7 @@ async function tokenML(sb: any): Promise<string | null> {
   const form = new URLSearchParams(refresh
     ? { grant_type: 'refresh_token', client_id: cid, client_secret: sec, refresh_token: refresh }
     : { grant_type: 'client_credentials', client_id: cid, client_secret: sec });
-  const r = await fetch('https://api.mercadolibre.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: form });
+  const r = await fetch('https://api.mercadolibre.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: form, signal: AbortSignal.timeout(8000) });
   const body = await r.json().catch(() => ({}));
   if (!r.ok || !body.access_token) { console.error('ML token falhou', r.status, JSON.stringify(body).slice(0, 300)); return null; }
   await sb.from('alerta_promo_ml_token').upsert({ id: 1, access_token: body.access_token, refresh_token: body.refresh_token || refresh || null, expira_em: new Date(Date.now() + (Number(body.expires_in) || 21600) * 1000).toISOString(), updated_at: new Date().toISOString() });
@@ -116,8 +118,14 @@ Deno.serve(async (req) => {
       if (!temCred) return json({ ok: true, credenciais: false, busca_ok: false, erro: 'Falta salvar as chaves do Mercado Livre na Configuração' });
       const token = await tokenML(sb);
       if (!token) return json({ ok: true, credenciais: true, busca_ok: false, erro: 'Falta conectar a conta Mercado Livre (botão na Configuração)' });
-      const teste = await buscarML('fone bluetooth', token);
-      return json({ ok: true, credenciais: temCred, token: !!token, busca_ok: !teste.erro, erro: teste.erro || null, resultados: teste.itens.length });
+      const diagnostico = await diagnosticarML(token);
+      return json({ ok: true, credenciais: temCred, token: true, ...diagnostico });
+    }
+    if (a.acao === 'cadastrar_oferta') {
+      if (!cfg) return json({ ok: false, error: 'Configuração não encontrada' }, 400);
+      const { data, error } = await sb.from('alerta_promo_produtos').insert(linhaOfertaManual(a, cfg.aprovacao_manual)).select('id,status').single();
+      if (error) return json({ ok: false, error: 'Não foi possível salvar a oferta. Tente novamente.' }, 400);
+      return json({ ok: true, ...data });
     }
     if (a.acao === 'buscar') {
       const token = await tokenML(sb);

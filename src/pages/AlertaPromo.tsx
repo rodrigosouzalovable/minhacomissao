@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { ConexaoMercadoLivre } from "@/components/alerta-promo/ConexaoMercadoLivre";
+import { CadastroOfertaManual } from "@/components/alerta-promo/CadastroOfertaManual";
 import { Megaphone, Search, Send, Check, X, Loader2, Users, PlugZap } from "lucide-react";
 
 const brl = (v: number | null) => (v == null ? "" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
@@ -26,6 +27,14 @@ async function chamar(body: Record<string, unknown>) {
 export default function AlertaPromo() {
   const qc = useQueryClient();
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [diagnostico, setDiagnostico] = useState<any>(null);
+  const testarML = async () => {
+    setOcupado("ml");
+    setDiagnostico(null);
+    try { setDiagnostico(await chamar({ acao: "status_ml" })); }
+    catch (e: any) { toast.error(e.message); }
+    finally { setOcupado(null); }
+  };
 
   const cfgQ = useQuery({
     queryKey: ["alerta-promo-config"],
@@ -125,7 +134,7 @@ export default function AlertaPromo() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" disabled={!!ocupado} onClick={() => acao("ml", { acao: "status_ml" }, (d) => d.busca_ok ? `Mercado Livre conectado (${d.resultados} resultados de teste)` : `Mercado Livre não respondeu: ${d.erro || "sem acesso"}`)}>
+            <Button variant="outline" disabled={!!ocupado} onClick={testarML}>
               <PlugZap className="h-4 w-4 mr-2" />Testar Mercado Livre
             </Button>
             <Button disabled={!!ocupado} onClick={() => acao("buscar", { acao: "buscar" }, (d) => `${d.novos} novas ofertas${d.erros?.length ? ` (${d.erros.length} buscas falharam)` : ""}`)}>
@@ -133,6 +142,12 @@ export default function AlertaPromo() {
             </Button>
           </div>
         </div>
+
+        {diagnostico && <Card role="status"><CardHeader><CardTitle>Diagnóstico Mercado Livre</CardTitle><CardDescription>Conectar a conta não garante acesso à busca ou aos preços de produtos de terceiros.</CardDescription></CardHeader><CardContent className="space-y-3">
+          {diagnostico.consultas?.map((c: any) => <div key={c.nome} className="rounded-md border p-3"><div className="flex items-center justify-between gap-2"><span className="font-medium">{c.nome}</span><Badge variant={c.liberado ? "default" : "outline"}>{c.liberado ? "Liberado" : c.status === 0 ? "Inconclusivo" : "Não liberado"}</Badge></div><p className="text-sm text-muted-foreground mt-1">{c.mensagem}</p></div>)}
+          {!diagnostico.consultas && <p>{diagnostico.erro}</p>}
+          {diagnostico.consultas && <p className="text-sm text-muted-foreground">{diagnostico.busca_ok ? "Busca geral respondeu nesta verificação." : "A busca geral não está disponível nesta verificação. Você pode cadastrar ofertas manualmente."} Catálogo e destaques não garantem preço atual nem desconto. Nenhum produto foi cadastrado ou postado pelo teste.</p>}
+        </CardContent></Card>}
 
         <Tabs defaultValue={new URLSearchParams(window.location.search).has("code") ? "config" : "fila"}>
           <TabsList>
@@ -146,6 +161,7 @@ export default function AlertaPromo() {
           <TabsContent value="postados"><Lista itens={por("postado")} /></TabsContent>
           <TabsContent value="config">
             <ConexaoMercadoLivre />
+            <div className="mb-4"><CadastroOfertaManual /></div>
             {form && (
               <Card>
                 <CardHeader><CardTitle>Grupo e regras</CardTitle><CardDescription>Escolha o WhatsApp admin, o grupo e o que buscar.</CardDescription></CardHeader>
