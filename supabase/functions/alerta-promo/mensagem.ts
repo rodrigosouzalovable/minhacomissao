@@ -25,7 +25,13 @@ export function filtrarOfertas(itens: ProdutoML[], descontoMinimo: number, preco
 export function linkAfiliado(permalink: string, parametros?: string | null): string {
   const p = String(parametros || '').trim().replace(/^[?&]+/, '');
   if (!p) return permalink;
-  return permalink + (permalink.includes('?') ? '&' : '?') + p;
+  const url = new URL(permalink);
+  const params = new URLSearchParams(p);
+  for (const chave of ['matt_word', 'matt_tool']) {
+    const valor = params.get(chave);
+    if (valor) url.searchParams.set(chave, valor);
+  }
+  return url.toString();
 }
 
 /** Large product image (ML thumbnails come in a small "-I" size). */

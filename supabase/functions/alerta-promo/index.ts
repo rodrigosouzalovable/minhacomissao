@@ -4,18 +4,18 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'https://esm.sh/zod@3.23.8';
 import { ofertaManualSchema, linhaOfertaManual, diagnosticarML } from './oferta-manual.ts';
 import { requireCaller } from '../_shared/auth-guard.ts';
-import { filtrarOfertas, descontoPct, linkAfiliado, imagemGrande, montarMensagem, type ProdutoML } from './mensagem.ts';
+import { linkAfiliado, montarMensagem } from './mensagem.ts';
+import { authenticateCronRequest } from '../_shared/cron-auth.ts';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2.121.0/cors';
+import { ACTOR, apify, entradaApify, chaveHorario, recolherBusca, horarioBuscaEconomica, consumoApify } from './automacao.ts';
 
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
-};
+const cors = corsHeaders;
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
 const db = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
 const Body = z.discriminatedUnion('acao', [
   ofertaManualSchema,
-  z.object({ acao: z.literal('buscar') }),
+  z.object({ acao: z.literal('buscar'), teste: z.boolean().optional() }),
   z.object({ acao: z.literal('postar'), id: z.string().uuid() }),
   z.object({ acao: z.literal('postar_proximo') }),
   z.object({ acao: z.literal('status_ml') }),
@@ -45,49 +45,55 @@ async function tokenML(sb: any): Promise<string | null> {
   return body.access_token;
 }
 
-async function buscarML(q: string, token: string | null): Promise<{ itens: ProdutoML[]; erro?: string }> {
-  const url = `https://api.mercadolibre.com/sites/MLB/search?q=${encodeURIComponent(q)}&limit=50`;
-  const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  const txt = await r.text();
-  if (!r.ok) return { itens: [], erro: `${r.status}: ${txt.slice(0, 200)}` };
-  try { return { itens: JSON.parse(txt).results || [] }; } catch { return { itens: [], erro: 'resposta inválida' }; }
-}
-
-async function postar(sb: any, cfg: any, p: any) {
+async function prepararPostagem(sb: any, cfg: any, p: any) {
   if (!cfg.instance_id || !cfg.grupo_jid) throw new Error('Configure a instância e o grupo primeiro');
   const { data: inst } = await sb.from('user_whatsapp_instances').select('server_url, instance_token').eq('id', cfg.instance_id).maybeSingle();
   if (!inst?.server_url || !inst?.instance_token) throw new Error('Instância sem conexão configurada');
   const base = String(inst.server_url).replace(/\/+$/, '');
+  if (!/^\d+@g\.us$/.test(cfg.grupo_jid)) throw new Error('Destino não é um grupo válido');
+  const params = new URLSearchParams(cfg.afiliado_parametros || '');
+  if (!p.link_afiliado && (!params.get('matt_word') || !params.get('matt_tool'))) throw new Error('Configure os parâmetros reais de afiliado antes de postar');
   const link = p.link_afiliado || linkAfiliado(p.permalink, cfg.afiliado_parametros);
+  const u = new URL(link);
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || !(u.hostname === 'meli.la' || u.hostname === 'mercadolivre.com.br' || u.hostname.endsWith('.mercadolivre.com.br'))) throw new Error('Link de oferta inválido');
   const texto = p.mensagem || montarMensagem({ titulo: p.titulo, preco: Number(p.preco), preco_original: p.preco_original ? Number(p.preco_original) : null, desconto: p.desconto, full: p.full_envio, frete_gratis: p.frete_gratis, link });
   const payload = p.imagem
     ? { endpoint: '/send/media', body: { number: cfg.grupo_jid, type: 'image', file: p.imagem, text: texto } }
     : { endpoint: '/send/text', body: { number: cfg.grupo_jid, text: texto } };
-  const r = await fetch(base + payload.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', token: inst.instance_token }, body: JSON.stringify(payload.body) });
+  return { base, inst, payload, link, texto };
+}
+
+async function postar(sb: any, p: any, preparado: Awaited<ReturnType<typeof prepararPostagem>>) {
+  const { base, inst, payload, link, texto } = preparado;
+  const r = await fetch(base + payload.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', token: inst.instance_token }, body: JSON.stringify(payload.body), signal: AbortSignal.timeout(15000) });
   const resp = await r.text();
   if (!r.ok || /disconnected|not connected|"error"/i.test(resp)) {
     await sb.from('alerta_promo_produtos').update({ erro: resp.slice(0, 300) }).eq('id', p.id);
     throw new Error(/disconnected|not connected/i.test(resp) ? 'WhatsApp do grupo desconectado' : 'Falha ao enviar ao grupo');
   }
-  await sb.from('alerta_promo_produtos').update({ status: 'postado', postado_em: new Date().toISOString(), erro: null, link_afiliado: link, mensagem: texto }).eq('id', p.id);
+  const { error } = await sb.from('alerta_promo_produtos').update({ status: 'postado', postado_em: new Date().toISOString(), erro: null, link_afiliado: link, mensagem: texto }).eq('id', p.id);
+  if (error) throw new Error('Envio aceito, mas registro inconclusivo; confira o grupo sem reenviar');
 }
 
-async function postadosHoje(sb: any): Promise<number> {
-  const hojeBrt = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
-  const { count } = await sb.from('alerta_promo_produtos').select('id', { count: 'exact', head: true }).eq('status', 'postado').gte('postado_em', `${hojeBrt}T03:00:00Z`);
-  return count || 0;
+async function recolherPendentes(sb: any, cfg: any) {
+  const { data, error } = await sb.from('alerta_promo_execucoes').select('*').eq('tipo', 'buscar').eq('estado', 'reservado').not('run_id', 'is', null).order('created_at').limit(3);
+  if (error) throw new Error('Não foi possível consultar buscas em andamento');
+  for (const e of data || []) await recolherBusca(sb, cfg, e);
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-  const caller = await requireCaller(req, { user: 'admin', scheduler: true, corsHeaders: cors });
+  const managed = authenticateCronRequest(req) === null;
+  const caller = managed ? { kind: 'scheduler' } : await requireCaller(req, { user: 'admin', scheduler: false, corsHeaders: cors });
   if (caller instanceof Response) return caller;
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return json({ ok: false, error: parsed.error.flatten().fieldErrors }, 400);
+  if (managed && !['buscar', 'postar_proximo'].includes(parsed.data.acao)) return json({ ok: false, error: 'Ação não permitida ao agendamento' }, 403);
   const sb = db();
   const { data: cfg } = await sb.from('alerta_promo_config').select('*').eq('id', 1).single();
   try {
     const a = parsed.data;
+    if (!cfg) throw new Error('Configuração não encontrada');
     if (a.acao === 'credenciais_status') {
       const { t, cid, sec } = await credML(sb);
       return json({ ok: true, client_id: cid || null, tem_secret: !!sec, redirect_uri: t?.redirect_uri || null, credenciais_em: t?.credenciais_em || null, conectado: !!t?.refresh_token, expira_em: t?.expira_em || null });
@@ -128,37 +134,60 @@ Deno.serve(async (req) => {
       return json({ ok: true, ...data });
     }
     if (a.acao === 'buscar') {
-      const token = await tokenML(sb);
-      let novos = 0; const erros: string[] = [];
-      for (const q of (cfg.buscas || []).slice(0, 15)) {
-        const { itens, erro } = await buscarML(q, token);
-        if (erro) { erros.push(`${q}: ${erro}`); continue; }
-        const ofertas = filtrarOfertas(itens, cfg.desconto_minimo, cfg.preco_maximo).slice(0, 10);
-        if (!ofertas.length) continue;
-        const rows = ofertas.map((i) => ({
-          ml_id: i.id, titulo: i.title.slice(0, 200), preco: i.price, preco_original: i.original_price ?? null,
-          desconto: descontoPct(i.price, i.original_price), imagem: imagemGrande(i.thumbnail), permalink: i.permalink,
-          frete_gratis: !!i.shipping?.free_shipping, full_envio: i.shipping?.logistic_type === 'fulfillment', busca: q,
-          status: cfg.aprovacao_manual ? 'pendente' : 'aprovado',
-        }));
-        const { data } = await sb.from('alerta_promo_produtos').upsert(rows, { onConflict: 'ml_id', ignoreDuplicates: true }).select('id');
-        novos += data?.length || 0;
+      if (!cfg.ativo) return json({ ok: true, novos: 0, skipped: 'inativo' });
+      if (managed && !horarioBuscaEconomica()) return json({ ok: true, novos: 0, skipped: 'horario_economico' });
+      await recolherPendentes(sb, cfg);
+      const input = entradaApify(cfg, !managed && a.teste === true);
+      const uso = consumoApify(await apify('/users/me/usage/monthly'));
+      // Keep a margin for dataset reads/storage; count pending runs as well.
+      const { data: pendentes, error: pendError } = await sb.from('alerta_promo_execucoes').select('custo_reservado').eq('tipo', 'buscar').eq('estado', 'reservado');
+      if (pendError) throw new Error('Orçamento inconclusivo');
+      const reserva = 0.10;
+      if (uso + (pendentes || []).reduce((n: number, e: any) => n + Number(e.custo_reservado), 0) + reserva > Math.min(Number(cfg.apify_teto_mensal), 5) - 0.10)
+        return json({ ok: true, novos: 0, skipped: 'teto_credito_apify' });
+      const { data: r, error } = await sb.rpc('alerta_promo_reservar', { p_tipo: 'buscar', p_chave: chaveHorario('buscar'), p_custo: reserva });
+      if (error) throw new Error('Não foi possível reservar orçamento');
+      if (r.skipped) return json({ ok: true, novos: 0, ...r });
+      try {
+        const { data: run } = await apify(`/acts/${ACTOR}/runs?waitForFinish=60&timeout=120&maxTotalChargeUsd=0.10`, input);
+        if (!run?.id) throw new Error('Apify não confirmou a busca; não repetir automaticamente');
+        const { error: writeError } = await sb.from('alerta_promo_execucoes').update({ run_id: run.id, dataset_id: run.defaultDatasetId }).eq('id', r.execucao.id);
+        if (writeError) throw new Error('Busca iniciada, mas registro inconclusivo; não repetir');
+        const resultado = await recolherBusca(sb, cfg, { ...r.execucao, run_id: run.id });
+        return json({ ok: true, ...resultado, busca: input.searchTerms[0] });
+      } catch (e) {
+        // An uncertain accepted request remains reserved; never start a replacement run.
+        await sb.from('alerta_promo_execucoes').update({ detalhe: e instanceof Error ? e.message : String(e) }).eq('id', r.execucao.id);
+        throw e;
       }
-      return json({ ok: true, novos, erros });
     }
-    if (a.acao === 'postar') {
-      const { data: p } = await sb.from('alerta_promo_produtos').select('*').eq('id', a.id).maybeSingle();
-      if (!p) return json({ ok: false, error: 'Produto não encontrado' }, 404);
-      await postar(sb, cfg, p);
-      return json({ ok: true });
+    if (a.acao === 'postar' || a.acao === 'postar_proximo') {
+      if (!cfg.ativo) return json({ ok: true, skipped: 'inativo' });
+      const horaBrt = new Date(Date.now() - 3 * 3600000).getUTCHours();
+      if (managed && (horaBrt < 9 || horaBrt > 20)) return json({ ok: true, skipped: 'fora_do_horario' });
+      await recolherPendentes(sb, cfg);
+      let query = sb.from('alerta_promo_produtos').select('*').eq('status', 'aprovado').order('desconto', { ascending: false }).order('created_at').order('id').limit(1);
+      if (a.acao === 'postar') query = query.eq('id', a.id);
+      const { data: candidato, error: consultaErro } = await query.maybeSingle();
+      if (consultaErro) throw new Error('Não foi possível consultar a oferta');
+      if (!candidato) return json({ ok: true, skipped: 'sem_oferta_aprovada' });
+      // All local/config checks happen before claiming any product or daily slot.
+      const preparado = await prepararPostagem(sb, cfg, candidato);
+      const { data: r, error } = await sb.rpc('alerta_promo_reservar', { p_tipo: 'postar', p_chave: chaveHorario('postar'), p_produto: candidato.id });
+      if (error) throw new Error('Não foi possível reservar a postagem');
+      if (r.skipped) return json({ ok: true, ...r });
+      try {
+        await postar(sb, r.produto, preparado);
+        await sb.from('alerta_promo_execucoes').update({ estado: 'concluido' }).eq('id', r.execucao.id);
+        return json({ ok: true, postado: r.produto.id });
+      } catch (e) {
+        const detalhe = e instanceof Error ? e.message : String(e);
+        await sb.from('alerta_promo_execucoes').update({ estado: 'incerto', detalhe }).eq('id', r.execucao.id);
+        await sb.from('alerta_promo_produtos').update({ status: 'conferir', erro: detalhe + '; confira o grupo antes de reenviar' }).eq('id', r.produto.id);
+        throw e;
+      }
     }
-    // postar_proximo: used by the automatic routine; respects active flag and daily cap.
-    if (!cfg.ativo) return json({ ok: true, skipped: 'inativo' });
-    if ((await postadosHoje(sb)) >= cfg.max_posts_dia) return json({ ok: true, skipped: 'limite_diario' });
-    const { data: prox } = await sb.from('alerta_promo_produtos').select('*').eq('status', 'aprovado').order('desconto', { ascending: false }).limit(1).maybeSingle();
-    if (!prox) return json({ ok: true, skipped: 'fila_vazia' });
-    await postar(sb, cfg, prox);
-    return json({ ok: true, postado: prox.id });
+    return json({ ok: false, error: 'Ação não implementada' }, 400);
   } catch (e) {
     return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 200);
   }

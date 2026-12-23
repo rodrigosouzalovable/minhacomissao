@@ -1,0 +1,1 @@
+ALTER POLICY alerta_promo_execucoes_admin ON public.alerta_promo_execucoes USING ((select public.has_role((select auth.uid()),'admin')));

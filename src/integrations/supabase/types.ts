@@ -747,6 +747,7 @@ export type Database = {
       alerta_promo_config: {
         Row: {
           afiliado_parametros: string | null
+          apify_teto_mensal: number
           aprovacao_manual: boolean
           ativo: boolean
           buscas: string[]
@@ -762,6 +763,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           afiliado_parametros?: string | null
+          apify_teto_mensal?: number
           aprovacao_manual?: boolean
           ativo?: boolean
           buscas?: string[]
@@ -776,6 +778,7 @@ export type Database = {
         }
         Update: {
           afiliado_parametros?: string | null
+          apify_teto_mensal?: number
           aprovacao_manual?: boolean
           ativo?: boolean
           buscas?: string[]
@@ -789,6 +792,54 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      alerta_promo_execucoes: {
+        Row: {
+          chave: string
+          created_at: string
+          custo_reservado: number
+          dataset_id: string | null
+          detalhe: string | null
+          estado: string
+          id: string
+          produto_id: string | null
+          run_id: string | null
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          chave: string
+          created_at?: string
+          custo_reservado?: number
+          dataset_id?: string | null
+          detalhe?: string | null
+          estado?: string
+          id?: string
+          produto_id?: string | null
+          run_id?: string | null
+          tipo: string
+        }
+        Update: {
+          chave?: string
+          created_at?: string
+          custo_reservado?: number
+          dataset_id?: string | null
+          detalhe?: string | null
+          estado?: string
+          id?: string
+          produto_id?: string | null
+          run_id?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alerta_promo_execucoes_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "alerta_promo_produtos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       alerta_promo_ml_token: {
         Row: {
@@ -14564,6 +14615,15 @@ export type Database = {
       admin_definir_equipe_ume: {
         Args: { _equipe: string; _user_id: string }
         Returns: undefined
+      }
+      alerta_promo_reservar: {
+        Args: {
+          p_chave: string
+          p_custo?: number
+          p_produto?: string
+          p_tipo: string
+        }
+        Returns: Json
       }
       alterar_credor_acordo: {
         Args: { p_acordo_id: string; p_novo_credor: string }

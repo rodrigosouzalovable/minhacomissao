@@ -110,7 +110,7 @@ export default function AlertaPromo() {
               <Input placeholder="Link de afiliado (meli.la/...)" defaultValue={p.link_afiliado || ""} className="h-8 text-xs"
                 onBlur={async (e) => { if (e.target.value !== (p.link_afiliado || "")) { await supabase.from("alerta_promo_produtos").update({ link_afiliado: e.target.value || null }).eq("id", p.id); qc.invalidateQueries({ queryKey: ["alerta-promo-produtos"] }); } }} />
               {p.status === "pendente" && <Button size="sm" variant="outline" onClick={() => mudarStatus(p.id, "aprovado")}><Check className="h-4 w-4 mr-1" />Aprovar</Button>}
-              <Button size="sm" disabled={ocupado === p.id} onClick={() => acao(p.id, { acao: "postar", id: p.id }, () => "Oferta enviada ao grupo")}>
+              <Button size="sm" disabled={ocupado === p.id || p.status !== "aprovado"} onClick={() => acao(p.id, { acao: "postar", id: p.id }, (d) => d.skipped ? `Não enviado: ${d.skipped}` : "Oferta aceita pelo WhatsApp do grupo")}>
                 {ocupado === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4 mr-1" />}Postar agora
               </Button>
               <Button size="sm" variant="ghost" onClick={() => mudarStatus(p.id, "descartado")}><X className="h-4 w-4" /></Button>
@@ -137,7 +137,7 @@ export default function AlertaPromo() {
             <Button variant="outline" disabled={!!ocupado} onClick={testarML}>
               <PlugZap className="h-4 w-4 mr-2" />Testar Mercado Livre
             </Button>
-            <Button disabled={!!ocupado} onClick={() => acao("buscar", { acao: "buscar" }, (d) => `${d.novos} novas ofertas${d.erros?.length ? ` (${d.erros.length} buscas falharam)` : ""}`)}>
+            <Button disabled={!!ocupado} onClick={() => acao("buscar", { acao: "buscar" }, (d) => d.skipped ? `Busca não iniciada: ${d.skipped}` : d.pendente ? "Busca em andamento na Apify; será recolhida no próximo horário" : `${d.novos} novas ofertas · ${d.busca || "Apify"}`)}>
               {ocupado === "buscar" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Search className="h-4 w-4 mr-2" />}Buscar ofertas agora
             </Button>
           </div>
@@ -149,16 +149,20 @@ export default function AlertaPromo() {
           {diagnostico.consultas && <p className="text-sm text-muted-foreground">{diagnostico.busca_ok ? "Busca geral respondeu nesta verificação." : "A busca geral não está disponível nesta verificação. Você pode cadastrar ofertas manualmente."} Catálogo e destaques não garantem preço atual nem desconto. Nenhum produto foi cadastrado ou postado pelo teste.</p>}
         </CardContent></Card>}
 
+        <Card><CardHeader><CardTitle>Automação econômica · Apify</CardTitle><CardDescription>Uma busca diária, alternando 08h30 e 17h30 (Brasília), e uma categoria por vez. Até 48 resultados por busca, com filtro de desconto e sem repetir ofertas postadas.</CardDescription></CardHeader><CardContent className="text-sm text-muted-foreground space-y-2"><p>Teto de buscas: US$ {Number(cfgQ.data?.apify_teto_mensal ?? 5).toFixed(2)}/mês. O consumo da conta Apify também é conferido antes de iniciar; ao chegar perto do teto, as buscas param.</p><p>Postagens: uma por hora, das 09h às 20h, respeitando o máximo diário e a aprovação configurada. A chave de postagem automática pausa buscas e envios.</p><p>Links incluem seus parâmetros salvos. A atribuição de comissão depende das regras do Mercado Livre; copiar parâmetros não comprova comissão.</p></CardContent></Card>
+
         <Tabs defaultValue={new URLSearchParams(window.location.search).has("code") ? "config" : "fila"}>
           <TabsList>
             <TabsTrigger value="fila">Aguardando ({por("pendente").length})</TabsTrigger>
             <TabsTrigger value="aprovados">Aprovados ({por("aprovado").length})</TabsTrigger>
             <TabsTrigger value="postados">Postados ({por("postado").length})</TabsTrigger>
+            <TabsTrigger value="conferir">Conferir ({por("conferir").length + por("enviando").length})</TabsTrigger>
             <TabsTrigger value="config">Configuração</TabsTrigger>
           </TabsList>
           <TabsContent value="fila"><Lista itens={por("pendente")} /></TabsContent>
           <TabsContent value="aprovados"><Lista itens={por("aprovado")} /></TabsContent>
           <TabsContent value="postados"><Lista itens={por("postado")} /></TabsContent>
+          <TabsContent value="conferir"><p className="text-sm text-muted-foreground mb-3">Envios em andamento ou inconclusivos. Confira o grupo antes de qualquer nova tentativa; não há reenvio automático.</p><Lista itens={[...por("conferir"), ...por("enviando")]} /></TabsContent>
           <TabsContent value="config">
             <ConexaoMercadoLivre />
             <div className="mb-4"><CadastroOfertaManual /></div>

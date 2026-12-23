@@ -2423,6 +2423,20 @@
       "when": 1797972734433,
       "tag": "0345_ume_v3_vinculo_quebra_confirmados",
       "breakpoints": true
+    },
+    {
+      "idx": 346,
+      "version": "7",
+      "when": 1798062120013,
+      "tag": "0346_alerta_promo_automacao_segura",
+      "breakpoints": true
+    },
+    {
+      "idx": 347,
+      "version": "7",
+      "when": 1798062177914,
+      "tag": "0347_alerta_promo_rls_consulta_unica",
+      "breakpoints": true
     }
   ]
 }

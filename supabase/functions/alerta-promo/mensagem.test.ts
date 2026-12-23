@@ -18,6 +18,10 @@ Deno.test('filtra por desconto mínimo e preço máximo', () => {
 
 Deno.test('link de afiliado acrescenta parâmetros', () => {
   assertEquals(linkAfiliado('https://ml.com/p', 'matt_word=alertadepromo'), 'https://ml.com/p?matt_word=alertadepromo');
-  assertEquals(linkAfiliado('https://ml.com/p?x=1', '?a=b'), 'https://ml.com/p?x=1&a=b');
+  assertEquals(linkAfiliado('https://ml.com/p?x=1', '?matt_tool=123'), 'https://ml.com/p?x=1&matt_tool=123');
   assertEquals(linkAfiliado('https://ml.com/p', ''), 'https://ml.com/p');
+});
+
+Deno.test('parâmetros não copiam referência de outro produto nem ficam depois do fragmento', () => {
+  assertEquals(linkAfiliado('https://ml.com/p?matt_word=antigo#ficha', 'matt_word=novo&matt_tool=123&ref=produto-antigo'), 'https://ml.com/p?matt_word=novo&matt_tool=123#ficha');
 });
