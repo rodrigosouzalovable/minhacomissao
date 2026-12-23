@@ -1,8 +1,8 @@
-import { propostaAtualIago, conduzirNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
+import { propostaAtualIago, conduzirNegociacao, orientarDesbloqueioNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { TETO_IAGO, escolhaAcimaTetoIago, textoAcima10x, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
-import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes } from './negociacao-data.ts';
+import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes, correcaoPagamentoVista, aceiteNegociacao } from './negociacao-data.ts';
 import { esperaHumanaProtegida, registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
 import { perguntaSobreGolpe, respostaLinkOficial } from '../_shared/iago-link-oficial.ts';
 import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
@@ -1594,7 +1594,9 @@ Deno.serve(async (req) => {
 
     const acolhimentoBotao = acolhimentoBotaoAtendente(textoAtual, modoCaixaPadrao);
     const orientacaoBloqueio = modoCaixaPadrao && !modoVendas && !modoAquecimento && !credorAmbiguo && imagemCtx?.classificacao !== 'comprovante'
-      ? respostaRelatoBloqueio(textoAtual, credorCaixa || '') : null;
+      ? respostaRelatoBloqueio(textoAtual, credorCaixa || '')
+        || (aceiteNegociacao(textoAtual) && termosEntregues(historico, ctxAnterior.resumo_negociacao || null, ctxAnterior.termos_negociacao || null, hojeSP())
+          ? null : orientarDesbloqueioNegociacao(entradasTurnoPix(historico, textoAtual))) : null;
     const resultado = orientacaoBloqueio
       ? { mensagens: [orientacaoBloqueio], escalar: false, motivo: 'relato de possível bloqueio do aparelho; orientação sem aceite financeiro' }
       : dadosPropostaBotao
@@ -1722,12 +1724,13 @@ Deno.serve(async (req) => {
     // Dúvida, reclamação ou outro pedido no meio da negociação: responde ao que foi dito,
     // guarda as condições pendentes e não repete a pergunta de data/confirmação.
     const conversaLivre = !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
-      && assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro';
+      && assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro' && !correcaoPagamentoVista(turnoNegociacao, escolha);
     if (orientacaoBloqueio) {
       // A device complaint is never a payment choice, date, or financial acceptance.
       escalar = false; escalouPorDuvida = false;
-      etapaNova = etapaAnterior;
-      entradaPendente = ctxAnterior.entrada_pendente || null;
+      etapaNova = escolhaTurno && escolhaTurno !== escolhaAnterior ? 'aguardando_data' : etapaAnterior;
+      dataAcordada = dataClienteAnterior;
+      entradaPendente = escolhaTurno && escolhaTurno !== escolhaAnterior ? null : ctxAnterior.entrada_pendente || null;
       termosPendentes = ctxAnterior.termos_negociacao || null;
       mensagens = [orientacaoBloqueio];
     } else if (conversaLivre) {
@@ -2042,11 +2045,11 @@ Deno.serve(async (req) => {
         ultimo_envio_ia: new Date(Date.now() + 2000).toISOString(),
         ultimo_motivo: motivo || null,
         proposta_enviada: propostaEnviada,
-        opcao_escolhida: orientacaoBloqueio ? ctxAnterior.opcao_escolhida || null : escolha || null,
+        opcao_escolhida: orientacaoBloqueio ? escolhaTurno || ctxAnterior.opcao_escolhida || null : escolha || null,
         data_pagamento: dataAcordada,
         entrada_pendente: entradaPendente,
-        termos_negociacao: orientacaoBloqueio ? ctxAnterior.termos_negociacao || null : termosPendentes && (conversaLivre || novosIds.length > 0) ? termosPendentes : null,
-        resumo_negociacao: orientacaoBloqueio ? ctxAnterior.resumo_negociacao || null : termosPendentes && etapaNova === 'confirmar_entrada' && !conversaLivre && novosIds.length > 0 ? mensagens[0] : conversaLivre ? ctxAnterior.resumo_negociacao || null : null,
+        termos_negociacao: orientacaoBloqueio ? escolhaTurno && escolhaTurno !== escolhaAnterior ? null : ctxAnterior.termos_negociacao || null : termosPendentes && (conversaLivre || novosIds.length > 0) ? termosPendentes : null,
+        resumo_negociacao: orientacaoBloqueio ? escolhaTurno && escolhaTurno !== escolhaAnterior ? null : ctxAnterior.resumo_negociacao || null : termosPendentes && etapaNova === 'confirmar_entrada' && !conversaLivre && novosIds.length > 0 ? mensagens[0] : conversaLivre ? ctxAnterior.resumo_negociacao || null : null,
         reperguntou_data: reperguntouData,
         nome_informado: nomeInformado || (estado.contexto || {}).nome_informado || null,
         nome_pedido: nomePedido || precisaPerguntarNome,

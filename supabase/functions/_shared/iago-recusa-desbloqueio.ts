@@ -3,7 +3,16 @@ const norm = (t: string) => String(t || '').toLowerCase().normalize('NFD').repla
 
 export function ehPerguntaDesbloqueio(texto: string): boolean {
   const t = norm(texto);
-  return /desbloque|desbloqueio|liberar (o |meu )?(celular|aparelho|telefone)|(celular|aparelho|telefone) (esta |ta |continua )?bloquead/.test(t);
+  return /desbloque|desbloqueio|liber(?:ar|a|am|acao) (o |meu )?(celular|aparelho|telefone)|(celular|aparelho|telefone) (esta |ta |continua )?bloquead/.test(t);
+}
+
+/** A declared payment for unlocking is not itself a question or a conditional acceptance. */
+export function ehDuvidaDesbloqueio(texto: string): boolean {
+  if (!ehPerguntaDesbloqueio(texto)) return false;
+  const t = norm(texto);
+  const declaracao = /\b(?:consigo|quero|vou|posso|pode) pagar\b|^hoje (?:para|pra) (?:liberar|desbloquear)/.test(t);
+  const pergunta = /\?|\b(?:se eu|quando|como|quanto tempo|vcs|voces)\b/.test(t);
+  return !declaracao || pergunta;
 }
 
 export const RESPOSTA_DESBLOQUEIO =

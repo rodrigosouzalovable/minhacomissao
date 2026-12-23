@@ -1128,7 +1128,7 @@ export function classificarDataPagamento(texto: string): DataPagamento {
 export function detectarEscolha(texto: string): string {
   const t = norm(texto).replace(/\s+/g, ' ').trim();
   if (!t) return '';
-  if (/(a vista|avista|pagar tudo|valor total de uma vez|de uma vez)/.test(t)) return 'à vista';
+  if (/(a vista|avista|pagar tudo|pagar (?:todo o |o )?(?:valor (?:total|todo)|total|todo o valor)|pagar todo o valor|valor total de uma vez|de uma vez)/.test(t)) return 'à vista';
   const m = t.match(/\b(\d{1,2})\s*(x|vezes|parcelas?|parcelado em)\b/) || t.match(/\b(\d{1,2})\s*parcelas? de\b/);
   if (m) {
     const n = Number(m[1]);

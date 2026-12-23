@@ -1,8 +1,9 @@
+import { ehDuvidaDesbloqueio } from '../_shared/iago-recusa-desbloqueio.ts';
 import { planoAcordoIago, fmt } from '../_shared/iago-acordo-auto.ts';
 import type { PropostaPrevia } from '../_shared/proposta-previa.ts';
 import { TETO_IAGO } from '../_shared/limite-negociacao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
-import { decidirNegociacaoData, aceiteNegociacao, recusaNegociacao } from './negociacao-data.ts';
+import { decidirNegociacaoData, aceiteNegociacao, recusaNegociacao, correcaoPagamentoVista } from './negociacao-data.ts';
 
 /** A campaign's cash price is usable only when its installment totals prove the same rule.
  * Finance rechecks this principal against the creditor before any financial POST. */
@@ -19,12 +20,15 @@ export function propostaAtualIago(previa: PropostaPrevia | null, hoje: string, p
   return { ...previa, valorAvista, valorAvistaNumero: principal, parcelas, texto };
 }
 
+export const orientarDesbloqueioNegociacao = (textos: string[]): string | null => textos.some(ehDuvidaDesbloqueio)
+  ? 'Sim, a liberação acontece após a confirmação do pagamento. Mantenha o celular conectado ao Wi-Fi e com o chip inserido.' : null;
+
 export type TermosNegociacao = { escolha: string; data: string; total: number; valores: number[] };
 const mesmosTermos = (a: TermosNegociacao | null, b: TermosNegociacao) => !!a && a.escolha === b.escolha && a.data === b.data && a.total === b.total && JSON.stringify(a.valores) === JSON.stringify(b.valores);
 export const aceiteHojeNegociacao = (texto: string) => {
   const t = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   return !recusaNegociacao(texto) && !/\b(nao|mas|porem|so se|talvez|depende)\b/.test(t)
-    && (/^hoje\s+para\s+liberar[.!\s]*$/.test(t) || /\b(?:pode|vou|quero|consigo) pagar hoje\b/.test(t));
+    && (/^hoje\s+para\s+liberar[.!\s]*$/.test(t) || /\b(?:pode|vou|quero|consigo) pagar (?:(?:todo o valor|o valor total|tudo|a vista) )?hoje\b/.test(t));
 };
 
 /** Only a delivered full summary of these exact terms authorizes closing. */
@@ -33,8 +37,10 @@ export function conduzirNegociacao(args: {
   credor: string; anterior: string | null; principal: number; termosEnviados: TermosNegociacao | null;
 }) {
   const { textos, hoje, escolha, etapa, pendente, credor, anterior, principal, termosEnviados } = args;
+  const orientacao = orientarDesbloqueioNegociacao(textos);
+  if (orientacao && !(termosEnviados && aceiteNegociacao(textos.at(-1) || ''))) return { decisao: { acao: 'responder' as const, data: null, mensagem: orientacao }, termos: null };
   const decisao = decidirNegociacaoData(textos, hoje, escolha, etapa, pendente, credor, anterior || (etapa === 'confirmar_entrada' ? pendente : null));
-  if (!decisao.data) return { decisao, termos: null };
+  if (!decisao.data) return { decisao: correcaoPagamentoVista(textos, escolha) ? { ...decisao, mensagem: `É pagamento único, não parcelado. ${decisao.mensagem}` } : decisao, termos: null };
   const plano = planoAcordoIago(escolha, principal, decisao.data, hoje);
   if (!plano.ok) return { decisao: { acao: 'conferir' as const, data: null, mensagem: '' }, termos: null };
   const termos: TermosNegociacao = { escolha, data: decisao.data, total: plano.total, valores: plano.valores };
@@ -46,7 +52,7 @@ export function conduzirNegociacao(args: {
   const parcelas = plano.parcelas === 1 ? `à vista por ${fmt(plano.total)}`
     : `${plano.parcelas} parcelas mensais de ${fmt(plano.valores[0])}${plano.valores.at(-1) !== plano.valores[0] ? `, com a última de ${fmt(plano.valores.at(-1)!)}` : ''}, total de ${fmt(plano.total)}`;
   return { decisao: { acao: 'confirmar' as const, data: termos.data,
-    mensagem: `Sua negociação fica em ${parcelas}, com o primeiro pagamento em ${termos.data.split('-').reverse().join('/')}. Confirma essas condições para eu formalizar o acordo e enviar o boleto/PIX?` }, termos };
+    mensagem: `${correcaoPagamentoVista(textos, escolha) ? 'É pagamento único, não parcelado. ' : ''}Sua negociação fica em ${parcelas}, com ${plano.parcelas === 1 ? 'pagamento único' : 'o primeiro pagamento'} em ${termos.data.split('-').reverse().join('/')}. Confirma essas condições para eu formalizar o acordo e enviar o boleto/PIX?` }, termos };
 }
 
 /** A persisted flag is insufficient: the exact full summary must exist in this negotiation. */
