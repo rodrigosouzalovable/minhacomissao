@@ -4,7 +4,7 @@
 // sem blacklist/supressão e sem campanha recente (UME 7 dias, Odres 5). Duas campanhas em paralelo,
 // uma por credor, com números separados: cada cliente recebe só o modelo Utility do seu credor.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2.121.0/cors';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { authenticateCronRequest } from '../_shared/cron-auth.ts';
 import { planoLoteTarde, saldoLoteTarde, combinarLoteTarde } from '../_shared/carteira-lote-tarde.ts';
@@ -13,7 +13,7 @@ import { dividirNumeros } from '../_shared/carteira-divisao.ts';
 import { semInstanciasSoLembrete } from '../_shared/instancias-so-lembrete.ts';
 import { ODRES_TEMPLATE_NOVO, podeUsarNovoTemplateOdres } from '../_shared/odres-template.ts';
 import { UME_TEMPLATE_NOVO, podeUsarNovoTemplateUme } from '../_shared/ume-template.ts';
-import { aguardarHorario, limitesCarteira, selecionarPorLimite, QUITACAO_UME, quitacaoUmeNoDia } from './economia.ts';
+import { aguardarHorario, limitesCarteira, selecionarPorLimite, QUITACAO_UME, quitacaoUmeNoDia, carteiraSuspensaNoDia } from './economia.ts';
 import { telefoneConstaNaCarteira } from '../_shared/identidade-ume.ts';
 
 const DONO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
@@ -58,6 +58,8 @@ Deno.serve(async (req) => {
 
   const brt = agoraBRT();
   const hoje = brt.toISOString().slice(0, 10);
+  if (carteiraSuspensaNoDia(hoje))
+    return json({ success: true, pulado: 'disparos suspensos pelo administrador em 24/12/2026; retomada em 25/12/2026', dia_brt: hoje });
   const prefixo = `${NOME} ${hoje}`;
   if (tarde15) return json({ success: true, pulado: 'lote extra das 15h desativado para economia' });
   if (!simular && !extraCredor && body?.higienizacao !== true && aguardarHorario(brt, complemento, terceiro))

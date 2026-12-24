@@ -1,5 +1,7 @@
 type Credor = 'ume' | 'odres_cred';
 type Limites = Record<Credor, number>;
+// Pausa pontual autorizada pelo proprietário; não muda os horários dos dias seguintes.
+export const carteiraSuspensaNoDia = (diaBrt: string): boolean => diaBrt === '2026-12-24';
 export function aguardarHorario(brt: Date, complemento: boolean, terceiro = false): boolean {
   const minutos = brt.getUTCHours() * 60 + brt.getUTCMinutes();
   return minutos < (terceiro ? 17 * 60 + 30 : complemento ? 12 * 60 : 8 * 60);
