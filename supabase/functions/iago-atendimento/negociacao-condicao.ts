@@ -3,7 +3,7 @@ import { planoAcordoIago, fmt } from '../_shared/iago-acordo-auto.ts';
 import type { PropostaPrevia } from '../_shared/proposta-previa.ts';
 import { TETO_IAGO } from '../_shared/limite-negociacao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
-import { decidirNegociacaoData, aceiteNegociacao, recusaNegociacao, correcaoPagamentoVista } from './negociacao-data.ts';
+import { decidirNegociacaoData, aceiteNegociacao, aceiteFormaPagamento, recusaNegociacao, correcaoPagamentoVista } from './negociacao-data.ts';
 
 /** A campaign's cash price is usable only when its installment totals prove the same rule.
  * Finance rechecks this principal against the creditor before any financial POST. */
@@ -45,7 +45,8 @@ export function conduzirNegociacao(args: {
   if (!plano.ok) return { decisao: { acao: 'conferir' as const, data: null, mensagem: '' }, termos: null };
   const termos: TermosNegociacao = { escolha, data: decisao.data, total: plano.total, valores: plano.valores };
   const ultimo = textos.at(-1) || '';
-  const aceite = !textos.some(recusaNegociacao) && (aceiteNegociacao(ultimo) || aceiteHojeNegociacao(ultimo));
+  const aceite = !textos.some(recusaNegociacao) && (aceiteNegociacao(ultimo) || aceiteHojeNegociacao(ultimo)
+    || aceiteFormaPagamento(ultimo, etapa === 'confirmar_entrada' && mesmosTermos(termosEnviados, termos)));
   if (mesmosTermos(termosEnviados, termos) && aceite) {
     return { decisao: { acao: 'fechar' as const, data: termos.data, mensagem: '' }, termos };
   }

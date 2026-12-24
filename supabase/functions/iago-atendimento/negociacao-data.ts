@@ -46,6 +46,10 @@ export async function fecharNegociacaoAutorizada<T extends { ok: boolean; motivo
   }
 }
 const CONDICIONAL = /\b(nao|mas|porem|se|depende|talvez|ainda nao|antes)\b/;
+/** A short payment-method answer accepts only a delivered current full summary. */
+export function aceiteFormaPagamento(texto: string, resumoConfirmado: boolean): boolean {
+  return resumoConfirmado && /^(?:(?:via|no|por|pelo)\s+)?(?:pix|boleto)[.!\s]*$/.test(norm(texto));
+}
 /** Plain-language acceptance, also beside a question; a negation or condition never closes. */
 export function aceiteNegociacao(texto: string): boolean {
   const t = norm(texto);

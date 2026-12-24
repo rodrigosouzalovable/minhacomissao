@@ -1,4 +1,4 @@
-import { aceiteNegociacao, recusaNegociacao } from './negociacao-data.ts';
+import { aceiteNegociacao, aceiteFormaPagamento, recusaNegociacao } from './negociacao-data.ts';
 import { dataPix, pedidoPixNoTurno } from './pix-data.ts';
 
 type Mensagem = { direcao?: string; conteudo?: string; transcricao?: string; criado_em?: string; origem_envio?: string; template_nome?: string };
@@ -14,7 +14,7 @@ export function contextoNegociacaoPix(historico: Mensagem[], turno: string[], es
     else recentes.push(m);
   }
   const saida = [...recentes].reverse().find(m => m.direcao === 'saida');
-  if (!saida || !turno.some(aceiteNegociacao) && !pedidoPixNoTurno(turno)) return null;
+  if (!saida) return null;
   let escolha = String(ctx.opcao_escolhida || '');
   if (!escolha) {
     // The client chose parceling and the assistant then explicitly restated ONE plan.
@@ -27,6 +27,8 @@ export function contextoNegociacaoPix(historico: Mensagem[], turno: string[], es
   const texto = String(saida.conteudo || '');
   const perguntaHoje = /(?:consegue|pode).*pagamento.*hoje\?/i.test(texto);
   const confirmaResumo = estado?.etapa === 'confirmar_entrada' && !!ctx.entrada_pendente && /confirma.*condicoes/i.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  if (!turno.some(aceiteNegociacao) && !pedidoPixNoTurno(turno)
+    && !aceiteFormaPagamento(turno.at(-1) || '', confirmaResumo)) return null;
   if (!perguntaHoje && !confirmaResumo) return null;
   const explicita = turno.map(t => dataPix(t, hoje, false)).filter(Boolean).at(-1);
   return { escolha, data: explicita || (perguntaHoje ? hoje : ctx.entrada_pendente) };

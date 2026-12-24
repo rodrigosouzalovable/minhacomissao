@@ -2,7 +2,7 @@ import { propostaAtualIago, conduzirNegociacao, orientarDesbloqueioNegociacao, t
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { TETO_IAGO, escolhaAcimaTetoIago, textoAcima10x, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
-import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes, correcaoPagamentoVista, aceiteNegociacao } from './negociacao-data.ts';
+import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes, correcaoPagamentoVista, aceiteNegociacao, aceiteFormaPagamento } from './negociacao-data.ts';
 import { esperaHumanaProtegida, registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
 import { perguntaSobreGolpe, respostaLinkOficial } from '../_shared/iago-link-oficial.ts';
 import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
@@ -1723,7 +1723,9 @@ Deno.serve(async (req) => {
     const dataClienteAnterior = aceitePixNegociacao?.data || dataClienteNaNegociacao(historico, hojeSP());
     // Dúvida, reclamação ou outro pedido no meio da negociação: responde ao que foi dito,
     // guarda as condições pendentes e não repete a pergunta de data/confirmação.
-    const conversaLivre = !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
+    const aceiteFormaAtual = etapaAnterior === 'confirmar_entrada' && aceiteFormaPagamento(textoAtual,
+      !!termosEntregues(historico, ctxAnterior.resumo_negociacao || null, ctxAnterior.termos_negociacao || null, hojeSP()));
+    const conversaLivre = !aceiteFormaAtual && !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
       && assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro' && !correcaoPagamentoVista(turnoNegociacao, escolha);
     if (orientacaoBloqueio) {
       // A device complaint is never a payment choice, date, or financial acceptance.

@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir PIX/boleto curto como aceite somente após resumo completo entregue e termos atuais iguais; 167 testes, tipagem e compilação passaram, revisão limpa, atendimento publicado. Conversa Claudio/BRUNO GUINCHO conferida no Inbox; nenhuma cobrança real criada nem espera humana reaberta.
 - [x] Ativar Apify com teto de US$ 5/mês, uma categoria/busca diária alternando 08h30/17h30, postagem 09h–20h e reservas antirrepetição. Busca real encontrou 48 ofertas; air fryer R$398,38 aceita pelo WhatsApp e conferida em Postados. 16 testes passaram, tipos/compilação OK, apontamento da revisão corrigido, callbacks autenticados e recusa sem login conferidos. Recebimento visual no grupo e atribuição de comissão aguardam conferência do proprietário.
 - [x] Diagnóstico de acesso Mercado Livre e cadastro manual seguro de ofertas: seis testes e compilação passaram, revisão limpa, função publicada; conta real autorizada com busca/catálogo negados e destaques inconclusivos, cadastro simulado conferido na tela sem gravar ou postar. Sem nova rotina ou contratação externa.
 - [x] Adicionar lixeira nos cards de Acordos da equipe, bloqueada para parcelas pagas ou leitura inconclusiva, com confirmação e exclusão autorizada. Quatro testes, compilação e revisão passaram; navegador autenticado confirmou abertura/cancelamento e lixeiras inativas em Com Parcelas Pagas. Nenhum acordo real apagado.
