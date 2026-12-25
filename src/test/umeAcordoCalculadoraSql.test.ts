@@ -57,6 +57,18 @@ describe('registro local do acordo oficial da calculadora', () => {
     ]);
     expect((await db.query<{ comissao_total: string }>('SELECT round(comissao_total,2)::text AS comissao_total FROM public.acordos')).rows[0].comissao_total).toBe('396.00');
   });
+  it('não inventa confirmação de telefone e preserva confirmação antiga ao retomar', async () => {
+    await registrar();
+    expect((await db.query('SELECT telefone_confirmado_em,telefone_confirmado_por FROM public.acordos')).rows[0]).toEqual({ telefone_confirmado_em: null, telefone_confirmado_por: null });
+    await db.exec(`UPDATE public.acordos SET telefone_confirmado_em='2026-01-01',telefone_confirmado_por='${uid}'`);
+    await registrar();
+    expect((await db.query<{ telefone_confirmado_por: string }>('SELECT telefone_confirmado_por FROM public.acordos')).rows[0].telefone_confirmado_por).toBe(uid);
+  });
+  it('administrador pode registrar para outro responsável', async () => {
+    await db.exec("SELECT set_config('test.admin','yes',false)");
+    await registrar({ ...payload(), operadorId: outro });
+    expect((await db.query<{ user_id: string }>('SELECT user_id FROM public.acordos')).rows[0].user_id).toBe(outro);
+  });
   it('preserva valores e datas exatos devolvidos pela UME', async () => {
     await registrar({
       ...payload(),

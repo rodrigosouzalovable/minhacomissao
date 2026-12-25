@@ -2437,6 +2437,13 @@
       "when": 1798062177914,
       "tag": "0347_alerta_promo_rls_consulta_unica",
       "breakpoints": true
+    },
+    {
+      "idx": 348,
+      "version": "7",
+      "when": 1798204144027,
+      "tag": "0348_ume_registro_sem_confirmacao_telefone",
+      "breakpoints": true
     }
   ]
 }

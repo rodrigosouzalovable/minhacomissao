@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, Search, Play, CheckCircle2, Barcode, RefreshCw, Copy, FileCheck2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PropostaPortal } from '@/lib/umePropostaPortal';
@@ -79,7 +78,6 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   const [primeiroVenc, setPrimeiroVenc] = useState('');
   const [nome, setNome] = useState('');
   const [telefone, setTelefone] = useState('');
-  const [telefoneConfirmado, setTelefoneConfirmado] = useState(false);
   const [dias, setDias] = useState('');
   const [erroAtraso, setErroAtraso] = useState('');
   const cpfAtual = useRef(cpf);
@@ -92,6 +90,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   const [boleto, setBoleto] = useState<Boleto | null>(null);
   const [boletoEnviado, setBoletoEnviado] = useState(false);
   const [copiaManual, setCopiaManual] = useState('');
+  const fluxoOcupado = useRef(false);
   const [ocupado, setOcupado] = useState<'' | 'simular' | 'efetivar' | 'registrar' | 'boleto'>('');
   const [erro, setErro] = useState('');
   const [cpfPesquisado, setCpfPesquisado] = useState('');
@@ -128,7 +127,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
     setTotalAcordo(proposta?.total ? proposta.total.toFixed(2).replace('.', ',') : '');
     setPrimeiroVenc(proposta?.primeiroVencimento ?? '');
     setNome((nomeContato || '').toUpperCase());
-    setTelefone(formatarTelefoneBr(telefoneContato || '')); setTelefoneConfirmado(false); setDias('');
+    setTelefone(formatarTelefoneBr(telefoneContato || '')); setDias('');
     setEmpresa(proposta?.credor === 'odres_cred' ? 'odres_cred' : proposta?.credor === 'mundo_da_moda' ? 'mundo_da_moda' : null);
     if (c.length === 11) void carregar(c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,7 +194,6 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
           setEmpresa(conhecida ?? (registro.empresa === 'odres_cred' ? 'odres_cred' : 'mundo_da_moda'));
           setOperadorId(registro.operadorId ?? usuarioId);
           setDias(String(registro.diasAtraso || ''));
-          setTelefoneConfirmado(registro.telefoneConfirmado === true);
         }
         toast.info(r.pendente.acordoLocalId ? 'Acordo oficial recuperado; o registro local já existe' : 'Efetivação oficial recuperada; conclua o registro local sem efetivar novamente');
       }
@@ -216,7 +214,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   const diasN = Number.parseInt(dias, 10);
   const telDig = soDigitos(telefone);
   const atrasoValido = isAdmin || (!atrasoSftp.isFetching && atrasoSftp.data != null && diasN === atrasoSftp.data);
-  const dadosLocaisProntos = nome.trim().length >= 3 && telDig.length >= 10 && telefoneConfirmado && !!empresa && !!operadorId
+  const dadosLocaisProntos = nome.trim().length >= 3 && telDig.length >= 10 && telDig.length <= 13 && !!empresa && !!operadorId
     && Number.isInteger(diasN) && diasN > 0 && atrasoValido;
   const pode = !!dados && !!configTeto.data && n >= 1 && n <= teto && vTotal > 0
     && /^\d{4}-\d{2}-\d{2}$/.test(primeiroVenc) && (n === 1 || parcela >= 100);
@@ -226,14 +224,16 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   const bloquearDadosLocais = !!ocupado || !!acordoLocalId || quebrando;
 
   const executar = async (acao: 'simular' | 'efetivar') => {
-    if (!pode || !dadosLocaisProntos || !empresa) { setErro('Preencha os dados do acordo e confirme o telefone antes de continuar.'); return; }
+    if (fluxoOcupado.current) return;
+    if (!pode || !dadosLocaisProntos || !empresa) { setErro('Preencha os dados do acordo antes de continuar.'); return; }
     if (acao === 'efetivar' && !simulacaoValida) { setErro('A proposta mudou. Faça uma nova simulação antes de efetivar.'); return; }
     if (acao === 'efetivar' && !window.confirm(`Efetivar acordo REAL na UME: ${n}x de ${fmt(parcela)} (total ${fmt(vTotal)}), 1º vencimento ${fmtData(primeiroVenc)}?`)) return;
     const chaveSolicitada = chaveAtual;
+    fluxoOcupado.current = true;
     setOcupado(acao); setErro('');
     try {
       const r = await chamar({ acao, cpf: soDigitos(cpf), numeroParcelas: n, primeiroVencimento: primeiroVenc, desconto: 0, juros: 0, totalAlvo: round2(vTotal), confirmar: acao === 'efetivar', conversaId: conversaId || null,
-        registro: { nome: nome.trim(), telefone: telDig, diasAtraso: diasN, empresa, operadorId, telefoneConfirmado: true },
+        registro: { nome: nome.trim(), telefone: telDig, diasAtraso: diasN, empresa, operadorId },
       });
       if (acao === 'simular') {
         setSimulacao(r.resultado ?? {}); setSimulacaoChave(chaveSolicitada);
@@ -242,13 +242,14 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
         setEfetivado(r.resultado ?? {});
         toast.success(r.resultado?.lancadoPor?.umeLogin ? `Acordo efetivado na UME por ${r.resultado.lancadoPor.umeLogin}` : 'Acordo efetivado na UME');
         onEfetivado?.({ cpf: soDigitos(cpf), nome: nome || nomeContato || '', total: round2(vTotal), parcelas: n, primeiroVencimento: primeiroVenc, observacao: `acordo UME efetivado, ID UME ${dados?.cliente.borrowerId ?? ''}` });
-        await registrarLocal(r.resultado ?? {});
+        await registrarLocal(r.resultado ?? {}, true);
       }
     } catch (e) { setErro(String((e as Error)?.message || e)); }
-    finally { setOcupado(''); }
+    finally { fluxoOcupado.current = false; setOcupado(''); }
   };
 
-  const registrarLocal = async (resultado = efetivado) => {
+  const registrarLocal = async (resultado = efetivado, emSequencia = false) => {
+    if (fluxoOcupado.current && !emSequencia) return;
     if (!resultado || !empresa || !dadosLocaisProntos) return;
     const renegotiationId = String(resultado.renegotiationId ?? '');
     const payments = pagamentosOficiaisUme(resultado);
@@ -256,38 +257,50 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
       setErro('A UME confirmou o acordo, mas não devolveu os identificadores de todas as parcelas. Nenhum registro local foi criado; solicite o backoffice sem efetivar novamente.');
       return;
     }
+    fluxoOcupado.current = true;
     setOcupado('registrar'); setErro('');
+    let registradoId: string | null = null;
     try {
       const r = await chamar({
         acao: 'registrar', cpf: soDigitos(cpf), nome: nome.trim().toUpperCase(), telefone: telDig,
         total: round2(vTotal), parcelas: n, primeiroVencimento: primeiroVenc, diasAtraso: diasN, empresa,
         operadorId, renegotiationId, payments, conversaId: conversaId || null, origem: conversaId ? 'inbox' : 'calculadora',
       });
+      if (!r.acordoId) throw new Error('O registro não devolveu o identificador do acordo.');
+      registradoId = r.acordoId;
       setAcordoLocalId(r.acordoId);
       void qc.invalidateQueries();
       toast.success(r.jaExistia ? 'Acordo oficial já estava registrado; o cadastro foi reaberto sem duplicar' : 'Acordo lançado em Meus Acordos');
     } catch (e) {
       setErro(`A efetivação da UME foi preservada. O registro local não foi concluído: ${String((e as Error)?.message || e)}. Você pode tentar salvar novamente sem efetivar outro acordo.`);
-    } finally { setOcupado(''); }
+    }
+    try {
+      if (registradoId) await gerarBoletoOficial(resultado, registradoId, true);
+    } finally {
+      if (!emSequencia) { fluxoOcupado.current = false; setOcupado(''); }
+    }
   };
 
-  const gerarBoletoOficial = async () => {
-    if (!acordoLocalId || !efetivado) return;
-    const pagamento1 = pagamentosOficiaisUme(efetivado).find((p) => p.number === 1);
+  const gerarBoletoOficial = async (resultado = efetivado, registroId = acordoLocalId, emSequencia = false) => {
+    if (fluxoOcupado.current && !emSequencia) return;
+    if (!registroId || !resultado) return;
+    const pagamento1 = pagamentosOficiaisUme(resultado).find((p) => p.number === 1);
+    if (!pagamento1?.paymentId || !resultado.renegotiationId) { setErro('Identificadores oficiais da primeira parcela ausentes. Não efetive outro acordo.'); return; }
+    fluxoOcupado.current = true;
     setOcupado('boleto'); setErro(''); setBoleto(null);
     try {
       const { data, error } = await supabase.functions.invoke('ume-boleto', { body: {
         acao: 'gerar', cpf: soDigitos(cpf), vencimento: primeiroVenc, origem: 'atendente', conversaId: conversaId || null,
-        renegotiationId: String(efetivado.renegotiationId ?? ''), paymentId: pagamento1?.paymentId,
+        renegotiationId: String(resultado.renegotiationId ?? ''), paymentId: pagamento1?.paymentId,
       } });
       if (error) throw new Error(await invokeErrorMessage(error, { preferMessage: true, fallback: 'Falha ao gerar boleto' }));
       if (!(data as any)?.success) throw new Error((data as any)?.message || (data as any)?.error || 'Falha ao gerar boleto');
       const bol = (data as any).boleto as Boleto;
-      const divergencia = conferirBoletoUme({ valor: bol?.valor ?? null, vencimento: bol?.vencimento ?? null }, { valorParcela: parcela, vencimento: primeiroVenc });
+      const divergencia = conferirBoletoUme({ valor: bol?.valor ?? null, vencimento: bol?.vencimento ?? null }, { valorParcela: pagamento1.value ?? parcela, vencimento: pagamento1.dueDate ?? primeiroVenc });
       if (divergencia) { setErro(divergencia); toast.error('Boleto divergente — não liberado para envio'); return; }
-      setBoleto(bol); toast.success('Boleto e PIX gerados; nada foi enviado automaticamente');
-    } catch (e) { setErro(String((e as Error)?.message || e)); }
-    finally { setOcupado(''); }
+      setBoleto(bol); toast.success(bol.pixCode ? 'Boleto e PIX gerados; nada foi enviado automaticamente' : 'Boleto gerado; a UME não devolveu código PIX');
+    } catch (e) { setErro(`O acordo está salvo. A emissão não foi concluída: ${String((e as Error)?.message || e)}. Não efetive outro acordo.`); }
+    finally { if (!emSequencia) { fluxoOcupado.current = false; setOcupado(''); } }
   };
 
   const textoEnvio = (bol: Boleto | null) => {
@@ -319,7 +332,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
       valor_total: round2(vTotal), parcelas: n, valor_parcela: valores[0], data_primeiro_pagamento: primeiroVenc,
       dias_atraso: diasN, percentual_comissao: pct, comissao_total: round2(pags.reduce((s, p) => s + p.comissao_parcela, 0)),
       observacoes: `Acordo já efetivado no backoffice UME, ID UME ${dados?.cliente.borrowerId ?? ''}`,
-      empresa, telefone_confirmado_em: new Date().toISOString(), telefone_confirmado_por: usuarioId,
+      empresa, telefone_confirmado_em: null, telefone_confirmado_por: null,
       termo_formalizacao_status: 'pendente', termo_meta_contato_id: conversaId ?? null,
     } as any).select('id').single();
     if (error) throw error;
@@ -346,7 +359,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
 
   return (
     <>
-      <Dialog open={open} onOpenChange={(v) => { if (!quebrando) onOpenChange(v); }}>
+      <Dialog open={open} onOpenChange={(v) => { if (!quebrando && !fluxoOcupado.current) onOpenChange(v); }}>
         <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Acordo UME / Odres pela API oficial</DialogTitle></DialogHeader>
           <UmeLoginBox open={open} sessao={sessaoUmeAt} onSessao={setSessaoUmeAt} />
@@ -383,12 +396,11 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
                 <div className="font-medium text-sm">Dados para Meus Acordos</div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Nome do cliente</Label><Input aria-label="Nome do cliente" value={nome} onChange={(e) => setNome(e.target.value.toUpperCase())} disabled={bloquearDadosLocais} /></div>
-                  <div className="space-y-1"><Label className="text-xs">Telefone</Label><Input aria-label="Telefone" value={telefone} maxLength={15} onChange={(e) => { setTelefone(formatarTelefoneBr(e.target.value)); setTelefoneConfirmado(false); }} disabled={bloquearDadosLocais} /></div>
+                  <div className="space-y-1"><Label className="text-xs">Telefone</Label><Input aria-label="Telefone" value={telefone} maxLength={15} onChange={(e) => setTelefone(formatarTelefoneBr(e.target.value))} disabled={bloquearDadosLocais} /></div>
                   <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Credor</Label><div className="flex gap-2"><Button type="button" size="sm" variant={empresa === 'mundo_da_moda' ? 'default' : 'outline'} onClick={() => setEmpresa('mundo_da_moda')} disabled={bloquearDadosLocais}>UME</Button><Button type="button" size="sm" variant={empresa === 'odres_cred' ? 'default' : 'outline'} onClick={() => setEmpresa('odres_cred')} disabled={bloquearDadosLocais}>Odres Cred</Button></div></div>
                   <div className="space-y-1"><Label className="text-xs">Dias de atraso</Label><div className="flex gap-2"><Input aria-label="Dias de atraso" value={dias} disabled={!isAdmin || bloquearDadosLocais} onChange={(e) => setDias(e.target.value.replace(/\D/g, '').slice(0, 4))} /><Button type="button" variant="outline" size="icon" className="shrink-0" aria-label="Atualizar dias de atraso" title="Atualizar dias de atraso pelo SFTP" disabled={carregando || atrasoSftp.isFetching || bloquearDadosLocais || soDigitos(cpf).length !== 11} onClick={() => void atualizarAtraso()}><RefreshCw className={`h-4 w-4 ${atrasoSftp.isFetching ? 'animate-spin' : ''}`} /></Button></div>{erroAtraso && <p role="status" className="text-[11px] text-destructive">{erroAtraso}</p>}{!erroAtraso && atrasoSftp.isError && <p role="status" className="text-[11px] text-destructive">Falha ao consultar o atraso. Use o botão ao lado para tentar novamente.</p>}{!isAdmin && <p className="text-[11px] text-muted-foreground">Detectado na carteira; somente o administrador pode corrigir.</p>}</div>
                   <div className="space-y-1 sm:col-span-3"><Label className="text-xs">Lançar acordo para</Label>{isAdmin ? <Select value={operadorId ?? ''} onValueChange={setOperadorId} disabled={bloquearDadosLocais}><SelectTrigger><SelectValue placeholder="Selecione o operador" /></SelectTrigger><SelectContent>{operadores.map((o) => <SelectItem key={o.id} value={o.id}>{o.nome || o.email}</SelectItem>)}</SelectContent></Select> : <Input value={meuNome} disabled />}</div>
                 </div>
-                <label className="flex items-center gap-2 text-xs"><Checkbox checked={telefoneConfirmado} onCheckedChange={(v) => setTelefoneConfirmado(!!v)} disabled={bloquearDadosLocais} /> Confirmei que este telefone é do cliente</label>
               </div>
 
               {simulacao && <div className="space-y-1 rounded border p-3 text-sm"><div className="font-medium">Simulação devolvida pela UME</div><pre className="whitespace-pre-wrap text-xs text-muted-foreground">{resumoResultado(simulacao) || JSON.stringify(simulacao, null, 2).slice(0, 2000)}</pre>{!simulacaoValida && <p className="text-xs text-destructive">Os dados mudaram: simule novamente.</p>}</div>}
@@ -400,13 +412,13 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
                 {efetivado.origem !== 'backoffice' && <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs text-muted-foreground">{resumoResultado(efetivado) || JSON.stringify(efetivado, null, 2).slice(0, 1500)}</pre>}
                 {efetivado.origem !== 'backoffice' && !acordoLocalId && <><Button size="sm" onClick={() => void registrarLocal()} disabled={!!ocupado || !dadosLocaisProntos}>{ocupado === 'registrar' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-2 h-4 w-4" />} Salvar em Meus Acordos</Button><p role="status" className="text-xs text-muted-foreground">{ocupado === 'registrar' ? 'Salvando o acordo. Aguarde para gerar o boleto.' : 'Para liberar o boleto e PIX, salve este acordo em Meus Acordos. Não efetive outro acordo.'}</p></>}
                 {acordoLocalId && <Badge>Salvo em Meus Acordos</Badge>}
-                {efetivado.origem !== 'backoffice' ? <Button size="sm" variant="outline" onClick={() => void gerarBoletoOficial()} disabled={!!ocupado || !acordoLocalId}>{ocupado === 'boleto' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Barcode className="mr-2 h-4 w-4" />} Gerar boleto e PIX da primeira parcela</Button> : !boletoEnviado && <Button size="sm" onClick={() => void gerarBoletoBackoffice()} disabled={!!ocupado || !onEnviar}><Barcode className="mr-2 h-4 w-4" /> Gerar, enviar e lançar acordo legado</Button>}
+                {efetivado.origem !== 'backoffice' ? <Button size="sm" variant="outline" onClick={() => void gerarBoletoOficial()} disabled={!!ocupado || !acordoLocalId}>{ocupado === 'boleto' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Barcode className="mr-2 h-4 w-4" />} {boleto ? 'Atualizar boleto e PIX da primeira parcela' : 'Tentar gerar boleto e PIX novamente'}</Button> : !boletoEnviado && <Button size="sm" onClick={() => void gerarBoletoBackoffice()} disabled={!!ocupado || !onEnviar}><Barcode className="mr-2 h-4 w-4" /> Gerar, enviar e lançar acordo legado</Button>}
 
-                {boleto && <div className="space-y-2 rounded border p-3"><Button size="sm" variant="secondary" onClick={() => void copiarMensagem()}><Copy className="mr-2 h-4 w-4" /> Copiar mensagem com boleto e PIX</Button>{copiaManual && <textarea aria-label="Mensagem para copiar manualmente" readOnly value={copiaManual} onFocus={(e) => e.currentTarget.select()} className="h-40 w-full rounded border p-2 text-xs" />}<div className="flex gap-4"><div><span className="text-xs text-muted-foreground">Valor</span><div className="font-medium">{fmt(boleto.valor)}</div></div><div><span className="text-xs text-muted-foreground">Vencimento</span><div className="font-medium">{fmtData(boleto.vencimento)}</div></div></div>{boleto.pixCode && <div className="flex items-start gap-2"><code className="max-h-20 flex-1 overflow-y-auto break-all rounded bg-muted p-2 text-xs">{boleto.pixCode}</code><Button size="sm" variant="outline" aria-label="Copiar PIX" onClick={() => { void navigator.clipboard.writeText(boleto.pixCode); toast.success('PIX copiado'); }}><Copy className="h-4 w-4" /></Button></div>}{boleto.invoiceUrl && <div className="flex items-center gap-2"><a className="flex-1 truncate text-primary underline" href={boleto.invoiceUrl} target="_blank" rel="noreferrer">Abrir boleto (PDF)</a><Button size="sm" variant="outline" aria-label="Copiar link do boleto" onClick={() => { void navigator.clipboard.writeText(boleto.invoiceUrl); toast.success('Link copiado'); }}><Copy className="h-4 w-4" /></Button></div>}{onEnviar && !boletoEnviado && <Button size="sm" onClick={() => { onEnviar(textoEnvio(boleto)); setBoletoEnviado(true); toast.success('Boleto e PIX enviados na conversa'); }}>Enviar boleto e PIX na conversa</Button>}</div>}
+                {boleto && <div className="space-y-2 rounded border p-3"><Button size="sm" variant="secondary" onClick={() => void copiarMensagem()}><Copy className="mr-2 h-4 w-4" /> Copiar mensagem com boleto e PIX</Button>{copiaManual && <textarea aria-label="Mensagem para copiar manualmente" readOnly value={copiaManual} onFocus={(e) => e.currentTarget.select()} className="h-40 w-full rounded border p-2 text-xs" />}<div className="flex gap-4"><div><span className="text-xs text-muted-foreground">Valor</span><div className="font-medium">{fmt(boleto.valor)}</div></div><div><span className="text-xs text-muted-foreground">Vencimento</span><div className="font-medium">{fmtData(boleto.vencimento)}</div></div></div>{!boleto.pixCode && <p role="status" className="text-xs text-muted-foreground">A UME não devolveu código PIX para esta cobrança. Use o boleto disponível.</p>}{boleto.pixCode && <div className="flex items-start gap-2"><code className="max-h-20 flex-1 overflow-y-auto break-all rounded bg-muted p-2 text-xs">{boleto.pixCode}</code><Button size="sm" variant="outline" aria-label="Copiar PIX" onClick={() => { void navigator.clipboard.writeText(boleto.pixCode); toast.success('PIX copiado'); }}><Copy className="h-4 w-4" /></Button></div>}{boleto.invoiceUrl && <div className="flex items-center gap-2"><a className="flex-1 truncate text-primary underline" href={boleto.invoiceUrl} target="_blank" rel="noreferrer">Abrir boleto (PDF)</a><Button size="sm" variant="outline" aria-label="Copiar link do boleto" onClick={() => { void navigator.clipboard.writeText(boleto.invoiceUrl); toast.success('Link copiado'); }}><Copy className="h-4 w-4" /></Button></div>}{onEnviar && !boletoEnviado && <Button size="sm" onClick={() => { onEnviar(textoEnvio(boleto)); setBoletoEnviado(true); toast.success('Boleto e PIX enviados na conversa'); }}>Enviar boleto e PIX na conversa</Button>}</div>}
               </div>}
             </div>
           )}
-          <p className="text-[11px] text-muted-foreground">Nada é efetivado sem simular e confirmar. Nenhuma mensagem ou cobrança é enviada automaticamente.</p>
+          <p className="text-[11px] text-muted-foreground">Após simular e confirmar, o acordo é efetivado na UME, salvo para o responsável selecionado e o boleto/PIX é gerado. Nenhuma mensagem é enviada automaticamente.</p>
         </DialogContent>
       </Dialog>
 

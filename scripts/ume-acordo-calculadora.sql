@@ -91,7 +91,7 @@ BEGIN
     v_operador, v_nome, v_cpf, v_telefone, v_total, v_parcelas, v_base / 100.0,
     v_primeiro, v_dias, v_pct, 0,
     'Acordo efetivado pela API oficial da UME — ' || v_origem,
-    v_empresa, v_renegociacao, now(), v_uid, 'pendente', nullif(p_dados->>'conversaId', '')::uuid
+    v_empresa, v_renegociacao, NULL, NULL, 'pendente', nullif(p_dados->>'conversaId', '')::uuid
   ) RETURNING id INTO v_acordo_id;
 
   FOR v_numero IN 1..v_parcelas LOOP

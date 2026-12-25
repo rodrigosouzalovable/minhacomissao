@@ -23,7 +23,6 @@ const RegistroLocal = z.object({
   diasAtraso: z.number().int().min(1).max(9999),
   empresa: z.enum(['mundo_da_moda', 'odres_cred']),
   operadorId: z.string().uuid().nullish(),
-  telefoneConfirmado: z.literal(true),
 });
 const Body = z.discriminatedUnion('acao', [
   z.object({ acao: z.literal('carregar'), cpf: cpfZ, conversaId: z.string().uuid().nullish(), forcar: z.boolean().optional() }),
