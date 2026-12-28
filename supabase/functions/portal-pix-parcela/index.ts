@@ -6,6 +6,7 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3.23.8';
 import { type UmeAmbiente } from '../_shared/ume-api.ts';
 import { gerarBoletoCpf } from '../_shared/ume-cobranca.ts';
+import { falhaPixPortal, codigoFalhaPix } from './falha.ts';
 
 const ADMIN_USER_ID = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -20,10 +21,12 @@ const Body = z.object({
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  let referencia: { acordoId: string; numeroParcela: number } | undefined;
   try {
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ success: false, message: 'Dados inválidos.' });
     const b = parsed.data;
+    referencia = { acordoId: b.acordoId, numeroParcela: b.numeroParcela };
     const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const db = createClient(Deno.env.get('SUPABASE_URL')!, key, { auth: { persistSession: false } });
 
@@ -52,14 +55,19 @@ Deno.serve(async (req) => {
       acordoId: b.acordoId,
       numeroParcela: b.numeroParcela,
     });
-    if (!r.ok) { console.log('[portal-pix] UME recusou', r.status, JSON.stringify(r.data).slice(0, 300)); return json({ success: false, message: NAO }); }
+    if (!r.ok) {
+      const codigo = String((r.data as any)?.title ?? 'recusa_ume');
+      console.warn('[portal-pix] emissão não confirmada', { ...referencia, status: r.status, codigo: /^[A-Z0-9_]+$/.test(codigo) ? codigo : 'recusa_ume' });
+      return json(falhaPixPortal(r.status, codigo));
+    }
     const d = (r.data ?? {}) as Record<string, unknown>;
     const boleto = { valor: Number(d.invoiceTotalValue ?? d.amount ?? 0) || null, vencimento: String(d.invoiceDueDate ?? d.dueDate ?? venc).slice(0, 10), pixCode: String(d.pixCode ?? ''), invoiceUrl: String(d.invoiceUrl ?? ''), pixQrCodeUrl: String(d.pixQrCodeUrl ?? ''), barcode: String(d.barcode ?? '') };
     if (!boleto.pixCode && !boleto.barcode && !boleto.invoiceUrl) return json({ success: false, message: NAO });
     await db.from('ume_boleto_log').insert({ user_id: ADMIN_USER_ID, cpf: b.cpf, borrower_id: String(cli.borrower_id), invoice_id: String(d.invoiceId ?? d.id ?? '') || null, valor: boleto.valor, vencimento: boleto.vencimento, invoice_url: boleto.invoiceUrl || null, origem: 'atendente', ambiente });
     return json({ success: true, atrasada: String(parcela.data_prevista) < hoje, boleto });
   } catch (e) {
-    console.error('[portal-pix] erro', String((e as Error)?.message || e));
-    return json({ success: false, message: NAO });
+    const codigo = codigoFalhaPix(e);
+    console.error('[portal-pix] falha', { ...referencia, codigo });
+    return json(falhaPixPortal(undefined, codigo));
   }
 });

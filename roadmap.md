@@ -6,6 +6,8 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Conferir segunda via do Yuri: consulta oficial e portal real confirmaram recusa de acesso UME; corrigida a mensagem para distinguir conexão, vínculo e emissão incerta. Quatro testes, tipos, compilação e revisão passaram; rotina publicada, sem alterar pagamentos ou criar acordo.
+- [ ] Liberar a segunda via real do Yuri: aguarda restabelecimento do acesso da integração na UME (autenticação devolveu 403) e posterior comprovação do vínculo oficial das parcelas. Não emitir dívida original nem modificar pagamentos para contornar a recusa.
 - [x] Adicionar atalho da Consulta UME ao acordo local em nova aba: botão para um acordo, lista rápida para vários, ativos primeiro e acesso existente preservado. Dez testes, compilação e revisão passaram; navegador confirmou os dois cenários com respostas simuladas, sem alterar acordos reais.
 - [x] Unificar efetivação UME, registro para o responsável e emissão automática de boleto/PIX; confirmação de telefone retirada sem inventar confirmação. Migração e função publicadas; tela com dados simulados confirmou a sequência sem cobranças reais, revisão limpa.
 - [x] Suspender a campanha própria UME/Odres de 24/12/2026 com retorno automático em 25/12; três testes e tipagem passaram, função publicada e nenhuma campanha própria em andamento. Parceiros, atendimento IAGO e Alerta de Promo preservados.
