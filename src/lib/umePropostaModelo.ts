@@ -49,7 +49,7 @@ const fmt = (v: number | null | undefined) =>
 
 /** Opções que o atendente quer exibir na mensagem (padrão: todas). */
 export interface OpcoesProposta { avista: boolean; parcelas: number[] }
-export const TODAS_PARCELAS = Array.from({ length: MAX_PARCELAS_UME - 1 }, (_, i) => i + 2);
+export const TODAS_PARCELAS = Array.from({ length: MAX_PARCELAS_UME / 2 }, (_, i) => (i + 1) * 2);
 export const OPCOES_PADRAO: OpcoesProposta = { avista: true, parcelas: TODAS_PARCELAS };
 
 const chaveOpcoes = (uid: string) => `ume-opcoes-proposta:${uid}`;
@@ -71,7 +71,7 @@ export function salvarOpcoes(uid: string, o: OpcoesProposta) {
 
 /** Parcelas oferecidas: 2x ou mais, nunca abaixo de R$ 100 e só as habilitadas. */
 export function parcelasOferecidas(d: DadosProposta, o: OpcoesProposta = OPCOES_PADRAO) {
-  return d.parcelas.filter((p) => p.parcelas >= 2 && p.valorParcela >= PARCELA_MINIMA && o.parcelas.includes(p.parcelas));
+  return d.parcelas.filter((p) => p.parcelas >= 2 && p.parcelas % 2 === 0 && p.valorParcela >= PARCELA_MINIMA && o.parcelas.includes(p.parcelas));
 }
 
 /** Remove do texto padrão as linhas de opções desabilitadas. */
@@ -79,7 +79,7 @@ export function filtrarTextoPadrao(texto: string, o: OpcoesProposta = OPCOES_PAD
   return texto.split('\n').filter((l) => {
     if (!o.avista && /vista/i.test(l) && /R\$/.test(l)) return false;
     const m = l.match(/(\d{1,2})\s*x\s*de\s*R\$/i);
-    if (m && !o.parcelas.includes(Number(m[1]))) return false;
+    if (m && (Number(m[1]) % 2 !== 0 || !o.parcelas.includes(Number(m[1])))) return false;
     return true;
   }).join('\n');
 }
@@ -105,6 +105,25 @@ export function valoresProposta(d: DadosProposta, o: OpcoesProposta = OPCOES_PAD
     menor_parcela: maior ? fmt(maior.valorParcela) : '',
     tabela: d.tabela,
   };
+}
+
+export const ESCLARECIMENTO_PARCELAS_MENSAIS = '✅ São parcelas MENSAIS, não quinzenais.';
+export const PERGUNTA_PROPOSTA = 'Qual opção fica melhor para você?';
+
+/** Aplica o esclarecimento obrigatório sem apagar um modelo personalizado. */
+export function finalizarMensagemProposta(texto: string): string {
+  let out = String(texto || '').trim();
+  if (!/\b\d{1,2}\s*x\s+de\s+R\$/i.test(out)) return out;
+  const pergunta = /(^|\n)[ \t]*\*?Qual opção fica melhor para você\?\*?[ \t]*(?=\n|$)/i;
+  out = out.replace(pergunta, '$1*Qual opção fica melhor para você?*');
+  if (!/sao parcelas mensais,\s*nao quinzenais/i.test(out.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())) {
+    if (pergunta.test(out)) {
+      out = out.replace(pergunta, `\n${ESCLARECIMENTO_PARCELAS_MENSAIS}\n\n*${PERGUNTA_PROPOSTA}*`);
+    } else {
+      out = `${out}\n\n${ESCLARECIMENTO_PARCELAS_MENSAIS}`;
+    }
+  }
+  return out.trim();
 }
 
 export function preencherModelo(texto: string, d: DadosProposta, o: OpcoesProposta = OPCOES_PADRAO): string {

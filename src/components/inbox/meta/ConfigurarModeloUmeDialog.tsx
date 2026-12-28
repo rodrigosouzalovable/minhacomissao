@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
-import { VARIAVEIS_PROPOSTA, TODAS_PARCELAS, detectarCamposLocal, preencherModelo, filtrarTextoPadrao, salvarOpcoes, valoresProposta, CREDORES_PROPOSTA, type CredorProposta, type DadosProposta, type OpcoesProposta } from '@/lib/umePropostaModelo';
+import { VARIAVEIS_PROPOSTA, TODAS_PARCELAS, detectarCamposLocal, preencherModelo, filtrarTextoPadrao, finalizarMensagemProposta, salvarOpcoes, valoresProposta, CREDORES_PROPOSTA, type CredorProposta, type DadosProposta, type OpcoesProposta } from '@/lib/umePropostaModelo';
 
 export function ConfigurarModeloUmeDialog({ open, onOpenChange, dados, modeloAtual, textoPadrao, onSalvo, opcoesAtuais, onOpcoesSalvas, credor, onCredorChange }: {
   open: boolean; onOpenChange: (v: boolean) => void; dados: DadosProposta | null;
@@ -120,7 +120,7 @@ export function ConfigurarModeloUmeDialog({ open, onOpenChange, dados, modeloAtu
           {dados && (
             <div className="rounded border bg-muted/40 p-3">
               <p className="mb-1 text-xs font-medium text-muted-foreground">Como o cliente vai receber:</p>
-              <pre className="whitespace-pre-wrap font-sans text-sm">{texto.trim() ? preencherModelo(texto, dados, opcoes) : filtrarTextoPadrao(textoPadrao, opcoes)}</pre>
+              <pre className="whitespace-pre-wrap font-sans text-sm">{finalizarMensagemProposta(texto.trim() ? preencherModelo(texto, dados, opcoes) : filtrarTextoPadrao(textoPadrao, opcoes))}</pre>
             </div>
           )}
           <div className="flex flex-wrap justify-between gap-2 pt-2">

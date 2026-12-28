@@ -43,14 +43,14 @@ export function dadosPropostaNegociacaoAtendente(args: {
       nomeCliente: args.nomeCliente,
       total: previa.totalNumero ?? args.proposta?.total ?? null,
       valorAvista: previa.valorAvistaNumero,
-      opcoes: previa.parcelas.filter((opcao) => opcao.quantidade <= TETO_IAGO).map((opcao) => ({
+      opcoes: previa.parcelas.filter((opcao) => opcao.quantidade <= TETO_IAGO && opcao.quantidade % 2 === 0).map((opcao) => ({
         parcelas: opcao.quantidade,
         valorParcela: opcao.valorNumero,
         ...(opcao.valorUltima !== undefined ? { valorUltima: opcao.valorUltima } : {}),
       })),
     };
   }
-  return args.proposta ? { ...args.proposta, opcoes: args.proposta.opcoes?.filter((o) => o.parcelas <= TETO_IAGO) } : null;
+  return args.proposta ? { ...args.proposta, opcoes: args.proposta.opcoes?.filter((o) => o.parcelas <= TETO_IAGO && o.parcelas % 2 === 0) } : null;
 }
 
 /** Mesma apresentação da calculadora do Inbox, assinada pelo atendente automático. */
@@ -62,7 +62,7 @@ export function textoPropostaAtendente(
   const total = Number(dados.total);
   const avista = Number(dados.valorAvista);
   const opcoes = (dados.opcoes || []).filter(
-    (opcao) => opcao.parcelas >= 2 && opcao.parcelas <= TETO_IAGO && Number(opcao.valorParcela) >= 100,
+    (opcao) => opcao.parcelas >= 2 && opcao.parcelas <= TETO_IAGO && opcao.parcelas % 2 === 0 && Number(opcao.valorParcela) >= 100,
   );
 
   return [
@@ -74,8 +74,10 @@ export function textoPropostaAtendente(
     opcoes.length ? '' : null,
     opcoes.length ? '📄 *Parcelado:*' : null,
     ...opcoes.map((opcao) => `• ${opcao.parcelas}x de ${fmtBRL(opcao.valorParcela)}`),
+    opcoes.length ? '' : null,
+    opcoes.length ? '✅ São parcelas MENSAIS, não quinzenais.' : null,
     '',
-    'Qual opção fica melhor para você?',
+    '*Qual opção fica melhor para você?*',
   ].filter((linha) => linha !== null).join('\n');
 }
 

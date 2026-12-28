@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, Search, RefreshCw, Copy, Send, Barcode, Settings2, ChevronDown, ChevronUp, AlarmClock, FileCheck2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
-import { preencherModelo, estenderParcelasUme, carregarOpcoes, opcoesDeJson, filtrarTextoPadrao, modeloDoCredor, CREDORES_PROPOSTA, type CredorProposta, type ModeloCredor, type DadosProposta, type OpcoesProposta } from '@/lib/umePropostaModelo';
+import { preencherModelo, estenderParcelasUme, carregarOpcoes, opcoesDeJson, filtrarTextoPadrao, finalizarMensagemProposta, modeloDoCredor, CREDORES_PROPOSTA, type CredorProposta, type ModeloCredor, type DadosProposta, type OpcoesProposta } from '@/lib/umePropostaModelo';
 import { ConfigurarModeloUmeDialog } from './ConfigurarModeloUmeDialog';
 import { UmeLoginBox, type SessaoUmeAtendente } from './UmeLoginBox';
 import { identificarCredorPorCpf } from '@/lib/credorPorCpf';
@@ -123,7 +123,7 @@ const formatCpf = (d: string) =>
 
 type TabelaKey = 'padrao' | 'especial' | 'sem_juros_10';
 
-const PARCELAS_SEM_JUROS_10 = [1, 2, 4, 8, 10, 12, 18];
+const PARCELAS_SEM_JUROS_10 = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18];
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -169,7 +169,7 @@ function textoProposta(c: Consulta, tabela: TabelaKey, teto: number) {
 
   const avista = t.parcelas.find((p) => p.parcelas === 1)?.valorParcela ?? null;
   const total = tabela === 'sem_juros_10' ? c.valorSemJuros : (c.valorComJuros ?? c.valorSemJuros ?? null);
-  const opcoes = t.parcelas.filter((p) => p.parcelas >= 2 && p.valorParcela >= 100);
+  const opcoes = t.parcelas.filter((p) => p.parcelas >= 2 && p.parcelas % 2 === 0 && p.valorParcela >= 100);
   const nome = (c.nome || '').split(' ')[0];
   return [
     `Olá${nome ? `, ${nome}` : ''}! Localizei seu débito${total ? ` no valor total de ${fmt(total)}` : ''}.`,
@@ -178,8 +178,10 @@ function textoProposta(c: Consulta, tabela: TabelaKey, teto: number) {
     opcoes.length ? '' : null,
     opcoes.length ? '📄 *Parcelado:*' : null,
     ...opcoes.map((p) => `• ${p.parcelas}x de ${fmt(p.valorParcela)}`),
+    opcoes.length ? '' : null,
+    opcoes.length ? '✅ São parcelas MENSAIS, não quinzenais.' : null,
     '',
-    'Qual opção fica melhor para você?',
+    '*Qual opção fica melhor para você?*',
   ].filter((l) => l !== null).join('\n');
 }
 
@@ -262,7 +264,7 @@ export function ConsultaUmeDialog({
 
   const textoFinal = (c: Consulta) => {
     const d = modelo ? dadosProposta(c, tabela, teto) : null;
-    return d && modelo ? preencherModelo(modelo, d, opcoes) : filtrarTextoPadrao(textoProposta(c, tabela, teto), opcoes);
+    return finalizarMensagemProposta(d && modelo ? preencherModelo(modelo, d, opcoes) : filtrarTextoPadrao(textoProposta(c, tabela, teto), opcoes));
   };
 
   const [previa, setPrevia] = useState('');

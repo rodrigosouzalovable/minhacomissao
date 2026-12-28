@@ -81,6 +81,17 @@ export function escolhaComEvidencia(escolhaIA: string, textos: string[]): boolea
   if (/vista/.test(e)) return ts.some(t => /vista|de uma vez|pagar tudo|pagar todo o valor|pagar o valor total/.test(t));
   return false;
 }
+export const RESPOSTA_PERIODICIDADE_PARCELAS = 'As parcelas são mensais, não quinzenais. Você paga uma parcela por mês.';
+
+/** Dúvida ou objeção sobre a periodicidade; não é escolha, data nem aceite. */
+export function ehDuvidaPeriodicidadeParcelas(texto: unknown): boolean {
+  const t = norm(String(texto || ''));
+  if (!t) return false;
+  const quinzenal = /\bquinzenas?\b|\bquinzena(?:l|is)?\b|\bquinzenalmente\b|\bquinze dias\b|\b15\s*(?:em\s*15|dias)\b|\bde\s*15\s*em\s*15\b/;
+  const mensal = /\bmensal\b|\bmensais\b|\bmensalmente\b|\bpor mes\b|\btodo mes\b|\buma vez por mes\b/;
+  return quinzenal.test(t) || mensal.test(t);
+}
+
 /** Asking to see the options is a request for the proposal, never a choice. */
 export function pedidoOpcoes(texto: unknown): boolean {
   const t = norm(String(texto || ''));

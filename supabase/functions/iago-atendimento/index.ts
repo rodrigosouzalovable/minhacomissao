@@ -1,8 +1,8 @@
 import { propostaAtualIago, conduzirNegociacao, orientarDesbloqueioNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
-import { TETO_IAGO, escolhaAcimaTetoIago, textoAcima10x, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
-import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes, correcaoPagamentoVista, aceiteNegociacao, aceiteFormaPagamento } from './negociacao-data.ts';
+import { escolhaAcimaTetoIago, textoAcimaTetoIago, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
+import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes, correcaoPagamentoVista, aceiteNegociacao, aceiteFormaPagamento, ehDuvidaPeriodicidadeParcelas, RESPOSTA_PERIODICIDADE_PARCELAS } from './negociacao-data.ts';
 import { esperaHumanaProtegida, registrarEsperaHumana } from '../_shared/iago-espera-humana.ts';
 import { perguntaSobreGolpe, respostaLinkOficial } from '../_shared/iago-link-oficial.ts';
 import { alegaPagamentoRealizado, reabrePagamento, decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
@@ -1699,9 +1699,10 @@ Deno.serve(async (req) => {
       .map(t => detectarEscolha(t)).filter(Boolean).at(-1);
     // UME/Odres na PADRÃO: a escolha precisa estar nas palavras do cliente, nunca só na leitura do modelo.
     const travaAplicavel = modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
+    const duvidaPeriodicidade = travaAplicavel && ehDuvidaPeriodicidadeParcelas(textoAtual);
     const escolhaIAValida = !travaAplicavel || (escolhaComEvidencia(escolhaIA, turnoNegociacao) && !turnoNegociacao.some(t => dataPix(t, hojeSP(), false) && !detectarEscolha(t))) ? escolhaIA : '';
     const escolhaBruta = escolhaTurno || escolhaIAValida || (escolhaTextoOk ? detectarEscolha(textoAtual) : '') || escolhaAnterior || aceitePixNegociacao?.escolha || '';
-    const escolhaInvalidaTeto = tetoIagoAplicavel && !temAcordo && (escolhaAcimaTetoIago(escolhaBruta) || (!escolhaBruta && (escolhaLegadaAcimaTeto || textoAcima10x(textoAtual))));
+    const escolhaInvalidaTeto = tetoIagoAplicavel && !temAcordo && (escolhaAcimaTetoIago(escolhaBruta) || (!escolhaBruta && (escolhaLegadaAcimaTeto || textoAcimaTetoIago(textoAtual))));
     const escolha = escolhaInvalidaTeto ? '' : escolhaBruta;
 
     const hojeIA = String((resultado as any)?.pagamento_hoje || '').toLowerCase();
@@ -1726,7 +1727,7 @@ Deno.serve(async (req) => {
     const aceiteFormaAtual = etapaAnterior === 'confirmar_entrada' && aceiteFormaPagamento(textoAtual,
       !!termosEntregues(historico, ctxAnterior.resumo_negociacao || null, ctxAnterior.termos_negociacao || null, hojeSP()));
     const conversaLivre = !aceiteFormaAtual && !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
-      && assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro' && !correcaoPagamentoVista(turnoNegociacao, escolha);
+      && (assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro' || duvidaPeriodicidade) && !correcaoPagamentoVista(turnoNegociacao, escolha);
     if (orientacaoBloqueio) {
       // A device complaint is never a payment choice, date, or financial acceptance.
       escalar = false; escalouPorDuvida = false;
@@ -1896,7 +1897,7 @@ Deno.serve(async (req) => {
       escalar = false; escalouPorDuvida = false;
       if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
     }
-    // Regras do dono: desbloqueio do aparelho e recusa da condição máxima (10x).
+    // Regras do dono: desbloqueio do aparelho e recusa da condição máxima (18x).
     if (!orientacaoBloqueio && modoCaixaPadrao && (!escolha || conversaLivre) && !ehComprovante) {
       const txtCli = String(ultimaEntrada?.conteudo || '');
       const saidas = historico.filter((m: any) => m.direcao === 'saida');
@@ -1956,7 +1957,7 @@ Deno.serve(async (req) => {
       if (lembrete && !textoRepetido(lembrete, historico.filter((m: any) => m.direcao === 'saida'))) mensagens = [...mensagens.slice(0, 2), lembrete];
     }
     // Última barreira: a IA nunca promete nova negociação acima da permissão.
-    if (tetoIagoAplicavel && !temAcordo && !acordoIagoOk && mensagens.some(textoAcima10x)) {
+    if (tetoIagoAplicavel && !temAcordo && !acordoIagoOk && mensagens.some(textoAcimaTetoIago)) {
       mensagens = [MENSAGEM_LIMITE_IAGO];
     }
     // Nunca o mesmo texto duas vezes: o que já foi dito sai da lista antes do envio.
@@ -2171,6 +2172,15 @@ async function enviarTexto(supabase: any, contato: any, texto: string) {
 }
 
 async function gerarResposta(args: Parameters<typeof gerarRespostaBase>[0]) {
+  const credor = String(args.credorCaixa || args.proposta?.credor || '');
+  if (args.modoCaixaPadrao && !args.modoAquecimento && !args.modoVendas && !args.credorAmbiguo
+    && /^(ume|odres(?: cred)?)$/i.test(credor) && ehDuvidaPeriodicidadeParcelas(args.texto)) {
+    return {
+      mensagens: [RESPOSTA_PERIODICIDADE_PARCELAS], escalar: false,
+      motivo: 'dúvida ou objeção sobre periodicidade das parcelas',
+      escolha: '', pagamento_hoje: '', data_pagamento: '',
+    };
+  }
   if (!args.modoAquecimento && !args.credorAmbiguo && ehCredorNovoMundo(args.credorCaixa)) {
     return { mensagens: [RESPOSTA_NOVO_MUNDO_ENCERRADO], escalar: false, motivo: '' };
   }
@@ -2380,7 +2390,7 @@ async function gerarRespostaBase(args: {
           : 'Não repita a saudação ou apresentação. Responda diretamente à mensagem atual; preserve pedidos explícitos de atendimento humano.')
       : (cfg.assina_nome ? 'Pode se apresentar como Iago na primeira mensagem.' : 'Não precisa assinar o nome.'),
     'Leia TODO o HISTÓRICO DA CONVERSA antes de responder, incluindo o que nossa equipe enviou e o que o cliente respondeu. Interprete a mensagem atual dentro desse contexto. Nunca repita uma saudação, apresentação, pergunta ou proposta que já foi enviada.',
-    /^(ume|odres(?: cred)?)$/i.test(credorFinal) ? 'PERMISSÃO MÁXIMA: novas negociações somente até 10 parcelas. Nunca ofereça ou confirme 11x a 18x, mesmo que apareçam no histórico. Explique a atualização e peça nova escolha e confirmação; nunca converta uma escolha antiga automaticamente. Acordos já formalizados continuam preservados.' : '',
+    /^(ume|odres(?: cred)?)$/i.test(credorFinal) ? 'PERMISSÃO MÁXIMA: novas negociações somente até 18 parcelas, nas opções pares oferecidas pelo sistema. Nunca ofereça ou confirme acima de 18x. Acordos já formalizados continuam preservados.' : '',
     cpfIdentificado
       ? 'IDENTIFICAÇÃO: o cliente JÁ está identificado no sistema. É PROIBIDO pedir CPF, documento ou dados de cadastro. Siga direto para a negociação com os dados de DADOS DO SISTEMA.'
       : propostaPrevia
@@ -2392,10 +2402,10 @@ async function gerarRespostaBase(args: {
       ? [
         `PROPOSTA JÁ ENVIADA POR NÓS NESTA CONVERSA (${resumoOfertaPrevia}):`,
         `"${propostaPrevia.texto.slice(0, 500)}"`,
-        'ESSA É A PROPOSTA ATIVA VALIDADA PELO SISTEMA. Use somente os valores e as opções que constam aqui, não as opções antigas do histórico. Ao apresentar as opções, inclua todas as alternativas válidas fornecidas, até cinco; nunca calcule valores por conta própria.',
+        'ESSA É A PROPOSTA ATIVA VALIDADA PELO SISTEMA. Use somente os valores e as opções que constam aqui, não as opções antigas do histórico. Ao apresentar as opções, inclua todas as alternativas válidas fornecidas, sempre nas quantidades pares; nunca calcule valores por conta própria.',
         'Se o cliente cumprimentar, disser “ok” ou demonstrar interesse, retome brevemente essa mesma condição. Não repita a mensagem inteira.',
         'Se escolher uma opção, preserve a escolha e a data informadas: o sistema apresenta o resumo completo para confirmação antes do fechamento.',
-        'Para UME/Odres, uma escolha explícita até 10x segue para cálculo autorizado pelo sistema, mesmo que não constasse na campanha antiga. Não invente valores nem recite opções históricas acima do teto.',
+        'Para UME/Odres, uma escolha explícita até 18x segue para cálculo autorizado pelo sistema, desde que seja uma opção par válida e passe pelas validações. Não invente valores nem recite opções históricas acima do teto.',
         'Se os valores não estiverem claros, não invente nem recalcule: use escalar=true.',
         'É PROIBIDO pedir CPF, documento ou dados de cadastro nesta resposta.',
       ].join('\n')
@@ -2424,6 +2434,10 @@ async function gerarRespostaBase(args: {
     contextoDataHoje(),
     '',
     'REGRAS DE VALORES: use APENAS os números fornecidos em DADOS DO SISTEMA. Nunca invente ou arredonde valores, descontos, prazos ou parcelas fora dessa lista.',
+
+    /^(ume|odres(?: cred)?)$/i.test(credorFinal)
+      ? `PERIODICIDADE DAS PARCELAS: sempre que o cliente perguntar ou objetar sobre pagamento mensal, quinzenal, a cada 15 dias ou uma vez por mês, responda que as parcelas são mensais, não quinzenais, e que há uma parcela por mês. Não trate essa dúvida como aceite, escolha ou data.`
+      : '',
 
     'REGRAS SOBRE SPC/SERASA: quando o cliente perguntar sobre prazo de retirada/remoção/limpeza do nome do SPC, Serasa ou qualquer negativação, informe que o prazo para retirada da restrição é de 5 dias úteis. Não prometa prazo menor ou maior, e não invente outras informações sobre órgãos de proteção ao crédito.',
 

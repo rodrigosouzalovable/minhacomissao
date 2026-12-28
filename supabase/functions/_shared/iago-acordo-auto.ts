@@ -1,5 +1,5 @@
 // Fechamento automático de acordo pelo IAGO (somente UME e Odres Cred).
-// Régua do Iago: à vista = principal; parcelado = principal +10%, 2–10x,
+// Régua do Iago: à vista = principal; parcelado = principal +10%, 2–18x,
 // parcela mínima R$100, 1º vencimento entre hoje e +10 dias (BRT).
 // Qualquer recusa devolve ok:false e o IAGO transfere para um humano.
 import { umeApi, type UmeAmbiente } from './ume-api.ts';
@@ -40,7 +40,7 @@ export function planoAcordoIago(escolha: string, principal: number, vencimento: 
   if (/vista/.test(e)) n = 1;
   else { const m = e.match(/^(\d{1,2})x$/); if (m) n = Number(m[1]); }
   if (!n) return { ok: false, motivo: 'escolha_indefinida' };
-  if (n > TETO_IAGO) return { ok: false, motivo: 'parcelas_acima_10' };
+  if (n > TETO_IAGO) return { ok: false, motivo: 'parcelas_acima_teto' };
   // Só a proposta estruturada do portal usa sua política recalculada no servidor.
   // Negociações assistidas continuam com a régua própria do IAGO.
   const total = politicaPortal
@@ -68,7 +68,7 @@ export async function efetivarAcordoIago(db: any, p: {
   confirmacaoAtual: () => Promise<boolean>;
 }): Promise<ResultadoAcordoIago> {
   if (!await p.confirmacaoAtual()) return { ok: false, motivo: 'confirmacao_desatualizada' };
-  if (escolhaAcimaTetoIago(p.escolha)) return { ok: false, motivo: 'parcelas_acima_10' };
+  if (escolhaAcimaTetoIago(p.escolha)) return { ok: false, motivo: 'parcelas_acima_teto' };
   const cpf = String(p.cpf || '').replace(/\D/g, '');
   if (cpf.length !== 11) return { ok: false, motivo: 'cpf_invalido' };
   const { data: ativos, error: erroAtivos } = await db.from('acordos').select('id').eq('cliente_cpf', cpf).eq('status', 'ativo').limit(1);

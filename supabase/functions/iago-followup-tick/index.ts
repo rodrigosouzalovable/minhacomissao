@@ -1,5 +1,5 @@
 import { assumirPlantaoPadrao } from '../_shared/iago-plantao-noturno.ts';
-import { textoAcima10x, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
+import { textoAcimaTetoIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
 import { esperaHumanaProtegida } from '../_shared/iago-espera-humana.ts';
 import { decidirProtecao, encerrarProtecao, qualificacoesProtecao } from '../_shared/iago-protecao.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
@@ -400,7 +400,7 @@ Deno.serve(async (req) => {
         texto = await textoRetomada({ cfg, historico, nome, credor, etapa, propostaEnviada });
       }
 
-      if (/^(ume|odres(?: cred)?)$/i.test(credor) && !pixPendente && textoAcima10x(texto)) {
+      if (/^(ume|odres(?: cred)?)$/i.test(credor) && !pixPendente && textoAcimaTetoIago(texto)) {
         texto = MENSAGEM_LIMITE_IAGO;
       }
       if (!texto || pareceRepetido(texto, saidasNorm)) {

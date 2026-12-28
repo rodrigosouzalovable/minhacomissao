@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { preencherModelo, detectarCamposLocal, type DadosProposta } from './umePropostaModelo';
+import { preencherModelo, detectarCamposLocal, finalizarMensagemProposta, type DadosProposta } from './umePropostaModelo';
 
 const d: DadosProposta = {
   nome: 'Larissa Souza', cpf: '057.194.283-05', diasAtraso: 179, fase: 'Fase 006',
@@ -32,24 +32,39 @@ describe('opções habilitadas na proposta', () => {
   it('à vista desligado remove a linha', () => {
     expect(pm2('Oi\nÀ vista {avista}\nfim', d, { avista: false, parcelas: [3] })).toBe('Oi\nfim');
   });
-  it('só 3, 6 e 12 marcados', () => {
-    expect(pm2('{parcelas_lista}', d, { avista: true, parcelas: [3, 6, 12] }).split('\n').map((l) => l.match(/(\d+)x/)![1])).toEqual(['3', '6', '12']);
+  it('somente as opções pares marcadas entram na lista', () => {
+    expect(pm2('{parcelas_lista}', d, { avista: true, parcelas: [3, 6, 12] }).split('\n').map((l) => l.match(/(\d+)x/)![1])).toEqual(['6', '12']);
   });
   it('parcela marcada abaixo de R$100 continua fora', () => {
     expect(pm2('{parcelas_lista}', d, { avista: true, parcelas: [18] })).toBe('');
   });
-  it('texto padrão filtra linhas', () => {
-    expect(ftp('À vista: R$ 900\n• 2x de R$ 900\n• 3x de R$ 600', { avista: false, parcelas: [3] })).toBe('• 3x de R$ 600');
+  it('texto padrão remove opções desmarcadas e ímpares', () => {
+    expect(ftp('À vista: R$ 900\n• 2x de R$ 900\n• 3x de R$ 600', { avista: false, parcelas: [2, 3] })).toBe('• 2x de R$ 900');
   });
 });
 
-it('maior_parcelamento lista exatamente 12x e 15x marcadas', () => {
+it('maior_parcelamento lista somente 12x e 16x pares marcadas', () => {
   const d: any = { nome: 'Ana', cpf: '', diasAtraso: 1, fase: '', totalSemJuros: 3000, totalComJuros: 3000, totalProposta: 3000, avista: 1000, tabela: 'T',
-    parcelas: [12, 15, 17].map((n) => ({ parcelas: n, valorParcela: 200 })) };
-  const out = pm2('{maior_parcelamento}', d, { avista: false, parcelas: [12, 15] });
+    parcelas: [12, 15, 16, 17].map((n) => ({ parcelas: n, valorParcela: 200 })) };
+  const out = pm2('{maior_parcelamento}', d, { avista: false, parcelas: [12, 15, 16] });
   expect(out).toContain('12x');
-  expect(out).toContain('15x');
+  expect(out).toContain('16x');
+  expect(out).not.toContain('15x');
   expect(out).not.toContain('17x');
+});
+
+describe('finalização da mensagem de proposta', () => {
+  it('acrescenta o esclarecimento mensal e destaca a pergunta final', () => {
+    const out = finalizarMensagemProposta('Olá!\n\n• 2x de R$ 100,00\n\nQual opção fica melhor para você?');
+    expect(out).toContain('✅ São parcelas MENSAIS, não quinzenais.');
+    expect(out).toContain('*Qual opção fica melhor para você?*');
+    expect(out.indexOf('MENSAIS')).toBeLessThan(out.indexOf('Qual opção'));
+  });
+  it('não duplica o esclarecimento nem o transforma em aceite', () => {
+    const texto = '• 2x de R$ 100,00\n\n✅ São parcelas MENSAIS, não quinzenais.\n\n*Qual opção fica melhor para você?*';
+    expect(finalizarMensagemProposta(texto)).toBe(texto);
+    expect(finalizarMensagemProposta('À vista: R$ 100,00')).not.toContain('quinzenais');
+  });
 });
 
 import { modeloDoCredor } from './umePropostaModelo';

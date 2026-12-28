@@ -29,7 +29,7 @@ export async function processarPropostaPortalPlantao(db: any, p: {
       }).eq('contato_id', p.contato.id);
       if (error) throw error;
       const envio = await p.enviarTexto(MENSAGEM_LIMITE_IAGO);
-      return { ok: false, etapa: 'proposta', motivo: 'parcelas_acima_10', enviadas: envio?.mensagemId && !envio?.erro ? 1 : 0 };
+      return { ok: false, etapa: 'proposta', motivo: 'parcelas_acima_teto', enviadas: envio?.mensagemId && !envio?.erro ? 1 : 0 };
     }
     const { data: cliente, error: erroCarteira } = await db.from('ume_carteira_clientes')
       .select('cpf, nome, carteira').eq('cpf', p.proposta.cpf).maybeSingle();
