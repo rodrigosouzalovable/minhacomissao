@@ -1,12 +1,13 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.88.0';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3';
 import { requireCaller } from '../_shared/auth-guard.ts';
 import { authenticateCronRequest } from '../_shared/cron-auth.ts';
 import { enqueueAdminNotification } from '../_shared/enqueue-admin-notification.ts';
+import { novoPalpite, deveAvisarPremio } from './novo-palpite.ts';
 import { MODALIDADES, normalizarResultado, conferirJogo, combinacaoSorteada, gerarJogo, podeGerarPara, palpiteAnteriorAoSorteio, type Modalidade, type Resultado, type Estrategia } from '../_shared/loterias-motor.ts';
 
-const schema=z.object({acao:z.enum(['sincronizar','historico','diagnostico']).default('sincronizar'),modalidade:z.enum(MODALIDADES.map(m=>m.id) as [Modalidade,...Modalidade[]]).optional()}).strict();
+const schema=z.object({acao:z.enum(['sincronizar','historico','diagnostico','gerar']).default('sincronizar'),modalidade:z.enum(MODALIDADES.map(m=>m.id) as [Modalidade,...Modalidade[]]).optional(),solicitacao_id:z.string().uuid().optional(),concurso:z.number().int().positive().optional()}).strict();
 const BASE='https://servicebus2.caixa.gov.br/portaldeloterias/api';
 const ESPELHO='https://loteriascaixa-api.herokuapp.com/api';
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,'Content-Type':'application/json'}});
@@ -38,7 +39,8 @@ Deno.serve(async req=>{
   if(req.method!=='POST')return json({error:'Use POST'},405);
   const parsed=schema.safeParse(await req.json().catch(()=>({})));
   if(!parsed.success)return json({error:'Solicitação inválida'},400);
-  const {acao,modalidade}=parsed.data;
+  const {acao,modalidade,solicitacao_id,concurso}=parsed.data;
+  if(acao==='gerar'&&(!modalidade||!solicitacao_id||!concurso||solicitacao_id==='00000000-0000-0000-0000-000000000000'))return json({error:'Selecione a modalidade e o próximo concurso.'},400);
   if(managed&&acao!=='sincronizar')return json({error:'Ação não permitida na rotina'},403);
   const db=createClient(url,key,{auth:{persistSession:false}});
   const lock=crypto.randomUUID();
@@ -48,7 +50,24 @@ Deno.serve(async req=>{
     if(acao==='diagnostico'){
       const id=modalidade||'lotofacil';return json({ok:true,resultado:await latest(id)});
     }
+    if(acao==='gerar'){
+      const existente=checked(await db.from('loterias_palpites').select('*').eq('solicitacao_id',solicitacao_id!).eq('estrategia','solicitado').maybeSingle());
+      if(existente){if(existente.modalidade!==modalidade||existente.concurso!==concurso)return json({error:'Solicitação pertence a outro concurso.'},409);return json({ok:true,palpite:existente,ja_gravado:true});}
+    }
     if(!checked(await db.rpc('loterias_claim_execucao',{p_lock:lock})))return json({ok:true,ocupado:true});
+    if(acao==='gerar'){
+      const atual=await latest(modalidade!);
+      if(atual.proximo_concurso!==concurso)return json({error:'O próximo concurso mudou. Atualize os resultados antes de solicitar.'},409);
+      const contexto=checked(await db.rpc('loterias_contexto_motor',{p_modalidade:modalidade!})) as any;
+      for(let tentativa=0;tentativa<20;tentativa++){
+        const row=novoPalpite(modalidade!,atual,contexto.historico||[],random,new Date());
+        const repetido=checked(await db.from('loterias_palpites').select('id').eq('modalidade',modalidade!).eq('concurso',concurso!).eq('dezenas',JSON.stringify(row.dezenas)).eq('extras',JSON.stringify(row.extras)).limit(1));
+        if(repetido.length)continue;
+        const salvo=checked(await db.from('loterias_palpites').insert({...row,solicitacao_id:solicitacao_id!}).select('*').single());
+        return json({ok:true,palpite:salvo,fonte:atual.fonte});
+      }
+      return json({error:'Não foi possível criar uma combinação nova. Tente novamente.'},409);
+    }
     const report:Record<string,unknown>[]=[];
     const ids=modalidade?[modalidade]:MODALIDADES.map(m=>m.id);
     if(acao==='historico') {
@@ -100,7 +119,7 @@ Deno.serve(async req=>{
           const escolhido=novos.find(n=>n.estrategia===campea);
           const all=[...novos,{estrategia:'principal' as Estrategia,jogo:escolhido?.jogo?{...escolhido.jogo,extras:{...escolhido.jogo.extras,estrategia_base:campea}}:null}];
           const rows=all.filter(n=>n.jogo).map(n=>({modalidade:id,concurso:atual.proximo_concurso,data_alvo:atual.proxima_data,estrategia:n.estrategia,dezenas:n.jogo?.dezenas,extras:n.jogo?.extras,base_ate:atual.concurso,amostra:hist.length}));
-          if(rows.length){const inserted=checked(await db.from('loterias_palpites').upsert(rows,{onConflict:'modalidade,concurso,estrategia',ignoreDuplicates:true}).select('id'));gerados=inserted.length;}
+          if(rows.length){const inserted=checked(await db.from('loterias_palpites').upsert(rows,{onConflict:'modalidade,concurso,estrategia,solicitacao_id',ignoreDuplicates:true}).select('id'));gerados=inserted.length;}
         }
         // Retry unresolved payout only against that contest; never use a future prize table.
         const semRateio=checked(await db.from('loterias_palpites').select('*').eq('modalidade',id).not('conferido_em','is',null).is('premio',null).limit(12));
@@ -112,8 +131,9 @@ Deno.serve(async req=>{
     }));
     if(cfg.alertas){
       const {data:admin,error}=await db.from('admin_notificacoes_config').select('admin_phone').eq('id',1).single();if(error)throw error;
-      const prizes=checked(await db.from('loterias_palpites').select('*').eq('estrategia','principal').gt('premio',0).is('aviso_em',null).order('concurso').limit(20));
+      const prizes=checked(await db.from('loterias_palpites').select('*').gt('premio',0).is('aviso_em',null).order('concurso').order('id').limit(20));
       for(const p of prizes){
+        if(!deveAvisarPremio(p.premio,p.aviso_em))continue;
         if(!admin.admin_phone)throw new Error('WhatsApp do administrador não configurado');
         const r=checked(await db.from('loterias_resultados').select('fonte').eq('modalidade',p.modalidade).eq('concurso',p.concurso).single());
         const extras=p.extras as any;

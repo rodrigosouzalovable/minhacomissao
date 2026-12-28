@@ -5448,6 +5448,7 @@ export type Database = {
           id: string
           modalidade: string
           premio: number | null
+          solicitacao_id: string
           versao: string
         }
         ComputedFields: never
@@ -5468,6 +5469,7 @@ export type Database = {
           id?: string
           modalidade: string
           premio?: number | null
+          solicitacao_id?: string
           versao?: string
         }
         Update: {
@@ -5487,6 +5489,7 @@ export type Database = {
           id?: string
           modalidade?: string
           premio?: number | null
+          solicitacao_id?: string
           versao?: string
         }
         Relationships: []
