@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { filtrarParcelasPorTeto } from '@/lib/umeTetoEquipe';
+import { filtrarParcelasPorTeto, tetoManualUme, UME_PROPRIETARIO_ID } from '@/lib/umeTetoEquipe';
 const rodrigo='00000000-0000-0000-0000-000000000001', thiago='00000000-0000-0000-0000-000000000002', colaborador='00000000-0000-0000-0000-000000000003';
 describe('limite UME isolado por equipe com políticas reais', () => {
  let db:PGlite;
@@ -65,4 +65,20 @@ it('calculadoras simultâneas filtram limites próprios sem modificar a tabela b
  expect(filtrarParcelasPorTeto(opcoes,10).map(p=>p.parcelas)).toEqual([1,10]);
  expect(filtrarParcelasPorTeto(opcoes,18).map(p=>p.parcelas)).toEqual([1,10,12,18]);
  expect(opcoes).toHaveLength(4);
+});
+
+
+describe('teto manual por usuário', () => {
+ it('somente o proprietário usa 12x a 18x; demais atendentes ficam em 10x', () => {
+  expect(tetoManualUme(UME_PROPRIETARIO_ID, 18)).toBe(18);
+  expect(tetoManualUme(UME_PROPRIETARIO_ID, 12)).toBe(12);
+  expect(tetoManualUme('00000000-0000-0000-0000-000000000003', 18)).toBe(10);
+  expect(tetoManualUme('00000000-0000-0000-0000-000000000003', 12)).toBe(10);
+ });
+ it('teto menor da equipe e configuração inválida continuam preservados', () => {
+  expect(tetoManualUme(UME_PROPRIETARIO_ID, 8)).toBe(8);
+  expect(tetoManualUme('outro-usuario', 8)).toBe(8);
+  expect(tetoManualUme(null, 18)).toBe(10);
+  expect(tetoManualUme(UME_PROPRIETARIO_ID, 0)).toBe(0);
+ });
 });

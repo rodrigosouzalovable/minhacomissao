@@ -98,6 +98,13 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
   const [quebrando, setQuebrando] = useState(false);
   const [sessaoUmeAt, setSessaoUmeAt] = useState<SessaoUmeAtendente | null>(null);
   const atrasoSftp = useDiasAtrasoSftp(cpf);
+  useEffect(() => {
+    if (!open || !teto) return;
+    setNParcelas((atual) => {
+      const n = Number(atual);
+      return Number.isInteger(n) && n > teto ? String(teto) : atual;
+    });
+  }, [open, teto]);
 
   useEffect(() => {
     if (!open) return;
@@ -379,7 +386,7 @@ export function AcordoUmeApiDialog({ open, onOpenChange, cpfInicial, conversaId,
                 <div><div className="text-xs text-muted-foreground">ID UME</div><div className="font-medium">{dados.cliente.borrowerId}</div></div>
                 <div><div className="text-xs text-muted-foreground">Parcelas em aberto</div><div className="font-medium">{dados.parcelas.length}</div></div>
                 <div><div className="text-xs text-muted-foreground">Total em aberto</div><div className="font-medium">{fmt(dados.totalAberto)}</div></div>
-                <div><div className="text-xs text-muted-foreground">Limite da equipe</div><div className="font-medium">{teto ? `${teto}x` : '—'}</div></div>
+                <div><div className="text-xs text-muted-foreground">Seu limite</div><div className="font-medium">{teto ? `${teto}x` : '—'}</div></div>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="space-y-1"><Label className="text-xs">Total do acordo</Label><Input aria-label="Total do acordo" value={totalAcordo} onChange={(e) => setTotalAcordo(e.target.value)} disabled={bloquearEdicao} /></div>

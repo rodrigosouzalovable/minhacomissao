@@ -1,5 +1,5 @@
 // Fechamento automático de acordo pelo IAGO (somente UME e Odres Cred).
-// Régua do Iago: à vista = principal; parcelado = principal +10%, 2–18x,
+// Régua do Iago: à vista = principal; parcelado = principal +10%, 2–10x,
 // parcela mínima R$100, 1º vencimento entre hoje e +10 dias (BRT).
 // Qualquer recusa devolve ok:false e o IAGO transfere para um humano.
 import { umeApi, type UmeAmbiente } from './ume-api.ts';

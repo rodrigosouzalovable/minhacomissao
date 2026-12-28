@@ -2,14 +2,15 @@ import { assert, assertEquals } from 'jsr:@std/assert';
 import { opcoesNegociacaoIago } from './iago-opcoes.ts';
 import { planoAcordoIago } from './iago-acordo-auto.ts';
 const H = '2026-12-21';
-Deno.test('Iago oferece todas as opções pares elegíveis até 18x', () => {
+Deno.test('Iago oferece somente as opções pares elegíveis até 10x', () => {
   const opcoes = opcoesNegociacaoIago(2565, H);
-  assertEquals(opcoes.map(o => o.parcelas), [2, 4, 6, 8, 10, 12, 14, 16, 18]);
+  assertEquals(opcoes.map(o => o.parcelas), [2, 4, 6, 8, 10]);
+  assert(opcoes.every(o => o.parcelas <= 10));
   assertEquals(opcoes.find(o => o.parcelas === 10)?.valorParcela, 282.15);
   assert(opcoes.every(o => o.parcelas % 2 === 0));
 });
 Deno.test('Iago inclui a maior opção par elegível sem reduzir a cinco', () => {
-  for (const max of [6, 8, 10, 18]) {
+  for (const max of [6, 8, 10]) {
     const opcoes = opcoesNegociacaoIago((max * 100 + 0.2) / 1.1, H);
     assertEquals(opcoes.at(-1)?.parcelas, max);
     assertEquals(opcoes.map(o => o.parcelas), Array.from({ length: max / 2 }, (_, i) => (i + 1) * 2));

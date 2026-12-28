@@ -8,6 +8,7 @@ import { consultarUme } from '../_shared/ume-desconto.ts';
 import { traduzirErroUme } from '../_shared/ume-erros.ts';
 import { loginIndividualObrigatorio, sessaoUme, operadorDoToken, MSG_LOGIN_UME } from '../_shared/ume-sessao.ts';
 import { erroComprovacaoRegistroUme, erroRegraComercialUme, totalAcordoOficialUme } from '../_shared/ume-acordo-regras.ts';
+import { tetoManualUme } from '../_shared/ume-limite-manual.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -71,11 +72,12 @@ async function validarRegrasComerciais(
 ): Promise<Response | null> {
   if (caller.kind !== 'user') return json({ success: false, error: 'usuario_obrigatorio', message: 'Entre com seu usuário para lançar um acordo.' }, 403);
   const { data: config, error: erroTeto } = await asCaller(caller).rpc('obter_teto_ume_equipe');
-  const teto = Number((config as Record<string, unknown> | null)?.max_parcelas);
-  if (erroTeto || !Number.isInteger(teto) || teto < 1 || teto > 18) {
+  const tetoEquipe = Number((config as Record<string, unknown> | null)?.max_parcelas);
+  if (erroTeto || !Number.isInteger(tetoEquipe) || tetoEquipe < 1 || tetoEquipe > 18) {
     return json({ success: false, error: 'teto_indisponivel', message: 'Não foi possível confirmar o limite de parcelas da sua equipe.' }, 403);
   }
-  if (parcelas > teto) return json({ success: false, error: 'teto_equipe', message: `Sua equipe pode lançar no máximo ${teto} parcelas.` }, 200);
+  const teto = tetoManualUme(caller.userId, tetoEquipe);
+  if (parcelas > teto) return json({ success: false, error: 'teto_equipe', message: `Você pode lançar no máximo ${teto} parcelas.` }, 200);
   const consulta = await consultarUme(db, cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true }).catch(() => null);
   const principal = Number(consulta?.valorSemJuros);
   const erro = erroRegraComercialUme(principal, parcelas, total);

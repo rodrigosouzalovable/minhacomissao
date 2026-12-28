@@ -1,5 +1,5 @@
 // Limites por canal: a calculadora assistida mantém sua configuração própria.
-export const TETO_IAGO = 18;
+export const TETO_IAGO = 10;
 export const VIGENCIA_CAMPANHA_10X = '2026-12-22';
 export const DONO_CAMPANHAS = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 export const diaBrt = (agora = new Date()) => new Date(agora.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
@@ -12,7 +12,7 @@ export const textoAcimaTetoIago = (texto: unknown) => {
   }
   return false;
 };
-export const MENSAGEM_LIMITE_IAGO = 'As condições de negociação foram atualizadas: agora posso negociar em até 18 parcelas. Precisamos escolher uma opção dentro desse limite e confirmar novamente antes de formalizar. Qual opção até 18x fica melhor para você?';
+export const MENSAGEM_LIMITE_IAGO = 'As condições de negociação foram atualizadas: posso negociar em até 10 parcelas. Precisamos escolher uma opção dentro desse limite e confirmar novamente antes de formalizar. Qual opção até 10x fica melhor para você?';
 
 /** Mantém os valores de opções ainda válidas, sem deixar o texto legado orientar a IA. */
 export function limitarPropostaPreviaIago<T extends { texto: string; valorAvista: string; parcelas: Array<{ quantidade: number; valor: string }> }>(proposta: T | null): T | null {

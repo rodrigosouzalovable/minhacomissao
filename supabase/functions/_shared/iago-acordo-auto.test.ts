@@ -40,8 +40,8 @@ Deno.test('parcelado soma 10% ao principal', () => {
 Deno.test('parcela abaixo de R$100 é recusada', () => {
   assertEquals(planoAcordoIago('10x', 800, H, H), { ok: false, motivo: 'parcela_minima' });
 });
-Deno.test('mais de 18 parcelas é recusado', () => {
-  assertEquals(planoAcordoIago('20x', 100000, H, H), { ok: false, motivo: 'parcelas_acima_teto' });
+Deno.test('mais de 10 parcelas é recusado', () => {
+  for (const escolha of ['11x', '12x', '18x', '20x']) assertEquals(planoAcordoIago(escolha, 100000, H, H), { ok: false, motivo: 'parcelas_acima_teto' });
 });
 Deno.test('vencimento além de 10 dias é recusado', () => {
   assertEquals(planoAcordoIago('à vista', 1000, '2026-12-12', H), { ok: false, motivo: 'data_fora_prazo' });
@@ -85,7 +85,7 @@ Deno.test('política do portal sem condição validada não recebe fallback de 1
   assertEquals(planoAcordoIago('3x', 1000, H, H, politica), { ok: false, motivo: 'condicao_indisponivel' });
 });
 
-Deno.test('política do portal nunca ultrapassa 18x nem data escolhida D+10', () => {
+Deno.test('política do portal nunca ultrapassa 10x nem data escolhida D+10', () => {
   const politica = politicaPortal('ume', { principal: 5000, atualizado: 6000, dias: 181, restantes: 30 });
   assertEquals(planoAcordoIago('19x', 5000, H, H, politica), { ok: false, motivo: 'parcelas_acima_teto' });
   assertEquals(planoAcordoIago('10x', 5000, '2026-12-12', H, politica), { ok: false, motivo: 'data_fora_prazo' });

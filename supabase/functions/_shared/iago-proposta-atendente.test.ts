@@ -8,7 +8,8 @@ const normalizarEspacos = (texto: string) => texto.replace(/\u00a0/g, ' ');
 Deno.test('Natália recebe todas as opções pares autorizadas e nunca saudação Falar', () => {
   const texto = normalizarEspacos(textoPropostaAtendente({ nomeCliente: 'Natália', valorAvista: 2565, opcoes: opcoesNegociacaoIago(2565, '2026-12-21') }));
   assert(texto.includes('Olá, Natália!'));
-  for (const n of [2,4,6,8,10,12,14,16,18]) assert(texto.includes(`• ${n}x de`));
+  for (const n of [2,4,6,8,10]) assert(texto.includes(`• ${n}x de`));
+  for (const n of [12,14,16,18]) assertFalse(texto.includes(`• ${n}x de`));
   assert(texto.includes('✅ São parcelas MENSAIS, não quinzenais.'));
   assert(texto.includes('*Qual opção fica melhor para você?*'));
   assert(textoPropostaAtendente({ nomeCliente: 'Falar Com Atendente', valorAvista: 100 }).includes('Olá!'));
@@ -67,8 +68,6 @@ Olá, Samella! Localizei seu débito no valor total de R$ 2.772,00.
 • 4x de R$ 762,30
 • 8x de R$ 381,15
 • 10x de R$ 304,92
-• 12x de R$ 254,10
-• 18x de R$ 169,40
 
 ✅ São parcelas MENSAIS, não quinzenais.
 

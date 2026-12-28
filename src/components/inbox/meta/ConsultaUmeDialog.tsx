@@ -206,11 +206,12 @@ export function ConsultaUmeDialog({
   void podeDefinirTeto; // Server authorization is authoritative for both entry points.
   const configTeto = useTetoUmeEquipe(open);
   const teto = configTeto.data?.max_parcelas ?? 0;
+  const tetoEquipe = configTeto.data?.max_parcelas_equipe ?? teto;
   const tetoPronto = !!configTeto.data && !configTeto.isError;
   const podeEditarTeto = tetoPronto && configTeto.data?.pode_editar === true;
   const [tetoEdit, setTetoEdit] = useState('');
   const salvandoTeto = configTeto.salvar.isPending;
-  useEffect(() => { setTetoEdit(teto ? String(teto) : ''); }, [teto]);
+  useEffect(() => { setTetoEdit(tetoEquipe ? String(tetoEquipe) : ''); }, [tetoEquipe]);
   const salvarTeto = async () => {
     const n = Number(tetoEdit);
     if (!Number.isInteger(n) || n < 1 || n > 18) { toast.error('Informe um número entre 1 e 18'); return; }
@@ -464,13 +465,13 @@ export function ConsultaUmeDialog({
             <span className="font-medium">Máximo de parcelas (sua equipe):</span>
             <Input aria-label="Máximo de parcelas da sua equipe" type="number" min={1} max={18} value={tetoEdit} onChange={(e) => setTetoEdit(e.target.value)} className="h-8 w-20" />
             <span className="text-muted-foreground">x</span>
-            <Button size="sm" variant="outline" disabled={salvandoTeto || Number(tetoEdit) === teto} onClick={() => void salvarTeto()}>
+            <Button size="sm" variant="outline" disabled={salvandoTeto || Number(tetoEdit) === tetoEquipe} onClick={() => void salvarTeto()}>
               {salvandoTeto ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar'}
             </Button>
-            <span className="text-xs text-muted-foreground">Vale para todas as caixas da sua equipe, sem alterar a outra operação.</span>
+            <span className="text-xs text-muted-foreground">Vale para todas as caixas da sua equipe, sem alterar a outra operação.{teto < tetoEquipe ? ` Seu envio manual fica limitado a ${teto}x.` : ''}</span>
           </div>
         ) : tetoPronto ? (
-          <p className="text-xs text-muted-foreground">Parcelamento da sua equipe: até {teto}x.</p>
+          <p className="text-xs text-muted-foreground">Parcelamento disponível para você: até {teto}x.</p>
         ) : null}
 
         {!tetoPronto && <p className="text-sm text-muted-foreground">{configTeto.isError ? 'Não foi possível carregar o limite da sua equipe.' : 'Carregando limite da sua equipe…'}</p>}

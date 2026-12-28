@@ -1,4 +1,6 @@
-// Regras do dono: desbloqueio do aparelho e recusa da condição máxima (teto 18x).
+import { TETO_IAGO } from './limite-negociacao.ts';
+
+// Regras do dono: desbloqueio do aparelho e recusa da condição máxima do IAGO.
 const norm = (t: string) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 
 export function ehPerguntaDesbloqueio(texto: string): boolean {
@@ -43,7 +45,8 @@ export function ehRecusaProposta(texto: string): boolean {
 /** Última saída menciona a condição máxima (teto). */
 export function ofereceuCondicaoMaxima(saida: string): boolean {
   const t = norm(saida);
-  return /(maximo|melhor condicao|limite).{0,40}\b18 ?x|\b18 ?x.{0,40}(maximo|limite)|melhor condicao autorizada/.test(t);
+  const teto = String(TETO_IAGO);
+  return new RegExp(`(maximo|melhor condicao|limite).{0,40}\\b${teto} ?x|\\b${teto} ?x.{0,40}(maximo|limite)|melhor condicao autorizada`).test(t);
 }
 
 export function ehRespostaCurtaNeutra(texto: string): boolean {

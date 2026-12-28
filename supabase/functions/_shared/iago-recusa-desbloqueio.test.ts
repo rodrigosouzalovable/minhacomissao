@@ -2,7 +2,7 @@ import { assert, assertEquals, assertFalse } from 'https://deno.land/std@0.224.0
 import { ehPerguntaDesbloqueio, ehRelatoBloqueioAparelho, respostaRelatoBloqueio, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra } from './iago-recusa-desbloqueio.ts';
 Deno.test('desbloqueio', () => { assert(ehPerguntaDesbloqueio('quando desbloqueia meu celular?')); assert(ehPerguntaDesbloqueio('meu aparelho ta bloqueado')); assertFalse(ehPerguntaDesbloqueio('quero pagar')); });
 Deno.test('recusa', () => { assert(ehRecusaProposta('nunca vou aceitar pagar esse valor')); assert(ehRecusaProposta('o celular não vale esse valor')); assertFalse(ehRecusaProposta('quero fechar em 18x')); });
-Deno.test('teto', () => { assert(ofereceuCondicaoMaxima('O máximo que consigo é em 18x de 228,61')); assertFalse(ofereceuCondicaoMaxima('O máximo que consigo é em 10x de 228,61')); assertFalse(ofereceuCondicaoMaxima('opções 3x, 6x')); });
+Deno.test('teto', () => { assert(ofereceuCondicaoMaxima('O máximo que consigo é em 10x de 228,61')); assertFalse(ofereceuCondicaoMaxima('O máximo que consigo é em 18x de 228,61')); assertFalse(ofereceuCondicaoMaxima('opções 3x, 6x')); });
 Deno.test('curta', () => { assert(ehRespostaCurtaNeutra('Ok')); assert(ehRespostaCurtaNeutra('Aguardando')); assertFalse(ehRespostaCurtaNeutra('quero o pix')); });
 
 const relatoPrint = 'O celular simplesmente voltou para a tela inicial de configuração, como se tivesse acabado de ligar pela primeira vez. Ele só vai até a parte de conectar ao Wi-Fi e não passa disso. Já faz um tempo que ele está assim, sem funcionar, e por isso não consegui realizar o pagamento. Não tem como eu pagar por um aparelho que está parado e que não consigo nem utilizar.';

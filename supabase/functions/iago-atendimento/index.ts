@@ -1897,7 +1897,7 @@ Deno.serve(async (req) => {
       escalar = false; escalouPorDuvida = false;
       if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
     }
-    // Regras do dono: desbloqueio do aparelho e recusa da condição máxima (18x).
+    // Regras do dono: desbloqueio do aparelho e recusa da condição máxima do IAGO (10x).
     if (!orientacaoBloqueio && modoCaixaPadrao && (!escolha || conversaLivre) && !ehComprovante) {
       const txtCli = String(ultimaEntrada?.conteudo || '');
       const saidas = historico.filter((m: any) => m.direcao === 'saida');
@@ -2390,7 +2390,7 @@ async function gerarRespostaBase(args: {
           : 'Não repita a saudação ou apresentação. Responda diretamente à mensagem atual; preserve pedidos explícitos de atendimento humano.')
       : (cfg.assina_nome ? 'Pode se apresentar como Iago na primeira mensagem.' : 'Não precisa assinar o nome.'),
     'Leia TODO o HISTÓRICO DA CONVERSA antes de responder, incluindo o que nossa equipe enviou e o que o cliente respondeu. Interprete a mensagem atual dentro desse contexto. Nunca repita uma saudação, apresentação, pergunta ou proposta que já foi enviada.',
-    /^(ume|odres(?: cred)?)$/i.test(credorFinal) ? 'PERMISSÃO MÁXIMA: novas negociações somente até 18 parcelas, nas opções pares oferecidas pelo sistema. Nunca ofereça ou confirme acima de 18x. Acordos já formalizados continuam preservados.' : '',
+    /^(ume|odres(?: cred)?)$/i.test(credorFinal) ? 'PERMISSÃO MÁXIMA: novas negociações somente até 10 parcelas, nas opções pares oferecidas pelo sistema. Nunca ofereça ou confirme acima de 10x. Acordos já formalizados continuam preservados.' : '',
     cpfIdentificado
       ? 'IDENTIFICAÇÃO: o cliente JÁ está identificado no sistema. É PROIBIDO pedir CPF, documento ou dados de cadastro. Siga direto para a negociação com os dados de DADOS DO SISTEMA.'
       : propostaPrevia
@@ -2405,7 +2405,7 @@ async function gerarRespostaBase(args: {
         'ESSA É A PROPOSTA ATIVA VALIDADA PELO SISTEMA. Use somente os valores e as opções que constam aqui, não as opções antigas do histórico. Ao apresentar as opções, inclua todas as alternativas válidas fornecidas, sempre nas quantidades pares; nunca calcule valores por conta própria.',
         'Se o cliente cumprimentar, disser “ok” ou demonstrar interesse, retome brevemente essa mesma condição. Não repita a mensagem inteira.',
         'Se escolher uma opção, preserve a escolha e a data informadas: o sistema apresenta o resumo completo para confirmação antes do fechamento.',
-        'Para UME/Odres, uma escolha explícita até 18x segue para cálculo autorizado pelo sistema, desde que seja uma opção par válida e passe pelas validações. Não invente valores nem recite opções históricas acima do teto.',
+        'Para UME/Odres, uma escolha explícita até 10x segue para cálculo autorizado pelo sistema, desde que seja uma opção par válida e passe pelas validações. Não invente valores nem recite opções históricas acima do teto.',
         'Se os valores não estiverem claros, não invente nem recalcule: use escalar=true.',
         'É PROIBIDO pedir CPF, documento ou dados de cadastro nesta resposta.',
       ].join('\n')

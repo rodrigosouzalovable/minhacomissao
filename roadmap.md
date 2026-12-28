@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Limitar IAGO e demais atendentes a 10x, preservando 12x–18x somente no envio manual do proprietário; propostas, fechamento e calculadora validados sem operações reais.
 - [x] Adicionar novos palpites permanentes por clique e avisos de todas as estratégias, sem novos horários. Oito testes e compilação passaram, revisão limpa e rotina publicada; navegador gerou dois jogos reais e confirmou persistência/idempotência. Nenhuma aposta comprada nem aviso enviado no teste; fonte atual informa concurso 3100 em 01/01/2027, ainda sem confirmação de Mega da Virada.
 - [x] Atualizar propostas manual e IAGO: opções pares até 18x, esclarecimento de parcelas mensais e pergunta final em negrito; dúvidas/objeções sobre mensal ou quinzenal preservam escolha, data e confirmação. Testes focados e 609 testes do frontend passaram; tipagem do atendimento e compilação OK, três funções publicadas e prévia simulada conferida, sem mensagens, cobranças ou acordos reais.
 - [x] Conferir segunda via do Yuri: consulta oficial e portal real confirmaram recusa de acesso UME; corrigida a mensagem para distinguir conexão, vínculo e emissão incerta. Quatro testes, tipos, compilação e revisão passaram; rotina publicada, sem alterar pagamentos ou criar acordo.

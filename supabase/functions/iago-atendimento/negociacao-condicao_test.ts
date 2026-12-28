@@ -7,7 +7,7 @@ const H = '2026-12-21';
 Deno.test('oferta antiga completa todas as opções pares válidas', () => {
   const anterior = extrairPropostaDoTexto('À vista R$ 2.565,36 ou 4x de R$ 705,47 ou 7x de R$ 403,13 ou 11x de R$ 256,54 ou 14x de R$ 201,56 ou 18x de R$ 156,77')!;
   const atual = propostaAtualIago(anterior, H)!;
-  assertEquals(atual.parcelas.map(o => o.quantidade), [2,4,6,8,10,12,14,16,18]);
+  assertEquals(atual.parcelas.map(o => o.quantidade), [2,4,6,8,10]);
   assertEquals(atual.valorAvistaNumero, 2565.36);
   assert(!atual.texto.includes('última de'));
 });
@@ -16,8 +16,8 @@ Deno.test('oferta incompatível só atualiza com principal oficial', () => {
   assertEquals(propostaAtualIago(anterior, H), null);
   const atual = propostaAtualIago(anterior, H, 2565)!;
   assertEquals(atual.valorAvistaNumero, 2565);
-  assertEquals(atual.parcelas.map(o => o.quantidade), [2,4,6,8,10,12,14,16,18]);
-  assertEquals(atual.parcelas.at(-1)?.valorNumero, 156.75);
+  assertEquals(atual.parcelas.map(o => o.quantidade), [2,4,6,8,10]);
+  assertEquals(atual.parcelas.at(-1)?.valorNumero, 282.15);
 });
 const conduzir = (textos: string[], termosEnviados: TermosNegociacao | null = null, escolha = '10x', anterior: string | null = null) => conduzirNegociacao({ textos, hoje: H, escolha, etapa: termosEnviados ? 'confirmar_entrada' : 'aguardando_data', pendente: termosEnviados?.data || null, credor: 'Odres Cred', anterior, principal: 1000, termosEnviados });
 
@@ -57,14 +57,14 @@ Deno.test('aceite hoje após resumo completo não exige confirmação repetida',
   assertEquals(conduzir(['Hoje para liberar'], resumo.termos).decisao.acao, 'fechar');
   assertEquals(conduzir(['Pode mandar o PIX'], resumo.termos).decisao.acao, 'fechar');
 });
-Deno.test('oferta antiga compatível permite 18x quando o valor é elegível', () => {
+Deno.test('oferta antiga compatível é limitada a 10x e não autoriza 18x', () => {
   const previa = extrairPropostaDoTexto('À vista por R$ 2.000,00 ou 18x de R$ 122,22')!;
   const atual = propostaAtualIago(previa, H)!;
-  assert(atual.parcelas.some(o => o.quantidade === 18));
-  assert(atual.parcelas.every(o => o.quantidade <= 18 && o.quantidade % 2 === 0));
+  assertEquals(atual.parcelas.at(-1)?.quantidade, 10);
+  assert(atual.parcelas.every(o => o.quantidade <= 10 && o.quantidade % 2 === 0));
   assert(!/11x|13x|15x|17x/.test(atual.texto));
   const plano = planoAcordoIago('18x', 2000, H, H);
-  assertEquals(plano.ok, true);
+  assertEquals(plano, { ok: false, motivo: 'parcelas_acima_teto' });
 });
 Deno.test('mudança de quantidade, valor ou data invalida confirmação anterior', () => {
   const original = conduzir(['hoje']).termos!;

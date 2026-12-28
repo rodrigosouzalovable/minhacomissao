@@ -44,11 +44,11 @@ Deno.test('pendentes sem saldo comprovado ou modelo conhecido não são enviados
     assert(!!revalidarOfertaCampanha(job, { saldo, vars }, modelo, agora).erro);
   }
 });
-Deno.test('Iago aceita 18x e recusa somente acima do teto antes do acesso financeiro', async () => {
-  const p = planoAcordoIago('18x', 2000, '2026-12-22', '2026-12-21');
-  assertEquals(p.ok && p.parcelas, 18);
+Deno.test('Iago aceita 10x e recusa qualquer opção acima do teto antes do acesso financeiro', async () => {
+  const p = planoAcordoIago('10x', 2000, '2026-12-22', '2026-12-21');
+  assertEquals(p.ok && p.parcelas, 10);
   assertEquals(p.ok && p.total, 2200);
-  for (const escolha of ['19x', '20x']) {
+  for (const escolha of ['11x', '12x', '18x', '19x', '20x']) {
     assertEquals(planoAcordoIago(escolha, 2000, '2026-12-22', '2026-12-21'), { ok: false, motivo: 'parcelas_acima_teto' });
     const r = await efetivarAcordoIago({ from: () => { throw new Error('não pode consultar financeiro'); } }, {
       cpf: '66784972104', escolha, vencimento: '2026-12-22', hoje: '2026-12-21', telefone: '5511999999999', instanciaId: null, confirmacaoAtual: async () => true,
@@ -56,10 +56,10 @@ Deno.test('Iago aceita 18x e recusa somente acima do teto antes do acesso financ
     assertEquals(r, { ok: false, motivo: 'parcelas_acima_teto' });
   }
 });
-Deno.test('proposta antiga conserva opções pares até 18, sem mudar seus valores', () => {
+Deno.test('proposta antiga conserva somente opções pares até 10, sem mudar seus valores', () => {
   const original = extrairPropostaDoTexto('À vista R$ 2.000,00 ou 10x de R$ 220,00 ou 11x de R$ 200,00 ou 18x de R$ 122,22')!;
   const p = limitarPropostaPreviaIago(original)!;
-  assertEquals(p.parcelas.map(o => o.quantidade), [10, 18]);
+  assertEquals(p.parcelas.map(o => o.quantidade), [10]);
   assertEquals(p.parcelas[0].valorNumero, 220);
   assertEquals(textoAcimaTetoIago(p.texto), false);
   assertEquals(original.parcelas.map(o => o.quantidade), [10, 11, 18]);
