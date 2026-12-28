@@ -2444,6 +2444,13 @@
       "when": 1798204144027,
       "tag": "0348_ume_registro_sem_confirmacao_telefone",
       "breakpoints": true
+    },
+    {
+      "idx": 349,
+      "version": "7",
+      "when": 1798463610293,
+      "tag": "0349_consulta_ume_atalho_acordos",
+      "breakpoints": true
     }
   ]
 }

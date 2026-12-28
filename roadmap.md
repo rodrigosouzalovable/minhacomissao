@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Adicionar atalho da Consulta UME ao acordo local em nova aba: botão para um acordo, lista rápida para vários, ativos primeiro e acesso existente preservado. Dez testes, compilação e revisão passaram; navegador confirmou os dois cenários com respostas simuladas, sem alterar acordos reais.
 - [x] Unificar efetivação UME, registro para o responsável e emissão automática de boleto/PIX; confirmação de telefone retirada sem inventar confirmação. Migração e função publicadas; tela com dados simulados confirmou a sequência sem cobranças reais, revisão limpa.
 - [x] Suspender a campanha própria UME/Odres de 24/12/2026 com retorno automático em 25/12; três testes e tipagem passaram, função publicada e nenhuma campanha própria em andamento. Parceiros, atendimento IAGO e Alerta de Promo preservados.
 - [x] Corrigir PIX/boleto curto como aceite somente após resumo completo entregue e termos atuais iguais; 167 testes, tipagem e compilação passaram, revisão limpa, atendimento publicado. Conversa Claudio/BRUNO GUINCHO conferida no Inbox; nenhuma cobrança real criada nem espera humana reaberta.

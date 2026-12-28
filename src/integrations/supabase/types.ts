@@ -15153,6 +15153,10 @@ export type Database = {
           total: number
         }[]
       }
+      consulta_ume_acordos: {
+        Args: { p_cpf: string; p_offset?: number }
+        Returns: Json
+      }
       consultar_acordo_ativo_por_cpf: {
         Args: { p_cpf: string }
         Returns: {

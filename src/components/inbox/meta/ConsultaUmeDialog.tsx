@@ -18,6 +18,7 @@ import { identificarCredorPorCpf } from '@/lib/credorPorCpf';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AcordoUmeApiDialog } from './AcordoUmeApiDialog';
+import { AbrirAcordoCliente } from './AbrirAcordoCliente';
 import { opcoesLancamentoSemJurosUme, propostaDaCalculadora } from '@/lib/umeAcordoApi';
 import type { PropostaPortal } from '@/lib/umePropostaPortal';
 
@@ -455,6 +456,7 @@ export function ConsultaUmeDialog({
         <DialogHeader>
           <DialogTitle>Consulta UME — calculadora de desconto</DialogTitle>
         </DialogHeader>
+        <AbrirAcordoCliente open={open} cpf={soDigitos(cpf) === soDigitos(consulta?.cpf || cpfInicial || '') ? cpf : ''} />
         {podeEditarTeto ? (
           <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
             <span className="font-medium">Máximo de parcelas (sua equipe):</span>
@@ -475,6 +477,7 @@ export function ConsultaUmeDialog({
 
         <div className="flex items-center gap-2">
           <Input
+            aria-label="CPF para consulta UME"
             value={formatCpf(soDigitos(cpf))}
             onChange={(e) => setCpf(soDigitos(e.target.value).slice(0, 11))}
             onKeyDown={(e) => { if (e.key === 'Enter') void consultar(cpf, false); }}
