@@ -1126,7 +1126,14 @@ export default function InboxMeta() {
     const contatosFilter = currentFolderId ? { filter: `folder_id=eq.${currentFolderId}` } : {};
     const channel = supabase
       .channel('meta-inbox-contatos')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meta_whatsapp_contatos', ...contatosFilter }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meta_whatsapp_contatos', ...contatosFilter }, (payload) => {
+        const row = payload.new as { id?: string; qualificacao_auto_em?: string | null };
+        const old = payload.old as { qualificacao_auto_em?: string | null };
+        if (row.id && row.qualificacao_auto_em && row.qualificacao_auto_em !== old.qualificacao_auto_em) {
+          qualifVistosRef.current.delete(row.id);
+          // Reuse the existing channel; a small forced read updates the open thread.
+          if (row.id === activeThreadIdRef.current) void fetchQualifContatos([row.id], true);
+        }
         agendarRefetch();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meta_whatsapp_contato_etiquetas' }, (payload) => {
@@ -1152,7 +1159,7 @@ export default function InboxMeta() {
       supabase.removeChannel(channel);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [user, currentFolderId, fetchContatos, fetchContatoEtiquetas, fetchEtiquetas, applyEtiquetaEvent]);
+  }, [user, currentFolderId, fetchContatos, fetchContatoEtiquetas, fetchEtiquetas, applyEtiquetaEvent, fetchQualifContatos]);
 
 
   // ============== Mensagens ==============

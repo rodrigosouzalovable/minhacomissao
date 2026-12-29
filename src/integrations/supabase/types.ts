@@ -6908,6 +6908,7 @@ export type Database = {
         Row: {
           contato_id: string
           created_at: string
+          origem: string
           qualificacao_id: string
           updated_at: string
           user_id: string | null
@@ -6916,6 +6917,7 @@ export type Database = {
         Insert: {
           contato_id: string
           created_at?: string
+          origem?: string
           qualificacao_id: string
           updated_at?: string
           user_id?: string | null
@@ -6923,6 +6925,7 @@ export type Database = {
         Update: {
           contato_id?: string
           created_at?: string
+          origem?: string
           qualificacao_id?: string
           updated_at?: string
           user_id?: string | null
@@ -8439,6 +8442,85 @@ export type Database = {
           },
         ]
       }
+      meta_qualificacao_auto_config: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          motivo_pausa: string | null
+          owner_id: string
+          pausado: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          motivo_pausa?: string | null
+          owner_id: string
+          pausado?: boolean
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          motivo_pausa?: string | null
+          owner_id?: string
+          pausado?: boolean
+        }
+        Relationships: []
+      }
+      meta_qualificacao_auto_estado: {
+        Row: {
+          atualizado_em: string
+          contato_id: string
+          erro: string | null
+          evidencia: string | null
+          lease_ate: string | null
+          lease_id: string | null
+          mensagem_id: string | null
+          processada: number
+          qualificacao: string | null
+          status: string
+          token: string
+          versao: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          contato_id: string
+          erro?: string | null
+          evidencia?: string | null
+          lease_ate?: string | null
+          lease_id?: string | null
+          mensagem_id?: string | null
+          processada?: number
+          qualificacao?: string | null
+          status?: string
+          token?: string
+          versao?: number
+        }
+        Update: {
+          atualizado_em?: string
+          contato_id?: string
+          erro?: string | null
+          evidencia?: string | null
+          lease_ate?: string | null
+          lease_id?: string | null
+          mensagem_id?: string | null
+          processada?: number
+          qualificacao?: string | null
+          status?: string
+          token?: string
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_qualificacao_auto_estado_contato_id_fkey"
+            columns: ["contato_id"]
+            isOneToOne: true
+            referencedRelation: "meta_whatsapp_contatos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       meta_qualificacao_caixa: {
         Row: {
           alerta_espera_ativo: boolean
@@ -9333,6 +9415,7 @@ export type Database = {
           nome_perfil: string | null
           origem_aquecimento: string | null
           prioridade_pagamento_em: string | null
+          qualificacao_auto_em: string | null
           sla_dispensado_em: string | null
           telefone: string | null
           telefone_busca_invertido: string | null
@@ -9368,6 +9451,7 @@ export type Database = {
           nome_perfil?: string | null
           origem_aquecimento?: string | null
           prioridade_pagamento_em?: string | null
+          qualificacao_auto_em?: string | null
           sla_dispensado_em?: string | null
           telefone?: string | null
           telefone_busca_invertido?: never
@@ -9402,6 +9486,7 @@ export type Database = {
           nome_perfil?: string | null
           origem_aquecimento?: string | null
           prioridade_pagamento_em?: string | null
+          qualificacao_auto_em?: string | null
           sla_dispensado_em?: string | null
           telefone?: string | null
           telefone_busca_invertido?: never
@@ -15795,6 +15880,7 @@ export type Database = {
           nome_perfil: string | null
           origem_aquecimento: string | null
           prioridade_pagamento_em: string | null
+          qualificacao_auto_em: string | null
           sla_dispensado_em: string | null
           telefone: string | null
           telefone_busca_invertido: string | null
@@ -16054,6 +16140,45 @@ export type Database = {
       meta_atrasados_scheduler_autorizado: {
         Args: { p_token: string }
         Returns: boolean
+      }
+      meta_auto_qualificacao_aplicar: {
+        Args: {
+          p_contato: string
+          p_evidencia: string
+          p_ids: string[]
+          p_lease: string
+          p_versao: number
+        }
+        Returns: boolean
+      }
+      meta_auto_qualificacao_ativa: {
+        Args: { p_contato: string }
+        Returns: boolean
+      }
+      meta_auto_qualificacao_claim: {
+        Args: { p_contato: string; p_token: string }
+        Returns: Json
+      }
+      meta_auto_qualificacao_contexto: {
+        Args: { p_contato: string; p_lease: string }
+        Returns: Json
+      }
+      meta_auto_qualificacao_disparar: {
+        Args: { p_contato: string; p_hops?: number }
+        Returns: undefined
+      }
+      meta_auto_qualificacao_elegivel: {
+        Args: { p_contato: string }
+        Returns: boolean
+      }
+      meta_auto_qualificacao_liberar: {
+        Args: {
+          p_contato: string
+          p_erro?: string
+          p_hops: number
+          p_lease: string
+        }
+        Returns: undefined
       }
       meta_bm_cotas_owner: {
         Args: { p_bm?: string; p_owner: string }

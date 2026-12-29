@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { Plus, RotateCcw, Download, CalendarIcon, Trophy, Pencil, RefreshCw, Send } from 'lucide-react';
 import { FunilAcionamentosCard } from '@/components/relatorios/FunilAcionamentosCard';
 import { ArquivoDiarioUmeCard } from '@/components/relatorios/ArquivoDiarioUmeCard';
+import { QualificacaoAutomaticaCard } from '@/components/relatorios/QualificacaoAutomaticaCard';
 import {
   Popover, PopoverContent, PopoverTrigger,
 } from '@/components/ui/popover';
@@ -465,6 +466,8 @@ export default function Relatorios() {
         />
 
         {isAdmin && <ArquivoDiarioUmeCard />}
+
+        {isAdmin && <QualificacaoAutomaticaCard />}
 
         {/* Card meta */}
         <Card>

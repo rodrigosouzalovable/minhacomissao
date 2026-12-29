@@ -2458,6 +2458,13 @@
       "when": 1798487879206,
       "tag": "0350_loterias_palpites_solicitados",
       "breakpoints": true
+    },
+    {
+      "idx": 351,
+      "version": "7",
+      "when": 1798552537554,
+      "tag": "0351_meta_qualificacao_automatica_souza_ribeiro",
+      "breakpoints": true
     }
   ]
 }

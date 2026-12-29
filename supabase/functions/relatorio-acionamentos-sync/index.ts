@@ -4,6 +4,7 @@ import { requireCaller } from '../_shared/auth-guard.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.88.0";
 import { notificarNumeros } from "../_shared/notificar-numeros.ts";
 import { resumoCpcaAmaral, type MarcacaoAcordo } from './amaral-cpca.ts';
+import { qualificacaoNoDia } from './qualificacao-dia.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -399,21 +400,26 @@ Deno.serve(async (req) => {
       const qualRows = await fetchAll(
         () => supabase
           .from("meta_contato_qualificacao")
-          .select("qualificacao_id, contato_id, created_at")
-          .gte("created_at", inicioDia)
-          .lte("created_at", fimDia),
+          .select("qualificacao_id, contato_id, created_at, updated_at")
+          .or(`and(created_at.gte.${inicioDia},created_at.lte.${fimDia}),and(updated_at.gte.${inicioDia},updated_at.lte.${fimDia})`),
         "created_at",
       );
       // Separa por dono da instância do contato
       const contatoIds = [...new Set((qualRows || []).map((r: any) => r.contato_id).filter(Boolean))];
       const contatoParceiro = new Set<string>();
+      const contatoAdmin = new Set<string>();
       for (let i = 0; i < contatoIds.length; i += 200) {
         const { data: cs } = await supabase.from("meta_whatsapp_contatos")
-          .select("id, instancia_id").in("id", contatoIds.slice(i, i + 200));
-        (cs || []).forEach((c: any) => { if (instParceiro.has(c.instancia_id)) contatoParceiro.add(c.id); });
+          .select("id, instancia_id, meta_whatsapp_instances(user_id)").in("id", contatoIds.slice(i, i + 200));
+        (cs || []).forEach((c: any) => {
+          if (instParceiro.has(c.instancia_id)) contatoParceiro.add(c.id);
+          else if (c.meta_whatsapp_instances?.user_id === "ee649720-b8ce-47a2-859e-100a3a9ae6bb") contatoAdmin.add(c.id);
+        });
       }
       const contagem = new Map<string, number>();
       for (const r of (qualRows || []) as any[]) {
+        if (!contatoParceiro.has(r.contato_id) && !contatoAdmin.has(r.contato_id)) continue;
+        if (!qualificacaoNoDia(r, contatoParceiro.has(r.contato_id), inicioDia, fimDia)) continue;
         const mapa = contatoParceiro.has(r.contato_id) ? contagemParceiro : contagem;
         mapa.set(r.qualificacao_id, (mapa.get(r.qualificacao_id) || 0) + 1);
         if (contatoParceiro.has(r.contato_id) && r.qualificacao_id === 'cc1df1df-38b3-4be8-a020-b74ba2271388') {

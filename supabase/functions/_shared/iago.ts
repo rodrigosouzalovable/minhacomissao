@@ -551,6 +551,9 @@ export async function qualificarConversa(
   try {
     const alvo = norm(nomeQualificacao);
     if (!contatoId || !alvo) return false;
+    // Independent owner classifier also covers human threads; never race its atomic writes.
+    const { data: automatica } = await supabase.rpc('meta_auto_qualificacao_ativa', { p_contato: contatoId });
+    if (automatica === true) return true;
     const lista = disponiveis ?? (await carregarQualificacoesDisponiveis(supabase));
     const primaria = lista.find((q) => norm(q.nome) === alvo)
       ?? lista.find((q) => norm(q.nome).includes(alvo) || alvo.includes(norm(q.nome)));
@@ -577,6 +580,7 @@ export async function qualificarConversa(
         contato_id: contatoId,
         qualificacao_id: id,
         user_id: iagoUserId,
+        origem: 'iago',
         updated_at: agora,
       })),
       { onConflict: 'contato_id,qualificacao_id' },

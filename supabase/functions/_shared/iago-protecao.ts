@@ -79,10 +79,10 @@ export async function encerrarProtecao(db: any, contato: any, estado: any, tipo:
       const { data, error } = await db.from('meta_qualificacoes').select('id').eq('nome', nome).eq('ativo', true).is('parent_id', null).maybeSingle();
       if (error) throw error;
       if (!data) throw new Error(`Qualificação não encontrada: ${nome}`);
-      const { error: erroGravacao } = await db.from('meta_contato_qualificacao').upsert({ contato_id: contato.id, qualificacao_id: data.id, user_id: iagoId, updated_at: new Date().toISOString() }, { onConflict: 'contato_id,qualificacao_id' });
+      const { error: erroGravacao } = await db.from('meta_contato_qualificacao').upsert({ contato_id: contato.id, qualificacao_id: data.id, user_id: iagoId, origem: 'iago', updated_at: new Date().toISOString() }, { onConflict: 'contato_id,qualificacao_id', ignoreDuplicates: true });
       if (erroGravacao) throw erroGravacao;
       if (tipo === 'numero_errado') {
-        const { error: erroRemocao } = await db.from('meta_contato_qualificacao').delete().eq('contato_id', contato.id).neq('qualificacao_id', data.id);
+        const { error: erroRemocao } = await db.from('meta_contato_qualificacao').delete().eq('contato_id', contato.id).neq('qualificacao_id', data.id).neq('origem', 'manual');
         if (erroRemocao) throw erroRemocao;
       }
     },

@@ -90,6 +90,7 @@ export function MetaQualificacaoDialog({
         contato_id: contatoId,
         qualificacao_id: id,
         user_id: uid,
+        origem: 'manual',
         updated_at: new Date().toISOString(),
       }));
       const { error } = await (supabase as any).from('meta_contato_qualificacao')

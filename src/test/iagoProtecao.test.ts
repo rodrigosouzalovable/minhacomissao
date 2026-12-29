@@ -86,3 +86,14 @@ it('bloqueio manual é lido mesmo sem qualificação e sem sobrescrever a evidê
     : { maybeSingle: async () => ({ data: { motivo: 'blacklist: não é o cliente' }, error: null }) } }) }) };
   expect(await qualificacoesProtecao(db, 'c', '5563992189588')).toEqual(['Não é o Cliente']);
 });
+
+it('proteção automática não substitui a origem de uma marcação manual existente', async () => {
+  const upsert = vi.fn(async () => ({ error: null }));
+  const db = { from: (table: string) => ({
+    select: () => ({ eq: () => ({ eq: () => ({ is: () => ({ maybeSingle: async () => ({ data: { id: 'q' }, error: null }) }) }) }) }),
+    upsert,
+    update: () => ({ eq: async () => ({ error: null }) }),
+  }) };
+  await encerrarProtecao(db, { id: 'c' }, { contexto: {} }, 'pagamento_informado', 'iago', 'Paguei ontem');
+  expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ origem: 'iago' }), { onConflict: 'contato_id,qualificacao_id', ignoreDuplicates: true });
+});
