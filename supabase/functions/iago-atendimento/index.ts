@@ -1,4 +1,4 @@
-import { PERGUNTA_DATA_REPESCAGEM, DATA_INVALIDA_REPESCAGEM, DATA_FORA_REPESCAGEM, CONFIRMAR_PEDIDO_REPESCAGEM, diaPedidoRepescagem, recuperarPedidoRepescagem, extrairDataRepescagem, pedidoAlteracaoRepescagem, dataPermitidaRepescagem, executarAlteracaoRepescagem } from './repescagem-data.ts';
+import { PERGUNTA_DATA_REPESCAGEM, DATA_INVALIDA_REPESCAGEM, DATA_FORA_REPESCAGEM, CONFIRMAR_PEDIDO_REPESCAGEM, contextoRepescagemAtual, diaPedidoRepescagem, recuperarPedidoRepescagem, extrairDataRepescagem, pedidoAlteracaoRepescagem, dataPermitidaRepescagem, executarAlteracaoRepescagem } from './repescagem-data.ts';
 import { propostaAtualIago, conduzirNegociacao, orientarDesbloqueioNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { principalExatoIago } from '../_shared/iago-principal.ts';
@@ -1346,7 +1346,7 @@ Deno.serve(async (req) => {
     // ===== Repescagem: template "acordo formalizado mas a parcela venceu" =====
     // SIM => boleto/PIX para hoje. ALTERAR DATA => pergunta a data; limite interno de 5 dias desde o pedido.
     if (cpf && !modoAquecimento) {
-      const ctxRep = (estado.contexto || {}) as any;
+      const ctxRep = contextoRepescagemAtual((estado.contexto || {}) as any, historico) as any;
       const ultimaSaida = [...historico].reverse().find((m: any) => m.direcao === 'saida');
       // Templates aceitos: nova_parcela_vencida_2 (botões "SIM, ENVIAR PIX AGORA" / "ALTERAR DATA")
       // e o modelo anterior (botão "QUERO ALTERAR A DATTA"), reconhecidos pelo nome ou pelo texto.

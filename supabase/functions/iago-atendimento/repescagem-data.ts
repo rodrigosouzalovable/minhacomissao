@@ -37,12 +37,29 @@ export function extrairDataRepescagem(texto: string, hoje: string): string | nul
 export function pedidoAlteracaoRepescagem(texto: string, hoje: string): boolean {
   return /alterar|mudar|trocar|outra data|outro dia|data/i.test(texto) && !extrairDataRepescagem(texto, hoje);
 }
+type MensagemRepescagem = MensagemTurnoPix & { id?: string; wa_message_id?: string };
+const ehLembreteRepescagem = (m: MensagemRepescagem) => m.direcao === 'saida' && (/parcela_vencida/i.test(m.template_nome || '') || /acordo foi formalizado mas identificamos que a parcela venceu/i.test(m.conteudo || ''));
+/** A new reminder is a new request cycle; a repeated reply to the same one is not. */
+export function contextoRepescagemAtual(contexto: Record<string, unknown>, mensagens: MensagemRepescagem[]): Record<string, unknown> {
+  const lembrete = [...mensagens].reverse().find(ehLembreteRepescagem);
+  if (!lembrete) return contexto;
+  const id = lembrete.id || lembrete.wa_message_id;
+  const dia = diaPedidoRepescagem(lembrete.criado_em);
+  const mudou = contexto.repescagem_template_id && id && contexto.repescagem_template_id !== id;
+  const antigo = isoRepescagem(contexto.repescagem_pedido_em) && dia && contexto.repescagem_pedido_em < dia;
+  return {
+    ...contexto,
+    ...(mudou || antigo ? { repescagem_pedido_em: null, repescagem_aguardando_data: false, repescagem_confirmar_novo_pedido: false } : {}),
+    ...(id ? { repescagem_template_id: id } : {}),
+  };
+}
 /** Recover the first request after the latest reminder, never a later repeated click. */
-export function recuperarPedidoRepescagem(contexto: Record<string, unknown>, mensagens: MensagemTurnoPix[], hoje: string): string | null {
+export function recuperarPedidoRepescagem(contexto: Record<string, unknown>, mensagens: MensagemRepescagem[], hoje: string): string | null {
+  contexto = contextoRepescagemAtual(contexto, mensagens);
   if (isoRepescagem(contexto.repescagem_pedido_em)) return contexto.repescagem_pedido_em <= hoje ? contexto.repescagem_pedido_em : null;
   let inicio = -1;
   mensagens.forEach((m, i) => {
-    if (m.direcao === 'saida' && (/parcela_vencida/i.test(m.template_nome || '') || /acordo foi formalizado mas identificamos que a parcela venceu/i.test(m.conteudo || ''))) inicio = i;
+    if (ehLembreteRepescagem(m)) inicio = i;
   });
   if (inicio < 0) return null; // A truncated history cannot prove this is the original request.
   const pedido = mensagens.slice(inicio + 1).find(m => m.direcao === 'entrada' && pedidoAlteracaoRepescagem(m.transcricao || m.conteudo || '', hoje));
