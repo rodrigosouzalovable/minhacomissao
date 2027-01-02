@@ -1,4 +1,7 @@
+import { perguntaDesbloqueioSemAlteracao } from './iago-recusa-desbloqueio.ts';
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+export const perguntaNeutraSemAlteracao = (texto: string) => perguntaAgendaSemAlteracao(texto) || perguntaDesbloqueioSemAlteracao(texto);
 
 /** Only a neutral question about the already accepted schedule may follow an
  * acceptance without invalidating it. No broad AI inference or new consent. */
@@ -12,5 +15,5 @@ export function confirmacaoAindaAtual(mensagens: Mensagem[], entradaId: string):
   if (!entrada) return false;
   const posteriores = mensagens.filter(m => m.criado_em > entrada.criado_em || (m.criado_em === entrada.criado_em && m.id > entrada.id));
   return posteriores.every(m => m.direcao === 'saida' ? m.origem_envio === 'iago'
-    : m.direcao === 'entrada' && perguntaAgendaSemAlteracao(m.transcricao || m.conteudo || ''));
+    : m.direcao === 'entrada' && perguntaNeutraSemAlteracao(m.transcricao || m.conteudo || ''));
 }

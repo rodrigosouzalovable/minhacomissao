@@ -20,6 +20,17 @@ export function ehDuvidaDesbloqueio(texto: string): boolean {
 export const RESPOSTA_DESBLOQUEIO =
   'O desbloqueio do aparelho é liberado somente após a confirmação do pagamento. Para que ele aconteça, o celular precisa estar conectado ao Wi-Fi e com o chip inserido.';
 
+export function respostaDesbloqueioCredor(credor: string): string {
+  return /^odres(?: cred)?$/.test(norm(credor))
+    ? 'Sim, o aparelho desbloqueia somente após a confirmação do pagamento. Se pagar via PIX, o desbloqueio acontece em até duas horas após a confirmação. Mantenha o celular conectado ao Wi-Fi e com o chip inserido.'
+    : RESPOSTA_DESBLOQUEIO;
+}
+
+/** Only this factual question is harmless; conditions and requests to change terms are not. */
+export function perguntaDesbloqueioSemAlteracao(texto: string): boolean {
+  return /^(?:so )?desbloqueia (?:o|meu) (?:celular|telefone|aparelho) (?:quando|depois que|apos) pagar\s*[?.!]*$/.test(norm(texto));
+}
+
 /** Combined symptoms, not an isolated Wi-Fi/network or hardware complaint. */
 export function ehRelatoBloqueioAparelho(texto: string): boolean {
   const t = norm(texto);

@@ -4,7 +4,7 @@ import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { propostaAindaAtual } from './proposta-atual.ts';
 import { escolhaDiretaNegociacao } from './escolha-direta.ts';
 import { principalExatoIago } from '../_shared/iago-principal.ts';
-import { confirmacaoAindaAtual, perguntaAgendaSemAlteracao } from '../_shared/iago-confirmacao-atual.ts';
+import { confirmacaoAindaAtual, perguntaNeutraSemAlteracao } from '../_shared/iago-confirmacao-atual.ts';
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { escolhaAcimaTetoIago, textoAcimaTetoIago, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
 import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes, correcaoPagamentoVista, aceiteNegociacao, aceiteFormaPagamento, ehDuvidaPeriodicidadeParcelas, RESPOSTA_PERIODICIDADE_PARCELAS } from './negociacao-data.ts';
@@ -18,7 +18,7 @@ import { credorPixData, pedidoPixData, dataPix, decidirPixTurno, entradasTurnoPi
 import { ehCredorNovoMundo, orientarBoletoNovoMundo, aplicarPrazoNovoMundo, REGRA_PROMPT_NOVO_MUNDO, RESPOSTA_NOVO_MUNDO_ENCERRADO } from '../_shared/novo-mundo-prazo.ts';
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
-import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, respostaRelatoBloqueio, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
+import { ehPerguntaDesbloqueio, respostaDesbloqueioCredor, respostaRelatoBloqueio, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
 import { escolhaPorNumeroDaProposta, opcoesDaProposta, escolhaParceladoUnico } from '../_shared/escolha-numero.ts';
 import { deveIagoAssumirForaHorario, iagoAtendeEtiquetaFuncionario, assumirPlantaoPadrao, transferenciaAntigaDoBotao } from '../_shared/iago-plantao-noturno.ts';
 import { ehSaidaHumana, iagoPodeResponder, entradaAtendidaPorHumano } from '../_shared/iago-pode-responder.ts';
@@ -1631,8 +1631,10 @@ Deno.serve(async (req) => {
     const acolhimentoBotao = acolhimentoBotaoAtendente(textoAtual, modoCaixaPadrao);
     const orientacaoBloqueio = modoCaixaPadrao && !modoVendas && !modoAquecimento && !credorAmbiguo && imagemCtx?.classificacao !== 'comprovante'
       ? respostaRelatoBloqueio(textoAtual, credorCaixa || '')
-        || (aceiteNegociacao(textoAtual) && termosEntregues(historico, ctxAnterior.resumo_negociacao || null, ctxAnterior.termos_negociacao || null, hojeSP())
-          ? null : orientarDesbloqueioNegociacao(entradasTurnoPix(historico, textoAtual))) : null;
+        || (escolhaAnterior && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '') && (perguntaNeutraSemAlteracao(textoAtual)
+          && (ctxAnterior.entrada_pendente || entradasTurnoPix(historico, textoAtual).some(aceiteNegociacao))
+          || aceiteNegociacao(textoAtual) && termosEntregues(historico, ctxAnterior.resumo_negociacao || null, ctxAnterior.termos_negociacao || null, hojeSP()))
+          ? null : orientarDesbloqueioNegociacao(entradasTurnoPix(historico, textoAtual), credorCaixa || '')) : null;
     const resultado = orientacaoBloqueio
       ? { mensagens: [orientacaoBloqueio], escalar: false, motivo: 'relato de possível bloqueio do aparelho; orientação sem aceite financeiro' }
       : dadosPropostaBotao
@@ -1756,12 +1758,12 @@ Deno.serve(async (req) => {
     let entradaPendente: string | null = null;
     let termosPendentes: TermosNegociacao | null = null;
     const negociarComTrava = !!escolha && travaAplicavel;
-    const dataClienteAnterior = aceitePixNegociacao?.data || dataClienteNaNegociacao(historico, hojeSP());
+    const dataClienteAnterior = aceitePixNegociacao?.data || (etapaAnterior === 'confirmar_entrada' ? ctxAnterior.entrada_pendente : null) || dataClienteNaNegociacao(historico, hojeSP());
     // Dúvida, reclamação ou outro pedido no meio da negociação: responde ao que foi dito,
     // guarda as condições pendentes e não repete a pergunta de data/confirmação.
     const aceiteFormaAtual = etapaAnterior === 'confirmar_entrada' && aceiteFormaPagamento(textoAtual,
       !!termosEntregues(historico, ctxAnterior.resumo_negociacao || null, ctxAnterior.termos_negociacao || null, hojeSP()));
-    const aceiteComPerguntaAgenda = turnoNegociacao.some(aceiteNegociacao) && perguntaAgendaSemAlteracao(textoAtual);
+    const aceiteComPerguntaAgenda = perguntaNeutraSemAlteracao(textoAtual) && (turnoNegociacao.some(aceiteNegociacao) || !!ctxAnterior.entrada_pendente);
     const conversaLivre = !aceiteComPerguntaAgenda && !aceiteFormaAtual && !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
       && (assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro' || duvidaPeriodicidade) && !correcaoPagamentoVista(turnoNegociacao, escolha);
     if (orientacaoBloqueio) {
@@ -1880,7 +1882,7 @@ Deno.serve(async (req) => {
           escalar = false;
           etapaNova = 'acordo_fechado_iago';
           motivo = `IAGO formalizou ${escolha} (${r.credor}) com vencimento ${dataIsoEscolha}`;
-          mensagens = [mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome)), mensagemPosPixIago(r)].filter(Boolean) as string[];
+          mensagens = [orientarDesbloqueioNegociacao(turnoNegociacao, r.credor || credorCaixa || ''), mensagemAcordoIago(r, primeiroNome(nomeCliente || r.nome)), mensagemPosPixIago(r)].filter(Boolean) as string[];
           console.log('[IAGO] acordo formalizado automaticamente', { contato_id, cpf: mask(cpf), credor: r.credor, parcelas: r.parcelas });
         } else {
           await avisarFalhaPagamentoIago(supabase, { contato, hoje: hojeSP(), motivo: r?.motivo, escolha, data: dataIsoEscolha });
@@ -1943,7 +1945,7 @@ Deno.serve(async (req) => {
       if (ehPerguntaDesbloqueio(txtCli)) {
         escalar = false; escalouPorDuvida = false;
         if (etapaNova === 'aguardando_humano') etapaNova = 'conversando';
-        if (!mensagens.some((m) => /wi-?fi/i.test(m))) mensagens = [RESPOSTA_DESBLOQUEIO, ...mensagens].slice(0, 2);
+        if (!mensagens.some((m) => /wi-?fi/i.test(m))) mensagens = [respostaDesbloqueioCredor(credorCaixa || ''), ...mensagens].slice(0, 2);
       } else if (jaEncerrou && ehRespostaCurtaNeutra(txtCli)) {
         escalar = false; escalouPorDuvida = false; mensagens = [];
         console.log('[IAGO] silêncio após encerramento de recusa', { contato_id });

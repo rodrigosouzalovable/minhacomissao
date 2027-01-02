@@ -1222,6 +1222,11 @@ export function credorDasMensagensEnviadas(historico: Array<{ direcao?: string; 
     const t = normCredor(String(m.conteudo || ''));
     const achados = marcas.filter(([, re]) => re.test(t)).map(([n]) => n);
     if (achados.length === 1) return achados[0];
+    if (achados.length > 1) return '';
+    const template = String(m.template_nome || '').toLowerCase();
+    if (/^odres_/.test(template)) return 'Odres Cred';
+    if (/^ume_/.test(template)) return 'UME';
+    if (/^novo_mundo_/.test(template)) return 'Novo Mundo';
   }
   return '';
 }
