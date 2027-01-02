@@ -4,6 +4,7 @@ import type { PropostaPrevia } from '../_shared/proposta-previa.ts';
 import { TETO_IAGO } from '../_shared/limite-negociacao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { decidirNegociacaoData, aceiteNegociacao, aceiteFormaPagamento, recusaNegociacao, correcaoPagamentoVista } from './negociacao-data.ts';
+import { perguntaAgendaSemAlteracao } from '../_shared/iago-confirmacao-atual.ts';
 
 /** A campaign's cash price is usable only when its installment totals prove the same rule.
  * Finance rechecks this principal against the creditor before any financial POST. */
@@ -44,7 +45,10 @@ export function conduzirNegociacao(args: {
   const plano = planoAcordoIago(escolha, principal, decisao.data, hoje);
   if (!plano.ok) return { decisao: { acao: 'conferir' as const, data: null, mensagem: '' }, termos: null };
   const termos: TermosNegociacao = { escolha, data: decisao.data, total: plano.total, valores: plano.valores };
-  const ultimo = textos.at(-1) || '';
+  // A separate harmless schedule question does not undo the preceding consent.
+  // Anything else (including new dates, amounts or refusals) remains decisive.
+  const relevantes = textos.filter(t => !perguntaAgendaSemAlteracao(t));
+  const ultimo = relevantes.at(-1) || '';
   const aceite = !textos.some(recusaNegociacao) && (aceiteNegociacao(ultimo) || aceiteHojeNegociacao(ultimo)
     || aceiteFormaPagamento(ultimo, etapa === 'confirmar_entrada' && mesmosTermos(termosEnviados, termos)));
   if (mesmosTermos(termosEnviados, termos) && aceite) {

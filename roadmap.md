@@ -6,6 +6,7 @@
 - [x] Corrigir a localização protegida da conversa e pré-selecionar a ocorrência mais recente para envio do termo.
 
 # Roadmap
+- [x] Corrigir fechamento autônomo do IAGO: principal exato corroborado, aceite seguido de dúvida simples, opção única de parcelamento e encaminhamento sem erro; origens de boleto compatíveis com a restrição existente. 205 testes e tipos passaram, duas rotinas publicadas e acesso sem autenticação recusado; conversa Diogenes conferida no Inbox. Nenhuma mensagem, cobrança ou acordo real criado nos testes; esperas humanas antigas preservadas.
 - [x] Ativar qualificação automática Souza e Ribeiro após cada mensagem, com consumo autorizado, contexto, proteção de marcações manuais e relatório diário separado da Amaral. 63 testes passaram; compilação e tipos OK, revisão verificada, rotinas publicadas. Conversa real classificada como Interessado e conferida no Inbox, não lido preservado; controle ativo na tela. Sem envio de relatório de teste aos grupos.
 - [x] Limitar IAGO e demais atendentes a 10x, preservando 12x–18x somente no envio manual do proprietário; propostas, fechamento e calculadora validados sem operações reais.
 - [x] Adicionar novos palpites permanentes por clique e avisos de todas as estratégias, sem novos horários. Oito testes e compilação passaram, revisão limpa e rotina publicada; navegador gerou dois jogos reais e confirmou persistência/idempotência. Nenhuma aposta comprada nem aviso enviado no teste; fonte atual informa concurso 3100 em 01/01/2027, ainda sem confirmação de Mega da Virada.

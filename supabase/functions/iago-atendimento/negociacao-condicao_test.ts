@@ -4,6 +4,15 @@ import { decidirNegociacaoData, lembretePendencia } from './negociacao-data.ts';
 import { extrairPropostaDoTexto } from '../_shared/proposta-previa.ts';
 import { planoAcordoIago } from '../_shared/iago-acordo-auto.ts';
 const H = '2026-12-21';
+Deno.test('sim seguido da dúvida sobre o mesmo dia mantém aceite e termos confirmados', () => {
+  const termos = { escolha: '10x', data: '2027-01-07', total: 1156.93, valores: [115.69,115.69,115.69,115.69,115.69,115.69,115.69,115.69,115.69,115.72] };
+  const args = { hoje: '2027-01-02', escolha: '10x', etapa: 'confirmar_entrada', pendente: termos.data,
+    credor: 'Odres Cred', anterior: termos.data, principal: 1051.75, termosEnviados: termos };
+  assertEquals(conduzirNegociacao({ ...args, textos: ['Sim', 'As parcelas vão ser sempre na mesma data né ?'] }).decisao.acao, 'fechar');
+  assertEquals(conduzirNegociacao({ ...args, textos: ['As parcelas vão ser sempre na mesma data né ?'] }).decisao.acao, 'confirmar');
+  assertEquals(conduzirNegociacao({ ...args, textos: ['Sim', 'Dia 10'] }).decisao.acao, 'confirmar');
+  assertEquals(conduzirNegociacao({ ...args, textos: ['Sim', 'Não'] }).decisao.acao, 'perguntar');
+});
 Deno.test('oferta antiga completa todas as opções pares válidas', () => {
   const anterior = extrairPropostaDoTexto('À vista R$ 2.565,36 ou 4x de R$ 705,47 ou 7x de R$ 403,13 ou 11x de R$ 256,54 ou 14x de R$ 201,56 ou 18x de R$ 156,77')!;
   const atual = propostaAtualIago(anterior, H)!;

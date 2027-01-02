@@ -10,6 +10,7 @@ import { pagamentoRenegociacao } from './ume-cobranca.ts';
 import { TETO_IAGO, escolhaAcimaTetoIago } from './limite-negociacao.ts';
 import { fontePoliticaPortal } from './portal-fonte-politica.ts';
 import type { PoliticaPortal } from './portal-politica.ts';
+import { principalExatoIago } from './iago-principal.ts';
 
 export const ADMIN_ACORDO_IAGO = 'ee649720-b8ce-47a2-859e-100a3a9ae6bb';
 export const CARTEIRA_IAGO: Record<string, 'ume' | 'odres_cred'> = { '201845262': 'ume', '217490215': 'odres_cred' };
@@ -78,15 +79,16 @@ export async function efetivarAcordoIago(db: any, p: {
   const { data: cli } = await db.from('ume_carteira_clientes').select('borrower_id, nome, carteira').eq('cpf', cpf).maybeSingle();
   const credor = CARTEIRA_IAGO[String(cli?.carteira || '')];
   if (!cli?.borrower_id || !credor) return { ok: false, motivo: 'fora_carteira_ume_odres' };
-  const { data: parc, error: erroParcelas } = await db.from('ume_carteira_parcelas').select('installment_id, vencimento')
-    .eq('cpf', cpf).eq('carteira', cli.carteira).order('vencimento').limit(500);
-  if (erroParcelas || !parc?.length) return { ok: false, motivo: 'sem_parcelas' };
+  const { data: parc, error: erroParcelas } = await db.from('ume_carteira_parcelas').select('installment_id, vencimento, valor')
+    .eq('cpf', cpf).eq('carteira', cli.carteira).order('vencimento').limit(501);
+  if (erroParcelas || !parc?.length || parc.length > 500) return { ok: false, motivo: 'sem_parcelas' };
 
   const consulta = await consultarUme(db, cpf, { perfil: 'essencial', horasCache: 12, aguardarCache: true });
   const fontePortal = p.origemPortal ? await fontePoliticaPortal(db, cpf, credor, consulta, p.hoje) : null;
   if (fontePortal && (!fontePortal.parcelas.length || fontePortal.parcelas.length > 500)) return { ok: false, motivo: 'sem_parcelas_validas' };
   const parcelasOficiais = fontePortal?.parcelas ?? parc;
-  const plano = planoAcordoIago(p.escolha, Number(consulta?.valorSemJuros), p.vencimento, p.hoje, fontePortal?.politica);
+  const principal = p.origemPortal ? consulta?.valorSemJuros : principalExatoIago(consulta?.valorSemJuros ?? null, parc);
+  const plano = planoAcordoIago(p.escolha, Number(principal), p.vencimento, p.hoje, fontePortal?.politica);
   if (!plano.ok) return plano;
   if (!totalAcordoConfere(plano, p.totalEsperado)) return { ok: false, motivo: 'condicoes_desatualizadas' };
 
@@ -123,7 +125,7 @@ export async function efetivarAcordoIago(db: any, p: {
   if (pagamentoValido) await db.from('ume_boleto_log').insert({
     user_id: ADMIN_ACORDO_IAGO, cpf, borrower_id: corpo.borrowerId, invoice_id: String(d.invoiceId ?? d.id ?? '') || null,
     valor: Number(d.invoiceTotalValue ?? 0) || null, vencimento: String(d.invoiceDueDate ?? plano.vencimento).slice(0, 10),
-    invoice_url: invoiceUrl || null, origem: 'iago_acordo', ambiente,
+    invoice_url: invoiceUrl || null, origem: 'iago', ambiente,
   });
 
   const dias = Math.max(1, Math.floor((Date.parse(`${p.hoje}T00:00:00Z`) - Date.parse(`${parc[0].vencimento}T00:00:00Z`)) / 86400000));
@@ -173,6 +175,7 @@ export function mensagemAcordoIago(r: Extract<ResultadoAcordoIago, { ok: true }>
   return [
     `Perfeito${primeiroNome ? `, ${primeiroNome}` : ''}! Seu acordo com a ${r.credor} ${neg} foi formalizado ✅`,
     `📅 *Vencimento da 1ª parcela:* ${br(r.vencimento)}`,
+    r.parcelas > 1 ? 'As demais parcelas vencem mensalmente no mesmo dia (ou no último dia do mês, quando necessário).' : null,
     r.pixCode ? `\n🔑 *PIX copia e cola:*\n${r.pixCode}` : null,
     r.invoiceUrl ? `\n📄 *Boleto (PDF):* ${r.invoiceUrl}` : null,
     !r.invoiceUrl && r.barcode ? `\n📄 *Linha digitável do boleto:*\n${r.barcode}` : null,

@@ -16,6 +16,14 @@ export type EscolhaNumero =
   | { tipo: 'duvida'; numero: number }
   | { tipo: 'nenhuma' };
 
+/** An explicit generic parceling choice identifies a plan only when the
+ * delivered proposal has exactly one eligible option. */
+export function escolhaParceladoUnico(texto: string, opcoes: number[]): number | null {
+  const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const validas = [...new Set(opcoes)].filter(n => n >= 2 && n <= 10 && n % 2 === 0);
+  return /^(?:quero |prefiro |pode ser )?parcelad[oa][.!\s]*$/.test(t) && validas.length === 1 ? validas[0] : null;
+}
+
 /** Resposta que é só um número (com "x", "vezes" ou "quero" opcionais). */
 export function escolhaPorNumeroDaProposta(texto: string, opcoes: number[], contexto: { novaNegociacao?: boolean; aguardandoData?: boolean } = {}): EscolhaNumero {
   const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();

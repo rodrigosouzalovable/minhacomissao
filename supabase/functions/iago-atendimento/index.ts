@@ -1,5 +1,7 @@
 import { propostaAtualIago, conduzirNegociacao, orientarDesbloqueioNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
+import { principalExatoIago } from '../_shared/iago-principal.ts';
+import { confirmacaoAindaAtual, perguntaAgendaSemAlteracao } from '../_shared/iago-confirmacao-atual.ts';
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
 import { escolhaAcimaTetoIago, textoAcimaTetoIago, limitarPropostaPreviaIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
 import { decidirNegociacaoData, dataClienteNaNegociacao, fecharNegociacaoAutorizada, assuntoNegociacao, lembretePendencia, escolhaComEvidencia, pedidoOpcoes, correcaoPagamentoVista, aceiteNegociacao, aceiteFormaPagamento, ehDuvidaPeriodicidadeParcelas, RESPOSTA_PERIODICIDADE_PARCELAS } from './negociacao-data.ts';
@@ -14,7 +16,7 @@ import { ehCredorNovoMundo, orientarBoletoNovoMundo, aplicarPrazoNovoMundo, REGR
 import { finalizaNegociacaoHumana } from '../_shared/negociacao-humana.ts';
 import { escolhaConfiavel } from '../_shared/escolha-segura.ts';
 import { ehPerguntaDesbloqueio, RESPOSTA_DESBLOQUEIO, respostaRelatoBloqueio, ehRecusaProposta, ofereceuCondicaoMaxima, ehRespostaCurtaNeutra, textoEncerramentoRecusa, MARCA_ENCERRAMENTO } from '../_shared/iago-recusa-desbloqueio.ts';
-import { escolhaPorNumeroDaProposta, opcoesDaProposta } from '../_shared/escolha-numero.ts';
+import { escolhaPorNumeroDaProposta, opcoesDaProposta, escolhaParceladoUnico } from '../_shared/escolha-numero.ts';
 import { deveIagoAssumirForaHorario, iagoAtendeEtiquetaFuncionario, assumirPlantaoPadrao, transferenciaAntigaDoBotao } from '../_shared/iago-plantao-noturno.ts';
 import { ehSaidaHumana, iagoPodeResponder, entradaAtendidaPorHumano } from '../_shared/iago-pode-responder.ts';
 import { aplicarEtiquetaRodrigo } from '../_shared/etiqueta-portal-avista.ts';
@@ -515,7 +517,7 @@ Deno.serve(async (req) => {
             if (!valorCompativelComParcela(valor, await valorParcelaAcordo(supabase, cpfBol))) throw new Error('Valor não confere com a parcela');
             const { error: logError } = await supabase.from('ume_boleto_log').insert({
               user_id: null, cpf: cpfBol, borrower_id: consulta.borrowerId, invoice_id: String(d.invoiceId ?? d.id ?? '') || null,
-              valor, vencimento: vencIso, invoice_url: String(d.invoiceUrl ?? '') || null, origem: 'iago_boleto_imediato', ambiente,
+              valor, vencimento: vencIso, invoice_url: String(d.invoiceUrl ?? '') || null, origem: 'iago', ambiente,
             });
             if (logError) throw logError;
             return [
@@ -831,6 +833,7 @@ Deno.serve(async (req) => {
     };
 
     let acordoIagoTurno = false;
+    let acordoFechado = false;
     const transferirParaHumano = async (motivo: string) => {
       let etiquetaAtendenteId: string | null = null;
       if (modoCaixaPadrao && (acordoIagoTurno || acordoFechado || (estado as any)?.etapa === 'acordo_fechado_iago' || (estado as any)?.contexto?.negociacao_fechada_iago)) {
@@ -1187,6 +1190,10 @@ Deno.serve(async (req) => {
     {
       const ultimaSaida = [...historico].reverse().find((m: any) => m.direcao === 'saida' && opcoesDaProposta(String(m.conteudo || '')).length);
       const opcoes = ultimaSaida ? opcoesDaProposta(String((ultimaSaida as any).conteudo || '')) : [];
+      if (modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '')) {
+        const unica = escolhaParceladoUnico(textoAtual, opcoes);
+        if (unica) textoAtual = `Quero parcelar em ${unica}x`;
+      }
       const r = escolhaPorNumeroDaProposta(textoAtual, opcoes, {
         novaNegociacao: modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || ''),
         aguardandoData: ['aguardando_data', 'confirmar_entrada', 'entrada_fora_prazo'].includes(String(estado.etapa || '')),
@@ -1258,6 +1265,15 @@ Deno.serve(async (req) => {
       return json({ success: true, etapa: 'link_oficial_verificado', enviadas: repetida ? 0 : 1 });
     }
 
+    // A header without a creditor must not route an identified portfolio
+    // customer through generic proposals/legacy human-only closing.
+    if (cpf && !credorCaixa && !credorAmbiguo && !modoAquecimento && !modoVendas) {
+      const { data: clienteCredor, error } = await supabase.from('ume_carteira_clientes').select('carteira')
+        .eq('cpf', cpf).maybeSingle();
+      if (error) throw error;
+      const credor = clienteCredor?.carteira === '201845262' ? 'UME' : clienteCredor?.carteira === '217490215' ? 'Odres Cred' : null;
+      if (credor) credorCaixa = credor;
+    }
     let temAcordo = false;
     let proposta = null as Awaited<ReturnType<typeof calcularProposta>>;
     let atendenteAcordo = '';
@@ -1273,13 +1289,17 @@ Deno.serve(async (req) => {
         // Credor UME: as condições vêm exclusivamente da tabela calculada
         // "Sem Juros + 10%" da calculadora oficial da UME.
         const ehUme = /^(ume|odres(?: cred)?)$/i.test(credorCaixa || '');
-        if (ehUme && (cfg as any).ume_consulta_ativa !== false && (!propostaPrevia || !propostaAtualIago(propostaPrevia, hojeSP()))) {
+        if (ehUme && (cfg as any).ume_consulta_ativa !== false) {
           try {
             const consulta = await consultarUme(supabase, cpf);
+            const { data: parcelasFonte, error: erroFonte } = await supabase.from('ume_carteira_parcelas')
+              .select('valor').eq('cpf', cpf).eq('carteira', /odres/i.test(credorCaixa || '') ? '217490215' : '201845262').limit(501);
+            if (erroFonte) throw new Error('principal_indisponivel');
+            const principal = principalExatoIago(consulta.valorSemJuros, parcelasFonte || []);
             const tabela = 'sem_juros_10' as const;
             const pUme = consulta.valorSemJuros && consulta.valorSemJuros > 0 ? propostaDaUme(consulta, tabela) : null;
             if (pUme) {
-              proposta = { ...pUme, credor: credorCaixa, valorAvista: consulta.valorSemJuros!, totalParcelado: Math.round(consulta.valorSemJuros! * 110) / 100 } as any;
+              proposta = { ...pUme, credor: credorCaixa, valorAvista: principal!, totalParcelado: Math.round(principal! * 110) / 100 } as any;
               console.log('[IAGO] proposta UME', { cpf: mask(cpf), tabela, total: pUme.total, opcoes: pUme.opcoes.length });
             } else {
               console.log('[IAGO] CPF não localizado ou sem valor sem juros na UME', { cpf: mask(cpf) });
@@ -1388,7 +1408,7 @@ Deno.serve(async (req) => {
           await enviarTexto(supabase, contato, txt.slice(0, 3500));
           await supabase.from('ume_boleto_log').insert({
             user_id: null, cpf, borrower_id: consulta.borrowerId, invoice_id: String(d.id ?? '') || null,
-            valor, vencimento: vencIso, invoice_url: String(d.invoiceUrl ?? '') || null, origem: 'iago_repescagem', ambiente,
+            valor, vencimento: vencIso, invoice_url: String(d.invoiceUrl ?? '') || null, origem: 'iago', ambiente,
           });
           // Atualiza o vencimento da parcela pendente mais antiga do acordo ativo
           try {
@@ -1713,7 +1733,6 @@ Deno.serve(async (req) => {
     }
 
     let fallbackMsg = '';
-    let acordoFechado = false;
     let dataIsoEscolha: string | null = null;
     let acordoIagoOk = false;
     let acordoPagamentoId: string | null = null;
@@ -1726,7 +1745,8 @@ Deno.serve(async (req) => {
     // guarda as condições pendentes e não repete a pergunta de data/confirmação.
     const aceiteFormaAtual = etapaAnterior === 'confirmar_entrada' && aceiteFormaPagamento(textoAtual,
       !!termosEntregues(historico, ctxAnterior.resumo_negociacao || null, ctxAnterior.termos_negociacao || null, hojeSP()));
-    const conversaLivre = !aceiteFormaAtual && !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
+    const aceiteComPerguntaAgenda = turnoNegociacao.some(aceiteNegociacao) && perguntaAgendaSemAlteracao(textoAtual);
+    const conversaLivre = !aceiteComPerguntaAgenda && !aceiteFormaAtual && !aceitePixNegociacao && !escolhaTurno && negociarComTrava && escolha === escolhaAnterior
       && (assuntoNegociacao(turnoNegociacao, hojeSP()) === 'outro' || duvidaPeriodicidade) && !correcaoPagamentoVista(turnoNegociacao, escolha);
     if (orientacaoBloqueio) {
       // A device complaint is never a payment choice, date, or financial acceptance.
@@ -1820,10 +1840,10 @@ Deno.serve(async (req) => {
           cpf, escolha, vencimento: dataIsoEscolha, hoje: hojeSP(), totalEsperado: termosPendentes?.total,
           telefone: String((contato as any).telefone || ''), instanciaId: (contato as any).instancia_id,
           confirmacaoAtual: async () => {
-            const { data, error } = await supabase.from('meta_whatsapp_mensagens').select('id')
+            const { data, error } = await supabase.from('meta_whatsapp_mensagens').select('id, criado_em, direcao, conteudo, transcricao, origem_envio')
               .eq('instancia_id', contato.instancia_id).eq('telefone', contato.telefone || '')
-              .eq('direcao', 'entrada').order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(1);
-            return !error && data?.[0]?.id === ultimaEntrada?.id;
+              .gte('criado_em', ultimaEntrada!.criado_em).order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(20);
+            return !error && confirmacaoAindaAtual(data || [], ultimaEntrada?.id || '');
           },
         }));
         const r = fechamento.resultado;
