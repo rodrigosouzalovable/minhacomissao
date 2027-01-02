@@ -1,6 +1,8 @@
 import { PERGUNTA_DATA_REPESCAGEM, DATA_INVALIDA_REPESCAGEM, DATA_FORA_REPESCAGEM, CONFIRMAR_PEDIDO_REPESCAGEM, contextoRepescagemAtual, diaPedidoRepescagem, recuperarPedidoRepescagem, extrairDataRepescagem, pedidoAlteracaoRepescagem, dataPermitidaRepescagem, executarAlteracaoRepescagem } from './repescagem-data.ts';
 import { propostaAtualIago, conduzirNegociacao, orientarDesbloqueioNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
+import { propostaAindaAtual } from './proposta-atual.ts';
+import { escolhaDiretaNegociacao } from './escolha-direta.ts';
 import { principalExatoIago } from '../_shared/iago-principal.ts';
 import { confirmacaoAindaAtual, perguntaAgendaSemAlteracao } from '../_shared/iago-confirmacao-atual.ts';
 import { textoRepetido, ehEventoSistema } from '../_shared/iago-anti-repeticao.ts';
@@ -1211,7 +1213,8 @@ Deno.serve(async (req) => {
       }
       const r = escolhaPorNumeroDaProposta(textoAtual, opcoes, {
         novaNegociacao: modoCaixaPadrao && !modoVendas && !modoAquecimento && /^(ume|odres(?: cred)?)$/i.test(credorCaixa || ''),
-        aguardandoData: ['aguardando_data', 'confirmar_entrada', 'entrada_fora_prazo'].includes(String(estado.etapa || '')),
+        aguardandoData: ['aguardando_data', 'confirmar_entrada', 'entrada_fora_prazo'].includes(String(estado.etapa || ''))
+          && ultimaSaida?.id !== [...historico].reverse().find((m: any) => m.direcao === 'saida')?.id,
       });
       if (r.tipo === 'escolha') {
         console.log('[IAGO] número interpretado como parcelamento', { contato_id, parcelas: r.parcelas });
@@ -2006,6 +2009,10 @@ Deno.serve(async (req) => {
     let pagamentoAceito = false;
     for (let i = 0; i < mensagens.length; i++) {
       if (delay) await sleep(i === 0 ? Math.min(delay, 6000) : Math.min(delay, 4000));
+      if (dadosPropostaBotao && !acordoIagoOk && !await propostaAindaAtual(supabase, contato, ultimaEntradaId)) {
+        await finalizarEntrada();
+        return json({ success: true, skipped: 'proposta superada por nova entrada' });
+      }
       const envio = acordoIagoOk
         ? await enviarPagamentoComprovado(() => enviarTextoBase(supabase, contato, String(mensagens[i]).slice(0, 3500)))
         : await enviarTextoBase(supabase, contato, String(mensagens[i]).slice(0, 3500));
@@ -2206,6 +2213,16 @@ async function enviarTexto(supabase: any, contato: any, texto: string) {
 
 async function gerarResposta(args: Parameters<typeof gerarRespostaBase>[0]) {
   const credor = String(args.credorCaixa || args.proposta?.credor || '');
+  // A customer's choice/date is handled by the deterministic financial dialogue below,
+  // not by a model handoff merely because the requested date exceeds its window.
+  if (args.modoCaixaPadrao && !args.modoAquecimento && !args.modoVendas && !args.credorAmbiguo && !args.temAcordo
+    && /^(ume|odres(?: cred)?)$/i.test(credor) && (args.proposta || args.propostaPrevia)) {
+    const turno = entradasTurnoPix(args.historico, args.texto);
+    if (escolhaDiretaNegociacao(turno, args.escolhaAnterior || '', hojeSP(), !!args.respostaAutomatica)) {
+      return { mensagens: [], escalar: false, motivo: 'escolha e data seguem validação determinística',
+        escolha: '', pagamento_hoje: '', data_pagamento: '' };
+    }
+  }
   if (args.modoCaixaPadrao && !args.modoAquecimento && !args.modoVendas && !args.credorAmbiguo
     && /^(ume|odres(?: cred)?)$/i.test(credor) && ehDuvidaPeriodicidadeParcelas(args.texto)) {
     return {

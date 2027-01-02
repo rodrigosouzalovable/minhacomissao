@@ -1,4 +1,5 @@
 import { JANELA_REPETICAO_MS, textoRepetido } from './iago-anti-repeticao.ts';
+import { parcelasPorExtenso } from './escolha-extenso.ts';
 import { identidadeErradaExplicita, contestacaoSemIdentidade } from './iago-protecao.ts';
 // Helpers compartilhados do atendente de IA "IAGO".
 // Usado por iago-atendimento, iago-followup-tick e iago-aprender.
@@ -1138,6 +1139,8 @@ export function detectarEscolha(texto: string): string {
     const n = Number(m[1]);
     if (n >= 2 && n <= 24) return `${n}x`;
   }
+  const extenso = parcelasPorExtenso(t);
+  if (extenso) return `${extenso}x`;
   if (/(quero|prefiro|fico com|pode ser) o? ?parcelad/.test(t)) return 'parcelado';
   return '';
 }

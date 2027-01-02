@@ -1,5 +1,6 @@
 import { dataPix, type MensagemTurnoPix } from './pix-data.ts';
 import { ehDuvidaDesbloqueio } from '../_shared/iago-recusa-desbloqueio.ts';
+import { parcelasPorExtenso } from '../_shared/escolha-extenso.ts';
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export const limiteEntrada = (hoje: string) => new Date(Date.parse(`${hoje}T12:00:00Z`) + 10 * 86400000).toISOString().slice(0, 10);
 const br = (d: string) => d.split('-').reverse().join('/');
@@ -77,7 +78,7 @@ export function assuntoNegociacao(textos: string[], hoje: string): 'data' | 'ace
 export function escolhaComEvidencia(escolhaIA: string, textos: string[]): boolean {
   const e = norm(escolhaIA), ts = textos.map(norm);
   const n = e.match(/(\d{1,2})\s*x/);
-  if (n) return ts.some(t => new RegExp(`\\b${Number(n[1])}\\b`).test(t));
+  if (n) return ts.some(t => new RegExp(`\\b${Number(n[1])}\\b`).test(t) || parcelasPorExtenso(t) === Number(n[1]));
   if (/vista/.test(e)) return ts.some(t => /vista|de uma vez|pagar tudo|pagar todo o valor|pagar o valor total/.test(t));
   return false;
 }
