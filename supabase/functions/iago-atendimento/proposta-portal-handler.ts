@@ -6,6 +6,7 @@ import { vinculoPropostaPortal, type PropostaPortalIago } from './proposta-porta
 
 import { avisarFalhaPagamentoIago } from '../_shared/iago-falha-pagamento.ts';
 import { escolhaAcimaTetoIago, MENSAGEM_LIMITE_IAGO } from '../_shared/limite-negociacao.ts';
+import { portalConfirmadoAtual } from './retomada-confirmacao.ts';
 
 type Sucesso = Extract<ResultadoAcordoIago, { ok: true }>;
 
@@ -18,6 +19,8 @@ export async function processarPropostaPortalPlantao(db: any, p: {
   hoje: string;
   enviarTexto: (texto: string) => Promise<any>;
   fecharAcordo?: typeof efetivarAcordoIago;
+  origemPortal?: boolean;
+  confirmacaoAtual?: () => Promise<boolean>;
 }): Promise<{ ok: boolean; etapa: string; motivo?: string; enviadas: number; acordoId?: string | null }> {
   let acordo: Sucesso | null = null;
   let enviadas = 0;
@@ -48,16 +51,17 @@ export async function processarPropostaPortalPlantao(db: any, p: {
       cpf: p.proposta.cpf, escolha: p.proposta.escolha, vencimento: p.proposta.vencimento,
       hoje: p.hoje, telefone: String(p.contato.telefone || ''), instanciaId: p.contato.instancia_id,
       totalEsperado: p.proposta.total,
-      origemPortal: true,
-      confirmacaoAtual: async () => {
-        const { data, error } = await db.from('meta_whatsapp_mensagens').select('id, wa_message_id')
+      origemPortal: p.origemPortal !== false,
+      confirmacaoAtual: p.confirmacaoAtual || (async () => {
+        const { data, error } = await db.from('meta_whatsapp_mensagens').select('id, wa_message_id, direcao, conteudo, transcricao, origem_envio, criado_em')
           .eq('instancia_id', p.contato.instancia_id).eq('telefone', p.contato.telefone || '')
-          .eq('direcao', 'entrada').order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(1);
+          .order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(40);
         // O webhook entrega wa_message_id; chamadas manuais podem usar o UUID local.
         // A comparação continua restrita à entrada mais recente desta conversa.
         const atual = data?.[0];
-        return !error && !!atual && (atual.id === p.entradaId || atual.wa_message_id === p.entradaId);
-      },
+        return !error && !!atual && ((atual.direcao === 'entrada' && (atual.id === p.entradaId || atual.wa_message_id === p.entradaId))
+          || portalConfirmadoAtual([...(data || [])].reverse(), p.entradaId));
+      }),
     });
     if (!resultado.ok) throw new Error(resultado.motivo);
     acordo = resultado;

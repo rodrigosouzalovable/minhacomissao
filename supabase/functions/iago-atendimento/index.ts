@@ -51,6 +51,8 @@ import { dadosPropostaNegociacaoAtendente, ehBotaoFalarAtendente, textoPropostaA
 import { lerPropostaPortalIago } from './proposta-portal.ts';
 import { faixaPrefixoTelefone } from './telefone-prefixo.ts';
 import { processarPropostaPortalPlantao } from './proposta-portal-handler.ts';
+import { retomarAdmin } from './retomada-admin.ts';
+import { portalConfirmadoAtual } from './retomada-confirmacao.ts';
 import { contextoNegociacaoPix } from './aceite-pix.ts';
 import { avisarFalhaPagamentoIago, erroEntregaPagamento, enviarPagamentoComprovado } from '../_shared/iago-falha-pagamento.ts';
 
@@ -75,6 +77,13 @@ Deno.serve(async (req) => {
   if (__caller instanceof Response) return __caller;
 
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+  const acaoAdmin = await req.clone().json().catch(() => ({}));
+  if (['listar_negociacoes_abertas', 'retomar_negociacao'].includes(acaoAdmin.acao)) {
+    if (__caller.kind !== 'user' || __caller.userId !== 'ee649720-b8ce-47a2-859e-100a3a9ae6bb') return json({ error: 'Somente o proprietário' }, 403);
+    try { return json(await retomarAdmin(supabase, acaoAdmin)); }
+    catch (e) { console.error('[IAGO retomada] leitura ou operação inconclusiva', String(e)); return json({ error: 'Retomada inconclusiva; não repetir operação financeira.' }, 500); }
+  }
 
   // Resgate manual (admin): reprocessa uma lista de entradas pendentes, uma por vez.
   try {
@@ -214,7 +223,7 @@ Deno.serve(async (req) => {
     }
     const etapaPix = (estadoPix?.contexto?.pix_data_etapa || null) as EtapaPix;
     const textoEntrada = String(texto || '');
-    const propostaPortalAtual = lerPropostaPortalIago(textoEntrada);
+    let propostaPortalAtual = lerPropostaPortalIago(textoEntrada);
     let entradasPix = textoEntrada ? [textoEntrada] : [];
     const podeTerContextoPix = !modoAquecimento && !modoVendas;
     let recentesProtecao: any[] = [];
@@ -226,6 +235,10 @@ Deno.serve(async (req) => {
       if (erroRecentesPix) throw erroRecentesPix;
       recentesProtecao = ((recentesPix || []) as any[]).reverse();
       entradasPix = entradasTurnoPix(recentesProtecao, textoEntrada);
+      if (!propostaPortalAtual) {
+        const candidata = [...recentesProtecao].reverse().find(m => Date.parse(m.criado_em) >= Date.now() - 24 * 3600_000 && portalConfirmadoAtual(recentesProtecao, m.id));
+        if (candidata) propostaPortalAtual = lerPropostaPortalIago(candidata.conteudo || '');
+      }
     }
     if (entradaAtendidaPorHumano(recentesProtecao, String(entrada_id), iago.id)) return json({ success: true, skipped: 'entrada já atendida por humano' });
     const textoTurnoPix = entradasPix.join('\n');
@@ -866,11 +879,12 @@ Deno.serve(async (req) => {
     };
 
     // Proposta estruturada do portal durante o plantão: o IAGO fecha sem rodízio.
-    if (propostaPortalAtual && modoCaixaPadrao && plantaoPadrao && !modoVendas && !modoAquecimento) {
-      const propostaAtual = lerPropostaPortalIago(textoAtual);
-      if (propostaAtual) {
+    if (propostaPortalAtual && modoCaixaPadrao && !modoVendas && !modoAquecimento) {
+      const portalEntrada = [...historico].reverse().find(m => Date.parse(m.criado_em) >= Date.now() - 24 * 3600_000 && portalConfirmadoAtual(historico, m.id));
+      const propostaAtual = portalEntrada ? lerPropostaPortalIago(portalEntrada.conteudo || '') : null;
+      if (propostaAtual && portalEntrada) {
         const resultado = await processarPropostaPortalPlantao(supabase, {
-          contato, proposta: propostaAtual, entradaId: String(entrada_id), estado, hoje: hojeSP(),
+          contato, proposta: propostaAtual, entradaId: portalEntrada.id, estado, hoje: hojeSP(),
           enviarTexto: (mensagem) => enviarTexto(supabase, contato, mensagem),
         });
         await finalizarEntrada();

@@ -75,7 +75,7 @@ Deno.test('proposta válida fecha uma vez, envia PIX e não chama rodízio', asy
 
 for (const entradaId of ['wamid.ivana', 'uuid-local']) {
   Deno.test(`proposta do portal valida última entrada pelo identificador ${entradaId}`, async () => {
-    const db = bancoSimulado(cliente, [{ id: 'uuid-local', wa_message_id: 'wamid.ivana' }]);
+    const db = bancoSimulado(cliente, [{ id: 'uuid-local', wa_message_id: 'wamid.ivana', direcao: 'entrada' }]);
     let fechamentos = 0;
     const r = await processarPropostaPortalPlantao(db, {
       contato: { ...contato }, proposta, entradaId, estado: { contexto: {} }, hoje: '2026-12-16',
