@@ -1,3 +1,4 @@
+import { PERGUNTA_DATA_REPESCAGEM, DATA_INVALIDA_REPESCAGEM, DATA_FORA_REPESCAGEM, CONFIRMAR_PEDIDO_REPESCAGEM, diaPedidoRepescagem, recuperarPedidoRepescagem, extrairDataRepescagem, pedidoAlteracaoRepescagem, dataPermitidaRepescagem, executarAlteracaoRepescagem } from './repescagem-data.ts';
 import { propostaAtualIago, conduzirNegociacao, orientarDesbloqueioNegociacao, termosEntregues, type TermosNegociacao } from './negociacao-condicao.ts';
 import { opcoesNegociacaoIago } from '../_shared/iago-opcoes.ts';
 import { principalExatoIago } from '../_shared/iago-principal.ts';
@@ -1343,7 +1344,7 @@ Deno.serve(async (req) => {
     }
 
     // ===== Repescagem: template "acordo formalizado mas a parcela venceu" =====
-    // SIM => boleto/PIX para hoje. ALTERAR DATA => pergunta a data (máx. 7 dias) e emite.
+    // SIM => boleto/PIX para hoje. ALTERAR DATA => pergunta a data; limite interno de 5 dias desde o pedido.
     if (cpf && !modoAquecimento) {
       const ctxRep = (estado.contexto || {}) as any;
       const ultimaSaida = [...historico].reverse().find((m: any) => m.direcao === 'saida');
@@ -1356,50 +1357,39 @@ Deno.serve(async (req) => {
       if (veioDoTemplate || aguardandoData) {
         const t = String(textoAtual || '').trim();
         const hoje = hojeSP();
-        const addDias = (iso: string, n: number) => {
-          const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
-        };
-        const limite = addDias(hoje, 7);
         const br = (iso: string) => iso.split('-').reverse().join('/');
+        const ehAlterar = pedidoAlteracaoRepescagem(t, hoje);
+        const ehSim = /^(sim|s|pode|pode enviar|manda|quero|ok|claro|envia)\b/i.test(t) || respostaPagamentoHoje(t) === 'sim';
+        let pedidoEm = recuperarPedidoRepescagem(ctxRep, historico, hoje);
+        // An unknown legacy start needs explicit reconfirmation, never a silent rolling deadline.
+        if (ctxRep.repescagem_confirmar_novo_pedido && ehSim && !ehAlterar) pedidoEm = diaPedidoRepescagem(ultimaEntrada?.criado_em);
+        if (!aguardandoData && !pedidoEm && veioDoTemplate) pedidoEm = diaPedidoRepescagem(ultimaEntrada?.criado_em);
         const salvarCtx = (extra: Record<string, unknown>) => supabase.from('iago_conversa_estado').update({
-          cpf, contexto: { ...ctxRep, ...extra }, ultima_msg_em: new Date().toISOString(),
+          cpf, contexto: { ...ctxRep, repescagem_pedido_em: pedidoEm, ...extra }, ultima_msg_em: new Date().toISOString(),
           ultima_msg_cliente_em: new Date().toISOString(),
-        }).eq('id', estado.id);
+        }).eq('id', estado.id).throwOnError();
+        const extrairData = (s: string) => extrairDataRepescagem(s, hoje);
 
-        const extrairData = (s: string): string | null => {
-          const n = s.toLowerCase();
-          if (/\bhoje\b/.test(n)) return hoje;
-          if (/depois de amanh/.test(n)) return addDias(hoje, 2);
-          if (/\bamanh/.test(n)) return addDias(hoje, 1);
-          const dias = ['domingo', 'segunda', 'ter', 'quarta', 'quinta', 'sexta', 's[aá]bado'];
-          for (let i = 0; i < dias.length; i++) {
-            if (new RegExp(`\\b${dias[i]}`).test(n)) {
-              const dow = new Date(`${hoje}T12:00:00Z`).getUTCDay();
-              return addDias(hoje, ((i - dow + 7) % 7) || 7);
-            }
-          }
-          const m1 = n.match(/\b(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?\b/);
-          const m2 = !m1 ? n.match(/\bdia\s+(\d{1,2})\b/) : null;
-          const [ano, mes] = hoje.split('-').map(Number);
-          let d: number, mm: number, aa: number;
-          if (m1) { d = +m1[1]; mm = +m1[2]; aa = m1[3] ? (+m1[3] < 100 ? 2000 + +m1[3] : +m1[3]) : ano; }
-          else if (m2) { d = +m2[1]; mm = mes; aa = ano; }
-          else return null;
-          let iso = `${aa}-${String(mm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-          if (!m1 && iso < hoje) { // "dia 2" já passou => próximo mês
-            const nx = new Date(Date.UTC(aa, mm, d, 12)); iso = nx.toISOString().slice(0, 10);
-          }
-          return isNaN(new Date(`${iso}T12:00:00Z`).getTime()) ? null : iso;
-        };
-
-        const emitir = async (venc: string) => {
+        const emitir = async (venc: string, alteracao = false) => {
           const idSftp = await borrowerIdSftp(supabase, cpf);
           const consulta = idSftp ?? await consultarUme(supabase, cpf, { perfil: 'essencial', aguardarCache: false });
           if (!consulta.encontrado || !consulta.borrowerId) return false;
           const ambiente = Deno.env.get('UME_PRD_LIBERADO') === 'true' ? 'prd' : 'dev';
-          const r = await gerarBoletoCpf(supabase, alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), {
-            cpf, borrowerId: consulta.borrowerId, vencimento: venc,
-          });
+          let r: Awaited<ReturnType<typeof gerarBoletoCpf>> | undefined;
+          let vencimentoValidado = false;
+          const gerar = async () => {
+            r = await gerarBoletoCpf(supabase, alvoUme(ambiente, await contaUmeDaInstancia(supabase, (contato as any).instancia_id)), {
+              cpf, borrowerId: consulta.borrowerId, vencimento: venc,
+            });
+            return r.ok ? { vencimento: String((r.data as Record<string, unknown>).invoiceDueDate ?? venc).slice(0, 10) } : null;
+          };
+          if (alteracao) {
+            await executarAlteracaoRepescagem(venc, hoje, pedidoEm, {
+              emitir: gerar, enviarSalvar: async () => { vencimentoValidado = true; },
+            });
+            if (!vencimentoValidado) return false;
+          } else await gerar();
+          if (!r) return false;
           if (!r.ok) { console.error('[IAGO] repescagem: UME recusou', r.status); return false; }
           const d = r.data as Record<string, unknown>;
           if (!d.pixCode && !d.invoiceUrl && !d.barcode) { console.error('[IAGO] repescagem sem meio de pagamento'); return false; }
@@ -1440,18 +1430,28 @@ Deno.serve(async (req) => {
         const nomeCliente0 = String((estado as any).contexto?.nome_informado || '').trim();
 
         const ehNao = /n[aã]o,?\s*obrigad/i.test(t);
-        const ehAlterar = /alterar|mudar|trocar|outra data|outro dia|data/i.test(t) && !extrairData(t);
-        const ehSim = /^(sim|s|pode|pode enviar|manda|quero|ok|claro|envia)\b/i.test(t) || respostaPagamentoHoje(t) === 'sim';
 
         if (ehNao) {
           await enviarTexto(supabase, contato, 'Tudo bem! Se mudar de ideia, é só me chamar aqui que envio a parcela atualizada. 🙏');
-          await salvarCtx({ repescagem_aguardando_data: false });
+          await salvarCtx({ repescagem_aguardando_data: false, repescagem_pedido_em: null, repescagem_confirmar_novo_pedido: false });
           await finalizarEntrada();
           return json({ success: true, etapa: 'repescagem_recusou' });
         }
-        if (veioDoTemplate && ehSim && !aguardandoData) {
+        if ((aguardandoData || ehAlterar || extrairData(t)) && !pedidoEm) {
+          await salvarCtx({ repescagem_aguardando_data: true, repescagem_confirmar_novo_pedido: true });
+          await enviarTexto(supabase, contato, CONFIRMAR_PEDIDO_REPESCAGEM);
+          await finalizarEntrada();
+          return json({ success: true, etapa: 'repescagem_confirmar_pedido' });
+        }
+        if (ctxRep.repescagem_confirmar_novo_pedido && ehSim && pedidoEm) {
+          await salvarCtx({ repescagem_aguardando_data: true, repescagem_confirmar_novo_pedido: false });
+          await enviarTexto(supabase, contato, PERGUNTA_DATA_REPESCAGEM);
+          await finalizarEntrada();
+          return json({ success: true, etapa: 'repescagem_pediu_data' });
+        }
+        if (veioDoTemplate && ehSim && !aguardandoData && !extrairData(t)) {
           if (await emitir(hoje)) {
-            await salvarCtx({ repescagem_aguardando_data: false });
+            await salvarCtx({ repescagem_aguardando_data: false, repescagem_pedido_em: null, repescagem_confirmar_novo_pedido: false });
             await finalizarEntrada();
             return json({ success: true, etapa: 'repescagem_boleto_hoje' });
           }
@@ -1460,16 +1460,16 @@ Deno.serve(async (req) => {
           await finalizarEntrada();
           return json({ success: true, etapa: 'aguardando_humano', enviadas: 0 });
         } else if (ehAlterar && !aguardandoData) {
-          await enviarTexto(supabase, contato,
-            `Claro! Qual a melhor data para o pagamento? Consigo prorrogar até *${br(limite)}* (no máximo 7 dias).`);
-          await salvarCtx({ repescagem_aguardando_data: true });
+          await salvarCtx({ repescagem_aguardando_data: true, repescagem_confirmar_novo_pedido: false });
+          await enviarTexto(supabase, contato, PERGUNTA_DATA_REPESCAGEM);
           await finalizarEntrada();
           return json({ success: true, etapa: 'repescagem_pediu_data' });
         } else if (aguardandoData || veioDoTemplate) {
           const dt = extrairData(t);
-          if (dt && dt >= hoje && dt <= limite) {
-            if (await emitir(dt)) {
-              await salvarCtx({ repescagem_aguardando_data: false });
+          if (dt && dataPermitidaRepescagem(dt, hoje, pedidoEm)) {
+            await salvarCtx({ repescagem_aguardando_data: true });
+            if (await emitir(dt, true)) {
+              await salvarCtx({ repescagem_aguardando_data: false, repescagem_pedido_em: null, repescagem_confirmar_novo_pedido: false });
               await finalizarEntrada();
               return json({ success: true, etapa: 'repescagem_boleto_nova_data' });
             }
@@ -1478,14 +1478,13 @@ Deno.serve(async (req) => {
             await finalizarEntrada();
             return json({ success: true, etapa: 'aguardando_humano', enviadas: 0 });
           } else if (dt) {
-            await enviarTexto(supabase, contato,
-              `Para manter as condições do seu acordo, consigo prorrogar no máximo até *${br(limite)}*. Pode ser alguma data até lá?`);
             await salvarCtx({ repescagem_aguardando_data: true });
+            await enviarTexto(supabase, contato, DATA_FORA_REPESCAGEM);
             await finalizarEntrada();
             return json({ success: true, etapa: 'repescagem_data_fora_limite' });
           } else if (aguardandoData) {
-            await enviarTexto(supabase, contato,
-              `Me informe a data, por favor (ex.: ${br(addDias(hoje, 2))}). O limite é *${br(limite)}*.`);
+            await salvarCtx({ repescagem_aguardando_data: true });
+            await enviarTexto(supabase, contato, DATA_INVALIDA_REPESCAGEM);
             await finalizarEntrada();
             return json({ success: true, etapa: 'repescagem_data_invalida' });
           }
